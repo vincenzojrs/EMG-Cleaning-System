@@ -455,14 +455,47 @@ fn seconda_sessione_fallita_la_prima_resta_e_riprovando_c_era_gia() {
 }
 
 #[test]
-fn stessa_cartella_con_ore_diverse_si_dice_e_non_si_apre() {
+fn correggere_l_ora_di_un_accensione_successiva_crea_un_altra_cartella() {
     let (dir, mut i) = scelta_la_notte("ore_diverse");
+    let sessioni = dir.join("sessioni");
     i.imposta_ora(NOTTE[2], "2026-01-16", "06:40", None);
-    i.crea(&dir.join("sessioni"));
-    // Cambia solo l'ora della seconda accensione: il nome della cartella resta lo stesso.
+    let prima = i.crea(&sessioni).fatte[0].cartella.clone();
+    let scritta = fs::read_to_string(sessioni.join(&prima).join("sessione.json")).unwrap();
+    let crea = |ora: &str| {
+        let mut i = nuova();
+        i.scegli(&NOTTE.map(|n| dir.join("sd").join(n)));
+        i.imposta_ora(NOTTE[2], "2026-01-16", ora, None);
+        i.crea(&sessioni)
+    };
+    let s = crea("06:40");
+    assert_eq!(s.fatte[0].stato, "Aperta, c'era già");
+    assert_eq!(s.fatte[0].cartella, prima);
+    let s = crea("06:45");
+    assert_eq!(s.fatte[0].stato, "Aperta");
+    assert_ne!(s.fatte[0].cartella, prima);
+    assert_eq!(voci(&sessioni).len(), 2);
+    assert_eq!(
+        fs::read_to_string(sessioni.join(&prima).join("sessione.json")).unwrap(),
+        scritta
+    );
+}
+
+#[test]
+fn stessa_cartella_con_dati_diversi_si_dice_e_non_si_apre() {
+    let (dir, mut i) = senza_ora("dati_diversi");
+    i.imposta_ora("EMG000.CSV", "2026-01-16", "06:40", None);
+    let s = i.crea(&dir.join("sessioni"));
+    let file = dir
+        .join("sessioni")
+        .join(&s.fatte[0].cartella)
+        .join("sessione.json");
+    let cambiata = fs::read_to_string(&file)
+        .unwrap()
+        .replace("\"causa\": 1", "\"causa\": 5");
+    fs::write(&file, &cambiata).unwrap();
     let mut i = nuova();
-    i.scegli(&NOTTE.map(|n| dir.join("sd").join(n)));
-    i.imposta_ora(NOTTE[2], "2026-01-16", "06:45", None);
+    i.scegli(&[dir.join("sd").join("EMG000.CSV")]);
+    i.imposta_ora("EMG000.CSV", "2026-01-16", "06:40", None);
     let s = i.crea(&dir.join("sessioni"));
     assert_eq!(
         s.fatte[0].stato,
@@ -470,6 +503,7 @@ fn stessa_cartella_con_ore_diverse_si_dice_e_non_si_apre() {
     );
     assert_eq!(s.fatte[0].file, "");
     assert!(s.aperta.is_none());
+    assert_eq!(fs::read_to_string(&file).unwrap(), cambiata);
     assert_eq!(voci(&dir.join("sessioni")).len(), 1);
 }
 

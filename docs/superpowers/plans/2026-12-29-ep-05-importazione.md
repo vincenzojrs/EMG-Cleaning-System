@@ -26,7 +26,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - `origine_ora`: `mac` oppure `mano`. Con un file senza campioni ora e origine sono `null`.
 - L'ora sta per accensione, perché dopo un riavvio ognuna ha la sua. Vale per il primo campione letto.
 - `file` conserva l'unione confermata: riaprendo la sessione non si ricalcola con regole forse cambiate.
-- I 6 caratteri finali vengono dalle impronte degli originali, non dal caso.
+- I 6 caratteri finali non vengono dal caso: sono i primi 6 dello SHA-256 delle impronte degli originali, in ordine alfabetico, seguite per ogni accensione (in ordine dei nomi dei file) da un a capo e `inizio_unix_ns,origine_ora`, con `null` se mancano (deciso dal proprietario il 29/12/2026).
 - I marcatori del logger restano negli originali: copiarli in `annotations.csv` creerebbe due versioni della stessa cosa.
 - Parametri e prova di massimo si aggiungono in EP-07 e EP-08, il contenuto delle decisioni in EP-10. Chi riscrive `sessione.json` conserva i campi che non conosce.
 

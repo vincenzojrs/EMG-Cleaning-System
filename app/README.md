@@ -42,7 +42,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
                 "inizio_unix_ns":"1768511700000000000","origine_ora":"mac"}]}
 ```
 
-- Nel nome: l'inizio in UTC e i primi 6 caratteri dello SHA-256 delle impronte degli originali, messe in ordine alfabetico e concatenate.
+- Nel nome: l'inizio in UTC e i primi 6 caratteri di uno SHA-256. Si calcola sulle impronte degli originali, in ordine alfabetico e concatenate, seguite per ogni accensione (in ordine dei nomi dei file) da un a capo e `inizio_unix_ns,origine_ora`, con `null` se mancano. Correggere l'ora di una qualsiasi accensione crea quindi una cartella nuova.
 - I nanosecondi sono testo. `inizio_unix_ns` della sessione è il primo tra quelli delle accensioni, elencate in ordine di inizio con quelle senza ora in fondo.
 - `origine_ora` è `mac` o `mano`. Per un'accensione senza campioni ora e origine sono `null`; `causa` è `null` se manca l'evento di avvio.
 - `file` è l'unione confermata: riaprendo la sessione non si ricalcola.
@@ -57,7 +57,6 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - Provata solo con dati sintetici.
 - Chiudendo l'app prima di "Crea sessioni" la proposta si perde; i file sulla microSD no.
 - Non si elencano né si riaprono le sessioni, e non si vedono grafici.
-- Il nome della cartella dipende dall'inizio della sessione e dai file. Se cambia solo l'ora di un'accensione successiva, il nome resta lo stesso: la cartella esistente non si modifica e la nuova non si crea.
 - La chiusura forzata durante la creazione può lasciare nella cartella di lavoro una cartella nascosta `.EMGPAP-....tmp`, che si può eliminare.
 - I file scelti stanno in memoria fino alla creazione.
 - Windows viene solo compilato nei controlli automatici: non è stato provato.

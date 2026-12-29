@@ -100,7 +100,7 @@ Metodo sempre scritto; scarto in minuti e secondi con il segno (+ vuol dire orol
 4. "Non importare" è una voce in più nel menu "Sta in".
 5. "Crea sessioni" è fermo, con il motivo scritto, se manca un'ora, se due accensioni della stessa registrazione si sovrappongono o se una registrazione non ha campioni.
 6. I file rifiutati dal lettore sono elencati con il motivo e gli altri proseguono. Due file con lo stesso nome: si scelgono di nuovo.
-7. La stessa sessione non si duplica e non si sovrascrive: l'app dice che c'è già. Con un inizio diverso nasce una cartella nuova.
+7. La stessa sessione non si duplica e non si sovrascrive: l'app dice che c'è già. Con un'ora diversa, di qualsiasi accensione, nasce una cartella nuova.
 8. Errore a metà di più sessioni: le complete restano, quella fallita non lascia cartelle a metà, l'app dice quali sono riuscite.
 9. Titolo: inizio dalle 18:00 o prima delle 05:00 = "Notte tra ..."; altrimenti data e ora.
 10. Dopo la creazione la prima sessione compare in "Sessione aperta", con "Chiudi sessione". "Apri in Consultazione" arriva con EP-06.

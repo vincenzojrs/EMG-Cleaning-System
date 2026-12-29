@@ -53,8 +53,9 @@ fn contenuto_esatto_della_cartella() {
     fs::create_dir_all(&sorgenti).unwrap();
     fs::create_dir_all(&destinazione).unwrap();
     let s = sessione(&sorgenti);
-    // Primi 6 caratteri dell'impronta delle impronte, in ordine alfabetico.
-    let nome = NOME.replace("SUFFISSO", "5b9470");
+    // SHA-256, calcolato fuori dal programma, delle impronte in ordine alfabetico seguite da
+    // una riga "ns,origine" per accensione.
+    let nome = NOME.replace("SUFFISSO", "48c045");
     assert_eq!(s.nome().unwrap(), nome);
     assert_eq!(crea(&destinazione, &s), Ok(Esito::Creata));
     assert_eq!(voci(&destinazione), std::slice::from_ref(&nome));
@@ -176,7 +177,7 @@ fn stesso_nome_con_dati_diversi_si_dice_e_non_si_sovrascrive() {
     assert_eq!(crea(&destinazione, &s), Ok(Esito::Creata));
     let dir = destinazione.join(s.nome().unwrap());
     let prima = fs::read_to_string(dir.join("sessione.json")).unwrap();
-    s.accensioni[0].origine = Some(Origine::Mano);
+    s.accensioni[0].causa = Some(5);
     assert_eq!(crea(&destinazione, &s), Ok(Esito::GiaPresenteDiversa));
     assert_eq!(
         fs::read_to_string(dir.join("sessione.json")).unwrap(),
@@ -242,4 +243,31 @@ fn fuso_e_campi_sconosciuti_non_sono_dati_diversi() {
     s.fuso = "Europe/London".into();
     assert_eq!(crea(&destinazione, &s), Ok(Esito::GiaPresente));
     assert_eq!(fs::read_to_string(&file).unwrap(), scritto);
+}
+
+#[test]
+fn il_nome_cambia_con_le_ore_di_tutte_le_accensioni() {
+    let (_, _, mut s) = pronta("nome");
+    let mut seconda = s.accensioni[0].clone();
+    s.accensioni[0].file = vec!["EMG012.CSV".into()];
+    seconda.file = vec!["EMG013.CSV".into()];
+    seconda.inizio_ms = Some(1_768_520_000_000);
+    s.accensioni.push(seconda);
+    let nome = s.nome().unwrap();
+    // L'ordine in cui sono elencate non conta.
+    s.accensioni.reverse();
+    assert_eq!(s.nome().unwrap(), nome);
+    for (inizio, origine) in [
+        (Some(1_768_520_000_001), Some(Origine::Mac)),
+        (Some(1_768_520_000_000), Some(Origine::Mano)),
+        (None, None),
+    ] {
+        let mut altra = s.clone();
+        altra.accensioni[0].inizio_ms = inizio;
+        altra.accensioni[0].origine = origine;
+        let diverso = altra.nome().unwrap();
+        assert_ne!(diverso, nome, "{inizio:?} {origine:?}");
+        // Il prefisso con l'inizio della sessione resta.
+        assert_eq!(diverso[..diverso.len() - 6], nome[..nome.len() - 6]);
+    }
 }

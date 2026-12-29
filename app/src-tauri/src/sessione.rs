@@ -89,7 +89,7 @@ impl Sessione {
         self.accensioni.iter().filter_map(|a| a.inizio_ms).min()
     }
 
-    /// `EMGPAP-<inizio UTC>-<6 caratteri dalle impronte degli originali>`.
+    /// `EMGPAP-<inizio UTC>-<6 caratteri da impronte degli originali e ore delle accensioni>`.
     pub fn nome(&self) -> Result<String, String> {
         let inizio = self
             .inizio_ms()
@@ -98,10 +98,23 @@ impl Sessione {
         // In ordine alfabetico: il nome non dipende da come sono elencati i file.
         let mut impronte: Vec<&str> = self.originali.iter().map(|o| o.sha256.as_str()).collect();
         impronte.sort_unstable();
+        let mut dati = impronte.concat();
+        // In ordine di file, non di ora: una riga per accensione, anche senza ora.
+        let mut accensioni: Vec<&Accensione> = self.accensioni.iter().collect();
+        accensioni.sort_by(|a, b| a.file.cmp(&b.file));
+        for a in accensioni {
+            let origine = match a.origine {
+                Some(Origine::Mac) => "mac",
+                Some(Origine::Mano) => "mano",
+                None => "null",
+            };
+            let ora = a.inizio_ms.map_or("null".into(), ns);
+            dati += &format!("\n{ora},{origine}");
+        }
         Ok(format!(
             "EMGPAP-{}-{}",
             inizio.strftime("%Y-%m-%dT%H-%M-%S%.3fZ"),
-            &impronta(impronte.concat().as_bytes())[..6]
+            &impronta(dati.as_bytes())[..6]
         ))
     }
 
