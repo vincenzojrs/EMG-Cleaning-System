@@ -1,0 +1,13 @@
+/* Struttura della pagina. Colori, spazi e componenti vengono da tokens.css e componenti.css. */
+@import "tokens.css";
+@import "componenti.css";
+body { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; margin: 0; }
+aside { display: flex; flex-direction: column; gap: var(--spazio-6); padding: var(--spazio-5) var(--spazio-4); background: var(--superficie); border-right: 1px solid var(--filetto); }
+.ap-nome { margin: 0; padding: 0 var(--spazio-3); }
+nav { display: flex; flex-direction: column; gap: var(--spazio-1); }
+nav button { min-height: var(--spazio-8); padding: 0 var(--spazio-3); border: 0; background: none; color: var(--testo-secondario); font: inherit; font-size: 15px; text-align: left; }
+aside .ap-scheda { padding: var(--spazio-3); }
+aside h2 { margin: 0 0 var(--spazio-1); font-size: 15px; }
+aside .ap-scheda p { margin: 0; }
+main { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-4); width: 100%; min-width: 0; max-width: var(--larghezza-pagina); margin: 0 auto; padding: var(--spazio-5) var(--spazio-7) var(--spazio-7); }
+main p { margin: 0; }

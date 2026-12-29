@@ -2,3 +2,5 @@
 EMG*.CSV
 EMGPAP-*/
 .DS_Store
+app/src-tauri/target/
+app/src-tauri/gen/
