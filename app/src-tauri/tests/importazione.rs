@@ -3,6 +3,7 @@ mod sintetico;
 
 use emgpap::consultazione::Consultazione;
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
+use emgpap::sessione::{apri, Origine};
 use jiff::{tz::TimeZone, Timestamp};
 use sintetico::*;
 use std::fs;
@@ -612,6 +613,52 @@ fn confermare_l_ora_senza_cambiarla_non_cambia_nulla() {
     let j = json(&dir, &s.fatte[0].cartella);
     assert_eq!(j["accensioni"][0]["origine_ora"], "mac");
     assert_eq!(j["inizio_unix_ns"], "1768500000123000000");
+}
+
+#[test]
+fn l_ora_da_internet_si_dice_si_salva_e_si_rilegge() {
+    let dir = cartella_di_prova("ntp");
+    let testo = intestazione(0, 1)
+        + &evento("ora_mac", 0, 1_768_400_000_000)
+        + &evento("ora_ntp", 0, 1_768_500_000_123)
+        + &evento("ora_ntp", 3000, 1_768_500_031_923)
+        + &righe(1, 0..6000);
+    let mut i = nuova();
+    let s = i.scegli(&scrivi(&dir.join("sd"), &[("EMG000.CSV", testo)]));
+    fs::create_dir_all(dir.join("sessioni")).unwrap();
+    let inizio = "Inizio: 15/01/2026 19:00:00 - ora presa da internet.";
+    let a = &s.registrazioni[0].accensioni[0];
+    assert_eq!(a.inizio, inizio);
+    assert_eq!(
+        a.note,
+        ["L'ora da internet è stata ricevuta più volte. Usiamo la prima; l'ultima differisce di \
+          1,8 secondi."]
+    );
+    // Confermata senza cambiarla resta da internet.
+    let s = i.imposta_ora("EMG000.CSV", "2026-01-15", "19:00:00", None);
+    assert_eq!(s.errore, None);
+    assert_eq!(s.registrazioni[0].accensioni[0].inizio, inizio);
+    let s = i.crea(&dir.join("sessioni"));
+    assert!(!s.fatte[0].ora_a_mano);
+    let j = json(&dir, &s.fatte[0].cartella);
+    assert_eq!(j["accensioni"][0]["origine_ora"], "ntp");
+    assert_eq!(j["inizio_unix_ns"], "1768500000123000000");
+    let riletta = apri(&dir.join("sessioni"), &s.fatte[0].cartella).unwrap();
+    assert_eq!(riletta.sessione.accensioni[0].origine, Some(Origine::Ntp));
+    assert_eq!(riletta.sessione.nome().unwrap(), s.fatte[0].cartella);
+}
+
+#[test]
+fn un_ora_da_internet_non_credibile_non_si_propone() {
+    let dir = cartella_di_prova("ntp_non_credibile");
+    let testo = intestazione(0, 1) + &evento("ora_ntp", 0, 946_000_000_000) + &righe(1, 0..100);
+    let s = nuova().scegli(&scrivi(&dir, &[("EMG000.CSV", testo)]));
+    let a = &s.registrazioni[0].accensioni[0];
+    assert_eq!(a.inizio, "Inizio: ora sconosciuta.");
+    assert_eq!(
+        a.avvisi,
+        ["L'ora da internet non è credibile (è precedente al 2000): scrivila tu."]
+    );
 }
 
 #[test]

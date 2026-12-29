@@ -139,7 +139,7 @@ fn evento(resto: &str) -> Option<Evento> {
     };
     // I due valori che l'app usa devono essere numeri in scala.
     let valido = match letto.tipo.as_str() {
-        "ora_mac" => ora(&letto).is_some(),
+        "ora_mac" | "ora_ntp" => ora(&letto).is_some(),
         "avvio" => causa(&letto).is_some(),
         _ => true,
     };
@@ -164,8 +164,10 @@ pub struct Accensione {
     pub campioni: Vec<Campione>,
     pub eventi: Vec<Evento>,
     pub causa: Option<u32>,
-    /// Ora Unix del primo campione, se il logger ha ricevuto quella del Mac.
+    /// Ora Unix del primo campione, se il logger ha ricevuto l'ora da internet o dal Mac.
     pub inizio_ms: Option<i64>,
+    /// Inizio e scostamento vengono dall'ora da internet, non da quella del Mac.
+    pub da_internet: bool,
     /// Di quanto l'ultima ora ricevuta si discosta dalla prima.
     pub scostamento_ms: Option<i64>,
     pub doppioni_identici: usize,
@@ -352,6 +354,13 @@ pub fn unisci(file: &[&FileLogger]) -> Accensione {
         .collect();
     eventi.sort_by_key(|e| e.campione);
 
+    // Se c'è l'ora da internet, quella del Mac non si usa.
+    let fonte = if eventi.iter().any(|e| e.tipo == "ora_ntp") {
+        "ora_ntp"
+    } else {
+        "ora_mac"
+    };
+
     let mut avvisi = Vec::new();
     for f in file {
         match f.scartate {
@@ -393,20 +402,25 @@ pub fn unisci(file: &[&FileLogger]) -> Accensione {
     if let Some((primo, ultimo)) = campioni.first().zip(campioni.last()) {
         let vicini = primo.campione.saturating_sub(MARGINE_ORA)
             ..=ultimo.campione.saturating_add(MARGINE_ORA);
-        for e in eventi.iter().filter(|e| e.tipo == "ora_mac") {
+        for e in eventi.iter().filter(|e| e.tipo == fonte) {
             if !vicini.contains(&e.campione) {
                 avvisi.push(format!(
-                    "L'ora del Mac è riferita al campione {}, lontano da quelli letti: l'ora di \
-                     inizio va controllata.",
+                    "{} è riferita al campione {}, lontano da quelli letti: l'ora di inizio va \
+                     controllata.",
+                    if fonte == "ora_ntp" {
+                        "L'ora da internet"
+                    } else {
+                        "L'ora del Mac"
+                    },
                     e.campione
                 ));
             }
         }
     }
-    // Ogni `ora_mac` dice quando è iniziata l'accensione: vale la prima per indice campione.
+    // Ogni ora ricevuta dice quando è iniziata l'accensione: vale la prima per indice campione.
     let mut inizi = eventi
         .iter()
-        .filter(|e| e.tipo == "ora_mac")
+        .filter(|e| e.tipo == fonte)
         .filter_map(|e| inizio(&campioni, e.campione, ora(e)?));
     let primo_inizio = inizi.next();
     let scostamento = inizi.next_back().zip(primo_inizio).map(|(u, p)| u - p);
@@ -414,6 +428,7 @@ pub fn unisci(file: &[&FileLogger]) -> Accensione {
     Accensione {
         file: file.iter().map(|f| f.nome.clone()).collect(),
         inizio_ms: primo_inizio,
+        da_internet: fonte == "ora_ntp",
         scostamento_ms: scostamento,
         campioni,
         eventi,

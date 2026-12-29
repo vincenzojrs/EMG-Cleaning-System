@@ -379,6 +379,25 @@ fn ora_mac_nel_secondo_file_vale_per_l_accensione_e_non_per_il_riavvio() {
 }
 
 #[test]
+fn ora_ntp_vale_al_posto_di_ora_mac() {
+    let con = |eventi: &str| {
+        let testo = intestazione(0, 1) + eventi + &righe(1, 0..3000);
+        una(&[&letto("EMG000.CSV", &testo)])
+    };
+    let a = con(&evento("ora_ntp", 1000, ORA));
+    assert_eq!((a.inizio_ms, a.scostamento_ms), (Some(ORA - 10_000), None));
+    // `ora_mac` viene prima e non conta, nemmeno per lo scostamento.
+    let a = con(&(evento("ora_mac", 0, ORA + 50_000)
+        + &evento("ora_ntp", 2000, ORA + 11_800)
+        + &evento("ora_ntp", 1000, ORA)
+        + &evento("ora_mac", 2500, ORA + 90_000)));
+    assert_eq!(
+        (a.inizio_ms, a.scostamento_ms),
+        (Some(ORA - 10_000), Some(1_800))
+    );
+}
+
+#[test]
 fn elettrodi_staccati_per_ore_e_cambio_ora_legale() {
     // Due ore a 2750 mV a cavallo del cambio d'ora (25/10/2026, 01:00 UTC): nessun buco,
     // nessun campione tolto.
@@ -538,6 +557,31 @@ fn ora_mac_lontano_dai_campioni_avvisa() {
             "{a:?}"
         );
     }
+}
+
+#[test]
+fn ora_ntp_non_valida_scartata_e_lontana_avvisa() {
+    // Un valore non valido si scarta e si conta: resta l'ora del Mac.
+    for valore in ["domani", "-1", "100000000000000"] {
+        let testo = intestazione(0, 1)
+            + &evento("ora_mac", 0, ORA)
+            + &format!("# evento,ora_ntp,0,{valore}\n")
+            + &righe(1, 0..300);
+        let file = letto("EMG000.CSV", &testo);
+        assert_eq!(file.scartate, 1, "{valore}");
+        assert_eq!(una(&[&file]).inizio_ms, Some(ORA), "{valore}");
+    }
+    // L'avviso vale per gli eventi usati e nomina la fonte.
+    let testo = intestazione(0, 1)
+        + &righe(1, 10_000..10_300)
+        + &evento("ora_mac", 0, ORA)
+        + &evento("ora_ntp", 30_000, ORA);
+    let a = una(&[&letto("EMG000.CSV", &testo)]).avvisi;
+    assert_eq!(a.len(), 1, "{a:?}");
+    assert!(
+        a[0].contains("ora da internet") && a[0].contains("30000"),
+        "{a:?}"
+    );
 }
 
 #[test]
