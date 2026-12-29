@@ -13,6 +13,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - run: python3 -m unittest discover -s tools -p 'test_*.py'
+        timeout-minutes: 5
       - run: cargo test --locked
         working-directory: app/src-tauri
         timeout-minutes: 20
