@@ -63,6 +63,7 @@ pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> 
                 None => file.scartate += 1,
             }
         } else if riga.starts_with('#') || riga.is_empty() {
+            file.scartate += usize::from(evento_rovinato(riga));
         } else if !colonne {
             if riga != COLONNE {
                 return Err(senza_colonne());
@@ -119,6 +120,12 @@ fn campione(riga: &str) -> Option<Campione> {
         mv: campi.next()?.parse().ok()?,
     };
     campi.next().is_none().then_some(letto)
+}
+
+/// Un commento con la forma di un evento (`# ...,tipo,campione,valore`) che non lo è.
+fn evento_rovinato(riga: &str) -> bool {
+    let campi: Vec<&str> = riga.split(',').collect();
+    riga.starts_with("# ") && campi.len() == 4 && campi[2].parse::<u32>().is_ok()
 }
 
 fn evento(resto: &str) -> Option<Evento> {

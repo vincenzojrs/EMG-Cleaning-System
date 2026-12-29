@@ -528,3 +528,12 @@ fn ora_mac_lontano_dai_campioni_avvisa() {
         assert!(a[0].contains("ora del Mac") && a[0].contains(&campione.to_string()), "{a:?}");
     }
 }
+
+#[test]
+fn evento_con_il_commento_rovinato_contato() {
+    let testo = file(1, 1, 0..3) + "# evemto,ora_mac,2,1768500000000\n";
+    let letto = letto("EMG000.CSV", &testo);
+    // Le righe di intestazione, vere, non si contano.
+    assert_eq!(letto.scartate, 1);
+    assert_eq!(letto.campioni.len(), 3);
+}
