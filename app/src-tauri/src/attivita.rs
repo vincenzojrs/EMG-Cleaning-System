@@ -6,7 +6,7 @@ const PERIODO_MS: i64 = 10;
 /// Pause più brevi stanno dentro lo stesso episodio.
 const PAUSA_MS: i64 = 1000;
 /// Riposo: la mediana dei campioni buoni in una finestra centrata, ogni secondo.
-const FINESTRA_MS: i64 = 30_000;
+const FINESTRA_MS: i64 = 60_000;
 const MEDIANA: usize = 50;
 /// 5 s: con meno campioni buoni la mediana non vale.
 const BUONI_MINIMI: usize = 500;

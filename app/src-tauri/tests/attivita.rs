@@ -106,16 +106,18 @@ fn calcolate(p: &[Punto], buchi: &[(i64, i64)], stacchi: &[i64]) -> Vec<Attivita
 }
 
 #[test]
-fn il_riposo_e_la_mediana_di_30_secondi_ogni_secondo() {
+fn il_riposo_e_la_mediana_di_60_secondi_ogni_secondo() {
     // 100 s in salita di 1 mV ogni 10 campioni, da 100 mV.
     let p = punti((0..100 * SECONDO as i32).map(|i| 100 + (i / 10) as i16));
     let r = riposo(&p, &[], &[]);
-    // A 50 s la finestra ha i campioni 3500..6500: il posto (3000-1)*50/100 = 1499 è il
+    // A 50 s la finestra ha i campioni 2000..8000: il posto (6000-1)*50/100 = 2999 è il
     // campione 4999. Un secondo dopo tutto si sposta di 100 campioni.
     assert_eq!(
         (r[5000], r[5099], r[5100]),
         (Some(599), Some(599), Some(609))
     );
+    // All'inizio c'è solo mezza finestra, 0..3000: posto 1499.
+    assert_eq!(r[0], Some(249));
 }
 
 #[test]
@@ -209,4 +211,16 @@ fn trova_in_meno_di_100_ms_su_8_ore() {
     println!("trova su 8 ore: {tempo:?}");
     assert_eq!(trovate.len(), 2880);
     assert!(tempo.as_millis() < 100, "{tempo:?}");
+}
+
+#[test]
+fn una_stretta_accanto_a_un_bordo_si_vede_per_intero() {
+    // Due minuti, con strette di 10 s subito a inizio registrazione e subito dopo lo stacco.
+    let mut mv = vec![1380; 120 * SECONDO];
+    mv[..10 * SECONDO].fill(1500);
+    mv[60 * SECONDO..70 * SECONDO].fill(1500);
+    assert_eq!(
+        calcolate(&punti(mv), &[], &[60_000]),
+        [attivita(0, 10_000, 120), attivita(60_000, 70_000, 120)]
+    );
 }
