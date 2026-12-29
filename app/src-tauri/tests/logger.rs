@@ -253,7 +253,8 @@ fn riavvio_con_altre_cause_propone_la_stessa_notte() {
 #[test]
 fn stessa_accensione_in_una_registrazione_anche_con_nomi_inversi_e_un_riavvio_in_mezzo() {
     // La ripresa riscrive il blocco fallito: è così che si riconosce tra accensioni uguali.
-    let (primo, ripresa) = guasto(1, 1, 0..600, 300);
+    let (primo, ripresa) = guasto(1, 1, 0..600, 400);
+    assert!(letto("EMG002.CSV", &ripresa).campioni[0].campione < 400, "serve un campione ripetuto");
     let file = [
         ("EMG009.CSV", primo),
         ("EMG002.CSV", ripresa),
