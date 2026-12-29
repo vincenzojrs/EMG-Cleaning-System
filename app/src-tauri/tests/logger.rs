@@ -523,9 +523,8 @@ fn un_file_senza_campioni_non_sposta_la_notte_del_riavvio() {
 #[test]
 fn ora_mac_lontano_dai_campioni_avvisa() {
     let avvisi = |campione: u32| {
-        let testo = intestazione(0, 1)
-            + &righe(1, 10_000..10_300)
-            + &evento("ora_mac", campione, ORA);
+        let testo =
+            intestazione(0, 1) + &righe(1, 10_000..10_300) + &evento("ora_mac", campione, ORA);
         una(&[&letto("EMG000.CSV", &testo)]).avvisi
     };
     // Il buffer del logger è di 4096 campioni: fino al doppio non si avvisa.
@@ -597,4 +596,28 @@ fn accensione_senza_inizio_avvisa() {
         avviso.contains("EMG001.CSV") && avviso.contains("inizio") && avviso.contains("controll"),
         "{avviso}"
     );
+}
+
+/// Solo a mano, come sopra: la proposta con molti file.
+#[test]
+#[ignore]
+fn tempo_della_proposta_con_molti_file() {
+    let misura = |cosa: &str, file: Vec<FileLogger>, attese: usize| {
+        let inizio = std::time::Instant::now();
+        let gruppi = proponi(&file);
+        println!("{cosa}: proponi {:?}", inizio.elapsed());
+        assert_eq!(gruppi.len(), attese);
+    };
+    let molti = |quanti: u64, campioni: std::ops::Range<u32>| -> Vec<FileLogger> {
+        (0..quanti)
+            .map(|n| {
+                let testo = file(n + 1, 1, campioni.clone());
+                letto(&format!("EMG{n:03}.CSV"), &testo)
+            })
+            .collect()
+    };
+    misura("10 notti di 8 ore", molti(10, 0..2_880_000), 10);
+    misura("1000 file da zero", molti(1000, 0..300), 1000);
+    // Il caso peggiore: riprese sugli stessi indici, tutte da confrontare tra loro.
+    misura("1000 riprese", molti(1000, 1000..1300), 1000);
 }

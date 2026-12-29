@@ -255,8 +255,14 @@ fn prova(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> Option<usize
     if !f.campioni.is_empty() && gruppo().any(|altri| *altri == f.campioni) {
         return Some(0);
     }
-    let primo = gruppo().filter_map(|a| a.first()).map(|c| c.campione).min()?;
-    let ultimo = gruppo().filter_map(|a| a.last()).map(|c| c.campione).max()?;
+    let primo = gruppo()
+        .filter_map(|a| a.first())
+        .map(|c| c.campione)
+        .min()?;
+    let ultimo = gruppo()
+        .filter_map(|a| a.last())
+        .map(|c| c.campione)
+        .max()?;
     let inizio = f.campioni.partition_point(|c| c.campione < primo);
     let (mut uguali, mut diversi) = (0, 0);
     for c in f.campioni[inizio..]
