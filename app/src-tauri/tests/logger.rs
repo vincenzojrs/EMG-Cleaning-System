@@ -621,3 +621,29 @@ fn tempo_della_proposta_con_molti_file() {
     // Il caso peggiore: riprese sugli stessi indici, tutte da confrontare tra loro.
     misura("1000 riprese", molti(1000, 1000..1300), 1000);
 }
+
+/// Quante accensioni dà una notte 0..300 (causa 1) con un secondo file.
+fn con_la_notte(secondo: String) -> usize {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    ricomponi(&[&primo, &letto("EMG001.CSV", &secondo)]).len()
+}
+
+#[test]
+fn campioni_ripetuti_con_causa_diversa_non_si_uniscono() {
+    assert_eq!(con_la_notte(file(1, 1, 250..600)), 1);
+    assert_eq!(con_la_notte(file(1, 5, 250..600)), 2);
+}
+
+#[test]
+fn campioni_ripetuti_per_lo_piu_diversi_non_si_uniscono() {
+    // Qualcuno coincide, meno di 230 in comune: decide solo la maggioranza.
+    assert!((250..300).any(|i| mv(1, i) == mv(2, i)));
+    assert_eq!(con_la_notte(file(2, 1, 250..600)), 2);
+}
+
+#[test]
+fn ripartendo_da_zero_i_campioni_in_comune_devono_essere_tutti_identici() {
+    assert_eq!(con_la_notte(file(1, 1, 0..200)), 1);
+    let diverso = file(1, 1, 0..200).replace(&riga(10, mv(1, 10)), &riga(10, 1000));
+    assert_eq!(con_la_notte(diverso), 2);
+}
