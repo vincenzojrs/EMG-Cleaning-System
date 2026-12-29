@@ -4,7 +4,8 @@ use crate::annotazioni::Annotazioni;
 use crate::difetti::{self, Difetto, Punto, Riposo, Tipo};
 use crate::importazione::{durata, titolo, Quale};
 use crate::logger::{scarto_ms, Campione, MARGINE_ORA};
-use crate::sessione::{self, Letta, Origine, Sessione};
+use crate::normalizza::{self, Metodo};
+use crate::sessione::{self, Letta, Origine, Prova, Sessione};
 use jiff::civil::Time;
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ZonedDateTime};
@@ -17,6 +18,7 @@ const PERIODO_MS: i64 = 10;
 /// Oltre questo tempo tra due campioni c'è un buco.
 const BUCO_MS: i64 = 15;
 const CARATTERI: usize = 200;
+const SENZA_RIPOSO: &str = "in nessun minuto ci sono almeno 30 s di segnale buono.";
 
 #[derive(Debug, Default, Serialize)]
 pub struct Elenco {
@@ -32,6 +34,8 @@ pub struct Riga {
     pub inizio: String,
     pub durata: String,
     pub ora_a_mano: bool,
+    /// Il metodo del normalizzato, da ciò che è salvato; "-" se non si può aprire.
+    pub normalizzazione: &'static str,
     /// Perché non si può aprire.
     pub motivo: Option<String>,
     pub aperta: bool,
@@ -88,6 +92,31 @@ pub struct Grafico {
     pub difetti: Vec<Segno>,
     /// Punti `[ms, mV]` del riposo, dove la curva ha campioni.
     pub riposo: Vec<[f64; 2]>,
+    pub normalizzato: Normalizzato,
+}
+
+/// Il secondo grafico, sullo stesso intervallo del primo.
+#[derive(Debug, Serialize)]
+pub struct Normalizzato {
+    /// Il titolo con il metodo.
+    pub titolo: String,
+    /// "x" o "%", sull'asse.
+    pub unita: &'static str,
+    pub scala: Vec<i32>,
+    /// Come `Grafico::tratti`, con la linea interrotta anche nei difetti.
+    pub tratti: Vec<Vec<[f64; 3]>>,
+    /// Perché è vuoto su tutta la notte.
+    pub vuoto: Option<String>,
+    /// Perché la prova salvata non si usa.
+    pub avviso: Option<&'static str>,
+}
+
+/// I tratti salvati della prova, in ms.
+#[derive(Debug, Serialize)]
+pub struct ProvaSalvata {
+    pub tratti: Vec<(i64, i64)>,
+    /// Perché non si possono leggere né modificare.
+    pub guasto: Option<&'static str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -171,6 +200,13 @@ struct Notte {
     annotazioni: Annotazioni,
     difetti: Vec<Difetto>,
     riposo: Riposo,
+    /// `mv - riposo`, uno per punto.
+    corretti: Vec<Option<i16>>,
+    prova: Prova,
+    /// Il metodo e il divisore dei corretti: cambiano solo con la prova.
+    metodo: (Metodo, f64),
+    /// `sessione.json` com'era all'apertura o dopo l'ultima scrittura.
+    scritto: String,
 }
 
 pub struct Consultazione {
@@ -223,26 +259,31 @@ fn tacche(fuso: &TimeZone, da: i64, a: i64) -> Vec<Tacca> {
 
 /// Di ogni colonna il minimo e il massimo. Un buco spezza la linea solo se cambia colonna:
 /// così i punti restano al massimo quanti le colonne.
-fn curva(punti: &[Punto], da: i64, a: i64, colonne: i64) -> Vec<Vec<[f64; 3]>> {
+fn curva(
+    punti: impl Iterator<Item = (i64, u32, f64)>,
+    da: i64,
+    a: i64,
+    colonne: i64,
+) -> Vec<Vec<[f64; 3]>> {
     let colonna = |ms: i64| (ms - da) * colonne / (a - da);
     let mut tratti: Vec<Vec<[f64; 3]>> = Vec::new();
     let mut prima: Option<(i64, u32)> = None;
-    for p in punti {
-        let (qui, mv) = (colonna(p.ms), f64::from(p.mv));
+    for (ms, gruppo, valore) in punti {
+        let qui = colonna(ms);
         let stessa = prima.is_some_and(|(c, _)| c == qui);
-        if !stessa && prima.is_none_or(|(_, tratto)| tratto != p.tratto) {
+        if !stessa && prima.is_none_or(|(_, g)| g != gruppo) {
             tratti.push(Vec::new());
         }
         if let Some(tratto) = tratti.last_mut() {
             match tratto.last_mut() {
                 Some(punto) if stessa => {
-                    punto[1] = punto[1].min(mv);
-                    punto[2] = punto[2].max(mv);
+                    punto[1] = punto[1].min(valore);
+                    punto[2] = punto[2].max(valore);
                 }
-                _ => tratto.push([p.ms as f64, mv, mv]),
+                _ => tratto.push([ms as f64, valore, valore]),
             }
         }
-        prima = Some((qui, p.tratto));
+        prima = Some((qui, gruppo));
     }
     tratti
 }
@@ -354,6 +395,71 @@ fn scegli(trovati: &[i64], quale: Option<Quale>, campo: Campo) -> Result<i64, Ri
 }
 
 impl Notte {
+    /// I valori di `[primo, dopo)` divisi per l'unità del metodo. Dove non ce n'è la linea
+    /// si interrompe, come in un buco.
+    fn normalizzato(
+        &self,
+        (primo, dopo): (usize, usize),
+        (da, a): (i64, i64),
+        colonne: i64,
+    ) -> Normalizzato {
+        let (metodo, divisore) = self.metodo;
+        let (nome, unita) = match metodo {
+            Metodo::Riposo => ("volte il riposo", "x"),
+            Metodo::Massimo => ("% del massimo volontario", "%"),
+        };
+        // Cresce a ogni campione vuoto: sommato al tratto cambia il gruppo della linea.
+        let mut vuoti = 0;
+        let punti = self.punti[primo..dopo]
+            .iter()
+            .zip(&self.corretti[primo..dopo]);
+        let valori = punti.filter_map(|(p, corretto)| match corretto {
+            Some(c) => Some((p.ms, p.tratto + vuoti, f64::from(*c) / divisore)),
+            None => {
+                vuoti += 1;
+                None
+            }
+        });
+        let tratti = curva(valori, da, a, colonne);
+        let estremi = tratti
+            .iter()
+            .flatten()
+            .flat_map(|p| [p[1].floor() as i32, p[2].ceil() as i32]);
+        Normalizzato {
+            titolo: format!("Segnale normalizzato - metodo: {nome}"),
+            unita,
+            scala: scala(estremi),
+            tratti,
+            vuoto: self.senza_riposo().then(|| {
+                format!("Il segnale normalizzato è vuoto perché manca il riposo stimato: {SENZA_RIPOSO}")
+            }),
+            avviso: self.prova.as_ref().err().copied(),
+        }
+    }
+
+    fn senza_riposo(&self) -> bool {
+        self.riposo.a(self.da_ms).is_none()
+    }
+
+    fn calcola_metodo(&mut self) {
+        let tratti = self.prova.as_deref().unwrap_or_default();
+        self.metodo = normalizza::metodo(&self.punti, &self.corretti, tratti);
+    }
+
+    /// Perché il tratto della prova non vale.
+    fn rifiuto(&self, tratto: (i64, i64)) -> Option<&'static str> {
+        normalizza::massimo(&self.punti, &self.corretti, tratto).err()
+    }
+
+    fn senza_prova(&self) -> Result<(), String> {
+        if self.senza_riposo() {
+            return Err(format!(
+                "Senza il riposo stimato non si può usare la prova: {SENZA_RIPOSO}"
+            ));
+        }
+        Ok(())
+    }
+
     /// Gli istanti della notte, al secondo, in cui l'orologio segna `testo`: da quello del
     /// primo campione a quello dopo la fine. Se non ce n'è nessuno, perché.
     fn istanti(&self, testo: &str) -> Result<Vec<i64>, String> {
@@ -517,7 +623,10 @@ impl Notte {
 
     fn new(cartella: PathBuf, letta: Letta, fuso: TimeZone) -> Result<Self, String> {
         let Letta {
-            sessione, unite, ..
+            sessione,
+            unite,
+            prova,
+            testo,
         } = letta;
         let mut campioni: Vec<(i64, usize, Campione)> = Vec::new();
         let mut marcatori = Vec::new();
@@ -579,7 +688,12 @@ impl Notte {
         let a_ms = vicini.fold(ultimo, i64::max) + PERIODO_MS;
         let difetti = difetti::trova(&punti, &buchi);
         let riposo = difetti::riposo(&punti, &difetti);
-        Ok(Self {
+        let corretti = difetti::corretti(&punti, &difetti, &riposo);
+        let mut notte = Self {
+            corretti,
+            prova,
+            metodo: (Metodo::Riposo, 1.0),
+            scritto: testo,
             difetti,
             riposo,
             da_ms,
@@ -592,7 +706,9 @@ impl Notte {
             punti,
             buchi,
             marcatori,
-        })
+        };
+        notte.calcola_metodo();
+        Ok(notte)
     }
 }
 
@@ -649,6 +765,11 @@ impl Consultazione {
                     .is_some_and(|n| n.cartella == cartella.join(&voce.nome));
                 let (mut riga, motivo) = (None, voce.sessione.as_ref().err().cloned());
                 let mut ora_a_mano = false;
+                let normalizzazione = match &voce.prova {
+                    _ if motivo.is_some() => "-",
+                    Ok(tratti) if !tratti.is_empty() => "% del massimo volontario",
+                    _ => "volte il riposo",
+                };
                 if let Ok(s) = &voce.sessione {
                     let fuso = self.fuso_di(s);
                     riga = aperta(s, &fuso, voce.fine_ms).map(|a| Aperta {
@@ -673,6 +794,7 @@ impl Consultazione {
                     inizio: riga.inizio,
                     durata: riga.durata,
                     ora_a_mano,
+                    normalizzazione,
                     motivo,
                     aperta: aperta_qui,
                 }
@@ -754,6 +876,44 @@ impl Consultazione {
         Ok(notte.note())
     }
 
+    pub fn prova(&self) -> Result<ProvaSalvata, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        Ok(ProvaSalvata {
+            tratti: notte.prova.clone().unwrap_or_default(),
+            guasto: notte.prova.as_ref().err().copied(),
+        })
+    }
+
+    /// I due estremi scelti, in qualsiasi ordine: il tratto in ordine, se vale.
+    pub fn controlla_tratto(&self, uno: i64, altro: i64) -> Result<(i64, i64), String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        notte.senza_prova()?;
+        let tratto = (uno.min(altro), uno.max(altro));
+        match notte.rifiuto(tratto) {
+            Some(motivo) => Err(format!("Il tratto {motivo}.")),
+            None => Ok(tratto),
+        }
+    }
+
+    /// Salva i tratti della prova (senza tratti la toglie). Se uno non vale o il file non
+    /// si scrive non cambia nulla.
+    pub fn salva_prova(&mut self, tratti: &[(i64, i64)]) -> Result<(), String> {
+        let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
+        let mut tratti = tratti.to_vec();
+        tratti.sort_unstable();
+        // Il numero è quello della tabella, in ordine di inizio.
+        for (i, &tratto) in tratti.iter().enumerate() {
+            notte.senza_prova()?;
+            if let Some(motivo) = notte.rifiuto(tratto) {
+                return Err(format!("P{} {motivo}.", i + 1));
+            }
+        }
+        notte.scritto = sessione::scrivi_prova(&notte.cartella, &notte.scritto, &tratti)?;
+        notte.prova = Ok(tratti);
+        notte.calcola_metodo();
+        Ok(())
+    }
+
     /// L'intervallo sta attorno a `centro_ms` e dentro la notte.
     pub fn grafico(
         &self,
@@ -775,8 +935,9 @@ impl Consultazione {
         let centro = centro_ms.unwrap_or(inizio + tutta / 2);
         let da = centro.saturating_sub(larga / 2).clamp(inizio, fine - larga);
         let a = da + larga;
-        let punti = &notte.punti
-            [notte.punti.partition_point(|p| p.ms < da)..notte.punti.partition_point(|p| p.ms < a)];
+        let primo = notte.punti.partition_point(|p| p.ms < da);
+        let dopo = notte.punti.partition_point(|p| p.ms < a);
+        let punti = &notte.punti[primo..dopo];
         // A 10 secondi una colonna per millisecondo: nessun campione si unisce a un altro.
         let colonne = if ampiezza == Ampiezza::Secondi {
             larga
@@ -792,7 +953,8 @@ impl Consultazione {
             };
             locale(fuso, ms).strftime(formato).to_string()
         };
-        let tratti = curva(punti, da, a, colonne);
+        let campioni = punti.iter().map(|p| (p.ms, p.tratto, f64::from(p.mv)));
+        let tratti = curva(campioni, da, a, colonne);
         let riposo: Vec<[f64; 2]> = tratti
             .iter()
             .flatten()
@@ -823,6 +985,7 @@ impl Consultazione {
             note: notte.segni(da, a),
             difetti: notte.segni_difetti(da, a),
             riposo,
+            normalizzato: notte.normalizzato((primo, dopo), (da, a), colonne),
         })
     }
 }

@@ -1020,3 +1020,229 @@ fn i_salti_uniti_dicono_la_durata_vera() {
     assert_eq!(durate("cons_salti_tre", 1001, 1004), salto("meno di 1 s"));
     assert_eq!(durate("cons_salto_solo", 1001, 1002), salto("un campione"));
 }
+
+/// Un minuto a 1380 mV con 1 s a 1480 (da 20 s) e a 1580 (da 40 s), poi gli elettrodi
+/// staccati dal secondo 50.
+fn con_strette() -> Vec<Gruppo> {
+    let testo = valori((0..6000).map(|i| match i {
+        2000..2100 => 1480,
+        4000..4100 => 1580,
+        5000.. => 2750,
+        _ => 1380,
+    }));
+    vec![un_file("EMG000.CSV", testo, INIZIO)]
+}
+
+/// La sessione delle strette aperta, con la sua cartella.
+fn strette_aperte(nome: &str) -> (Consultazione, PathBuf) {
+    let prova = cartella_di_prova(nome);
+    let sessioni = prova.join("sessioni");
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_strette());
+    let mut c = roma();
+    c.apri(&sessioni, &nome).unwrap();
+    (c, sessioni.join(nome))
+}
+
+/// Il valore normalizzato a `secondo` dall'inizio, se c'è.
+fn normalizzato(c: &Consultazione, secondo: i64) -> Option<f64> {
+    let centro = Some(INIZIO + secondo * 1000);
+    let g = c.grafico(Ampiezza::Secondi, centro, 1000).unwrap();
+    let punti = g.normalizzato.tratti.concat();
+    let ms = (INIZIO + secondo * 1000) as f64;
+    punti.iter().find(|p| p[0] == ms).map(|p| p[1])
+}
+
+fn colonna(c: &Consultazione, dir: &Path) -> &'static str {
+    c.elenco(dir.parent()).sessioni[0].normalizzazione
+}
+
+const RIPOSO: &str = "Segnale normalizzato - metodo: volte il riposo";
+const MASSIMO: &str = "Segnale normalizzato - metodo: % del massimo volontario";
+
+fn titolo(c: &Consultazione) -> String {
+    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    g.normalizzato.titolo
+}
+
+#[test]
+fn senza_prova_si_vedono_le_volte_il_riposo() {
+    let (c, dir) = strette_aperte("norm_riposo");
+    assert_eq!(titolo(&c), RIPOSO);
+    assert_eq!(colonna(&c, &dir), "volte il riposo");
+    // La mediana è 0: l'unità è il minimo di 3 mV. 0 = riposo.
+    assert_eq!(normalizzato(&c, 10), Some(0.0));
+    assert_eq!(normalizzato(&c, 20), Some(100.0 / 3.0));
+    // Elettrodi staccati: vuoto, non zero.
+    assert_eq!(normalizzato(&c, 55), None);
+    let g = c.grafico(Ampiezza::Notte, None, 100).unwrap();
+    let n = &g.normalizzato;
+    assert_eq!((n.unita, n.vuoto.as_deref(), n.avviso), ("x", None, None));
+    assert_eq!(n.scala, [0, 20, 40, 60, 80]);
+    assert!(n
+        .tratti
+        .concat()
+        .iter()
+        .all(|p| p[0] < (INIZIO + 49_000) as f64));
+    assert!(!g.tratti.concat().is_empty());
+}
+
+#[test]
+fn con_la_prova_si_vede_la_percentuale_del_massimo() {
+    let (mut c, dir) = strette_aperte("norm_massimo");
+    let uno = (INIZIO + 19_000, INIZIO + 22_000);
+    // I due clic vanno in qualsiasi ordine.
+    let due = c
+        .controlla_tratto(INIZIO + 42_000, INIZIO + 39_000)
+        .unwrap();
+    assert_eq!(due, (INIZIO + 39_000, INIZIO + 42_000));
+    c.salva_prova(&[uno]).unwrap();
+    assert_eq!(titolo(&c), MASSIMO);
+    assert_eq!(normalizzato(&c, 20), Some(100.0));
+    assert_eq!(normalizzato(&c, 40), Some(200.0));
+    // Con due tratti vale il più alto; in ordine di inizio.
+    c.salva_prova(&[due, uno]).unwrap();
+    assert_eq!(normalizzato(&c, 20), Some(50.0));
+    assert_eq!(c.prova().unwrap().tratti, [uno, due]);
+    assert_eq!(
+        c.grafico(Ampiezza::Notte, None, 1000)
+            .unwrap()
+            .normalizzato
+            .unita,
+        "%"
+    );
+    assert_eq!(colonna(&c, &dir), "% del massimo volontario");
+    // Riaprendo è uguale.
+    let mut altra = roma();
+    altra
+        .apri(
+            dir.parent().unwrap(),
+            dir.file_name().unwrap().to_str().unwrap(),
+        )
+        .unwrap();
+    assert_eq!(altra.prova().unwrap().tratti, [uno, due]);
+    assert_eq!(normalizzato(&altra, 20), Some(50.0));
+    // Salvare senza tratti toglie la prova.
+    c.salva_prova(&[]).unwrap();
+    assert_eq!(
+        (titolo(&c), colonna(&c, &dir)),
+        (RIPOSO.into(), "volte il riposo")
+    );
+    let json = fs::read_to_string(dir.join("sessione.json")).unwrap();
+    assert!(!json.contains("prova_massimo"), "{json}");
+}
+
+#[test]
+fn un_tratto_che_non_vale_si_rifiuta_con_il_motivo() {
+    let (mut c, dir) = strette_aperte("norm_rifiuti");
+    let prima = fs::read(dir.join("sessione.json")).unwrap();
+    let motivo = |da: i64, a: i64| c.controlla_tratto(INIZIO + da, INIZIO + a).unwrap_err();
+    let corto = "Il tratto non ha 500 ms di segnale buono di fila.";
+    assert_eq!(motivo(20_000, 20_400), corto);
+    assert_eq!(motivo(20_000, 20_000), corto);
+    assert_eq!(motivo(52_000, 55_000), corto);
+    assert_eq!(
+        motivo(90_000, 95_000),
+        "Il tratto è fuori dalla notte registrata."
+    );
+    assert_eq!(motivo(5000, 8000), "Il tratto non supera il riposo.");
+    let buono = (INIZIO + 19_000, INIZIO + 22_000);
+    let storto = (INIZIO + 52_000, INIZIO + 55_000);
+    assert_eq!(
+        c.salva_prova(&[storto, buono]).unwrap_err(),
+        "P2 non ha 500 ms di segnale buono di fila."
+    );
+    assert_eq!(fs::read(dir.join("sessione.json")).unwrap(), prima);
+    assert_eq!(titolo(&c), RIPOSO);
+}
+
+#[test]
+fn un_tratto_salvato_che_non_vale_piu_si_ignora() {
+    let (mut c, dir) = strette_aperte("norm_ignorato");
+    let file = dir.join("sessione.json");
+    let mut json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    let ns = |ms: i64| ((INIZIO + ms) * 1_000_000).to_string();
+    let tratto = |da, a| serde_json::json!({"inizio_unix_ns": ns(da), "fine_unix_ns": ns(a)});
+    json["prova_massimo"] = serde_json::json!([tratto(52_000, 55_000)]);
+    fs::write(&file, json.to_string()).unwrap();
+    riapri(&mut c, &dir);
+    assert_eq!(titolo(&c), RIPOSO);
+    assert_eq!(c.prova().unwrap().tratti.len(), 1);
+    // La colonna dice che la prova è salvata.
+    assert_eq!(colonna(&c, &dir), "% del massimo volontario");
+
+    // Un campo illeggibile: si apre, si vede il motivo e non si sovrascrive.
+    json["prova_massimo"] = serde_json::json!("rotto");
+    fs::write(&file, json.to_string()).unwrap();
+    riapri(&mut c, &dir);
+    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    assert_eq!(g.normalizzato.titolo, RIPOSO);
+    assert!(g.normalizzato.avviso.unwrap().contains("prova_massimo"));
+    assert!(c.prova().unwrap().guasto.is_some());
+    assert_eq!(colonna(&c, &dir), "volte il riposo");
+    assert!(c.salva_prova(&[]).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), json.to_string());
+}
+
+#[test]
+fn salvare_la_prova_non_tocca_gli_originali_e_la_notte_resta_la_stessa() {
+    let prova = cartella_di_prova("norm_originali");
+    let sessioni = prova.join("sessioni");
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_strette());
+    let dir = sessioni.join(&nome);
+    let impronte = || -> Vec<String> {
+        ["originali/EMG000.CSV", "annotations.csv", "decisioni.json"]
+            .iter()
+            .map(|f| impronta(&fs::read(dir.join(f)).unwrap()))
+            .collect()
+    };
+    let prima = impronte();
+    let mut c = roma();
+    c.apri(&sessioni, &nome).unwrap();
+    let tratto = [(INIZIO + 19_000, INIZIO + 22_000)];
+    c.salva_prova(&tratto).unwrap();
+    assert_eq!(impronte(), prima);
+    // Reimportando la stessa notte risulta già presente.
+    let (files, inizio) = con_strette().remove(0);
+    let testo = &files[0].1;
+    let sessione = Sessione {
+        app: "0.1.0".into(),
+        fuso: "Europe/Rome".into(),
+        originali: vec![Originale {
+            percorso: prova.join("sd/EMG000.CSV"),
+            nome: files[0].0.clone(),
+            byte: testo.len() as u64,
+            sha256: impronta(testo.as_bytes()),
+        }],
+        accensioni: vec![Accensione {
+            file: vec![files[0].0.clone()],
+            causa: Some(1),
+            inizio_ms: Some(inizio),
+            origine: Some(Origine::Mac),
+        }],
+    };
+    assert_eq!(crea(&sessioni, &sessione), Ok(Esito::GiaPresente));
+    // Un secondo salvataggio parte dal file scritto; una modifica da fuori lo ferma.
+    c.salva_prova(&tratto).unwrap();
+    fs::write(dir.join("sessione.json"), "{}").unwrap();
+    assert!(c
+        .salva_prova(&[])
+        .unwrap_err()
+        .contains("cambiato sul disco"));
+    assert_eq!(c.prova().unwrap().tratti, tratto);
+}
+
+#[test]
+fn senza_riposo_il_normalizzato_e_vuoto_e_dice_perche() {
+    // 20 s: meno dei 30 s che servono al riposo.
+    let gruppi = [un_file("EMG000.CSV", valori([1380; 2000]), INIZIO)];
+    let c = aperta("norm_senza_riposo", &gruppi);
+    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    assert!(g.normalizzato.tratti.is_empty() && g.normalizzato.scala.is_empty());
+    assert!(g.normalizzato.vuoto.unwrap().contains("30 s"));
+    assert_eq!(g.normalizzato.titolo, RIPOSO);
+    assert_eq!(
+        c.controlla_tratto(INIZIO, INIZIO + 5000).unwrap_err(),
+        "Senza il riposo stimato non si può usare la prova: in nessun minuto ci sono almeno 30 s di segnale buono."
+    );
+}

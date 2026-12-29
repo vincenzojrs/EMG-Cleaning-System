@@ -24,7 +24,8 @@ pub fn massimo(
 ) -> Result<f64, &'static str> {
     let primo = punti.partition_point(|p| p.ms < da);
     let dopo = punti.partition_point(|p| p.ms < a);
-    if primo >= dopo {
+    // Un tratto vuoto dentro la notte è solo troppo corto.
+    if dopo == 0 || primo == punti.len() {
         return Err("è fuori dalla notte registrata");
     }
     let (mut somma, mut quanti, mut migliore) = (0i64, 0, None);
