@@ -119,16 +119,6 @@ pub struct ProvaSalvata {
     pub guasto: Option<&'static str>,
 }
 
-#[derive(Debug, Serialize)]
-pub struct RigaDifetto {
-    /// "D1", "D2"... in ordine di inizio: lo stesso sul grafico.
-    pub n: String,
-    pub tipo: String,
-    pub inizio: String,
-    pub durata: String,
-    pub inizio_ms: i64,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Genere {
@@ -419,11 +409,8 @@ fn testo_buchi(buchi: &[(i64, i64)], da: i64, a: i64) -> Option<String> {
         1 => "1 tratto".into(),
         n => format!("{n} tratti"),
     };
-    let lungo = if totale < 1000 {
-        "meno di 1 s".into()
-    } else {
-        durata(totale)
-    };
+    // Un indice saltato senza tempo perso non dura "0 s".
+    let lungo = lunga(totale.max(1));
     Some(format!(
         "{tratti} senza campioni in quello che vedi, {lungo} in tutto."
     ))
@@ -521,8 +508,14 @@ impl Notte {
             .iter()
             .flatten()
             .flat_map(|p| [p[1].floor() as i32, p[2].ceil() as i32]);
+        // Senza riposo non c'è niente da normalizzare, con nessun metodo.
+        let (nome, titolo) = if self.senza_riposo() {
+            ("Non disponibile", "Non disponibile".into())
+        } else {
+            (nome, format!("metodo: {nome}"))
+        };
         Normalizzato {
-            titolo: format!("Segnale normalizzato - metodo: {nome}"),
+            titolo: format!("Segnale normalizzato - {titolo}"),
             metodo: nome,
             unita,
             scala: scala(estremi),
@@ -672,40 +665,33 @@ impl Notte {
             .collect()
     }
 
-    fn difetti(&self) -> Vec<RigaDifetto> {
+    fn difetti(&self) -> impl Iterator<Item = Voce> + '_ {
         let campioni = |d: &Difetto| {
             self.punti.partition_point(|p| p.ms < d.a_ms)
                 - self.punti.partition_point(|p| p.ms < d.da_ms)
         };
-        let riga = |(i, d): (usize, &Difetto)| {
+        let riga = move |(i, d): (usize, &Difetto)| {
             let (tipo, lungo) = (d.tipo, d.a_ms - d.da_ms);
-            RigaDifetto {
+            Voce {
+                genere: Genere::Difetto,
                 n: format!("D{}", i + 1),
-                tipo: nome_difetto(tipo).into(),
                 inizio: hms(&self.fuso, d.da_ms),
+                inizio_ms: d.da_ms,
+                fine: String::new(),
                 durata: match tipo {
                     // Più salti uniti hanno la loro durata.
                     Tipo::Salto if campioni(d) == 1 => "un campione".into(),
                     _ => lunga(lungo),
                 },
-                inizio_ms: d.da_ms,
+                dettaglio: nome_difetto(tipo).into(),
+                stato: "Automatico",
+                id: None,
             }
         };
-        self.difetti.iter().enumerate().map(riga).collect()
+        self.difetti.iter().enumerate().map(riga)
     }
 
     fn voci(&self) -> Voci {
-        let difetti = self.difetti().into_iter().map(|d| Voce {
-            genere: Genere::Difetto,
-            n: d.n,
-            inizio: d.inizio,
-            inizio_ms: d.inizio_ms,
-            fine: String::new(),
-            durata: d.durata,
-            dettaglio: d.tipo,
-            stato: "Automatico",
-            id: None,
-        });
         let Note { note, guasto } = self.note();
         let note = note.into_iter().map(|n| Voce {
             genere: Genere::Nota,
@@ -734,7 +720,7 @@ impl Notte {
             stato: "Marcatore",
             id: None,
         });
-        let mut voci: Vec<Voce> = difetti.chain(note).chain(marcatori).collect();
+        let mut voci: Vec<Voce> = self.difetti().chain(note).chain(marcatori).collect();
         // Alla stessa ora mostrata resta l'ordine D, N, M.
         voci.sort_by_key(|v| v.inizio_ms.div_euclid(1000));
         Voci { voci, guasto }
@@ -994,11 +980,6 @@ impl Consultazione {
         self.notte = None;
     }
 
-    pub fn difetti(&self) -> Result<Vec<RigaDifetto>, String> {
-        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
-        Ok(notte.difetti())
-    }
-
     pub fn voci(&self) -> Result<Voci, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         Ok(notte.voci())
@@ -1024,7 +1005,7 @@ impl Consultazione {
         testo: &str,
         quale_inizio: Option<Quale>,
         quale_fine: Option<Quale>,
-    ) -> Result<Note, Rifiuto> {
+    ) -> Result<Voci, Rifiuto> {
         let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
         if let Some(motivo) = notte.annotazioni.guasto() {
             return Err(motivo.into());
@@ -1034,13 +1015,13 @@ impl Consultazione {
         let (da, a) = notte.ore(id, &inizio, &fine, quale_inizio, quale_fine)?;
         let ns = |ms: i64| ms.saturating_mul(1_000_000);
         notte.annotazioni.salva(id, ns(da), a.map(ns), testo)?;
-        Ok(notte.note())
+        Ok(notte.voci())
     }
 
-    pub fn rimuovi_nota(&mut self, id: u64) -> Result<Note, String> {
+    pub fn rimuovi_nota(&mut self, id: u64) -> Result<Voci, String> {
         let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
         notte.annotazioni.rimuovi(id)?;
-        Ok(notte.note())
+        Ok(notte.voci())
     }
 
     pub fn prova(&self) -> Result<ProvaSalvata, String> {

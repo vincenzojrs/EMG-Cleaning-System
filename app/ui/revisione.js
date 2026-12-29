@@ -74,7 +74,9 @@
       const quale = nodo.dataset.filtro;
       const quante = tutte.filter((v) => quale === "tutto" || v.genere === quale).length;
       nodo.setAttribute("aria-pressed", String(quale === filtro));
-      nodo.textContent = `${nodo.dataset.nome} ${quante}`;
+      /* Note illeggibili: non si sa quante sono. */
+      const ignote = quale === "nota" && elenco?.guasto;
+      nodo.textContent = `${nodo.dataset.nome} ${ignote ? "-" : quante}`;
     }
     const viste = tutte.filter((v) => filtro === "tutto" || v.genere === filtro);
     $("tabella-voci").replaceChildren(
@@ -83,6 +85,9 @@
         : []),
     );
     $("voci-nessuna").hidden = !elenco || viste.length > 0;
+    const senzaNote = elenco?.guasto && (filtro === "tutto" || filtro === "nota");
+    $("voci-nessuna").textContent = senzaNote ? "Le note non si possono leggere." : "Non ci sono voci.";
+    $("voci-riassunto").textContent = elenco ? `${tutte.length} ${tutte.length === 1 ? "voce" : "voci"}` : "";
     $("note-guasto").textContent = elenco?.guasto ?? "";
     $("note-guasto").hidden = !elenco?.guasto;
     comandi();
@@ -351,3 +356,7 @@
     chiudiModulo();
   });
 })();
+
+/* Per ultima: quando risponde, chi ascolta "comando" deve già esserci, altrimenti la pagina
+   resta vuota. */
+chiama("stato");

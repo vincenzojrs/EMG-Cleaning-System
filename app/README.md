@@ -39,7 +39,7 @@ Aprire e guardare non scrive nulla nelle cartelle di sessione.
 
 ## La notte aperta
 
-In alto: la data, i messaggi (note non leggibili, prova non usabile, nessun riposo), durata, numero dei difetti, segnale non usabile (i difetti sovrapposti contano una volta sola) e i dati della sessione (ora di inizio e sua origine, fuso, originali, cartella). Sotto, le box "Normalizzazione" (metodo, riposo, deriva, prova di massimo) e "Difetti, note e marcatori", chiuse all'apertura; poi i due grafici.
+In alto: la data, i messaggi (note non leggibili, prova non usabile, nessun riposo), durata, numero dei difetti, segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra) e i dati della sessione (ora di inizio e sua origine, fuso, originali, cartella). Sotto, le box "Normalizzazione" (metodo, riposo, deriva, prova di massimo) e "Difetti, note e marcatori", chiuse all'apertura, con nel titolo il metodo e il numero delle voci; poi i due grafici.
 
 La tabella di difetti, note e marcatori è in ordine di ora (alla stessa ora D, N, M), con i filtri Tutto, Difetti, Note e Marcatori. Il clic sull'ora porta i grafici lì, a 10 minuti. Difetti (fasce grigie), note e marcatori stanno su entrambi i grafici; sulla fascia degli elettrodi staccati c'è il nome.
 
@@ -59,7 +59,7 @@ Il segnale normalizzato ha lo stesso asse del tempo, gli stessi segni e lo stess
 
 - Nella box "Normalizzazione", "Indica la prova" (o "Cambia i tratti"): un clic sul grafico originale per l'inizio e uno per la fine, in qualsiasi ordine (da tastiera: Invio sul punto scelto). "Usa questi tratti" salva, "Annulla" lascia tutto com'era, salvare senza tratti toglie la prova. Finché non si salva il grafico normalizzato non cambia.
 - Un tratto salvato che non ha più 500 ms buoni (soglie cambiate) si ignora; se nessuno vale il metodo torna "volte il riposo". La colonna "Normalizzazione" dell'elenco guarda solo se la prova è salvata.
-- Senza riposo (nessun minuto con 30 s buoni) il grafico normalizzato è vuoto e dice perché.
+- Senza riposo (nessun minuto con 30 s buoni) il grafico normalizzato è vuoto, ha per titolo "Non disponibile" e dice perché.
 
 ## Difetti e riposo
 

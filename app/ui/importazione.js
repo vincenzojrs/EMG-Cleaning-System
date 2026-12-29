@@ -247,5 +247,3 @@ $("indietro").addEventListener("click", () => {
 $("crea").addEventListener("click", () => chiama("crea"));
 $("cambia").addEventListener("click", () => chiama("cambia_cartella"));
 $("chiudi").addEventListener("click", () => chiama("chiudi_sessione"));
-
-chiama("stato");

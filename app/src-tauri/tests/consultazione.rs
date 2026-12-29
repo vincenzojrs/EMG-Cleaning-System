@@ -1,7 +1,7 @@
 // La consultazione, su cartelle temporanee create come quelle vere e dati sintetici.
 mod sintetico;
 
-use emgpap::consultazione::{Ampiezza, Campo, Consultazione, Genere, Grafico, Note, Rifiuto};
+use emgpap::consultazione::{Ampiezza, Campo, Consultazione, Genere, Grafico, Note, Rifiuto, Voce};
 use emgpap::importazione::Quale;
 use emgpap::sessione::{crea, impronta, Accensione, Esito, Originale, Origine, Sessione};
 use jiff::tz::TimeZone;
@@ -75,6 +75,12 @@ fn la_notte() -> Vec<Gruppo> {
 /// Un file con i valori dati, uno ogni 10 ms.
 fn valori(mv: impl IntoIterator<Item = i16>) -> String {
     intestazione(0, 1) + &(0..).zip(mv).map(|(i, mv)| riga(i, mv)).collect::<String>()
+}
+
+/// Le voci dei difetti.
+fn difetti(c: &Consultazione) -> Vec<Voce> {
+    let voci = c.voci().unwrap().voci.into_iter();
+    voci.filter(|v| v.genere == Genere::Difetto).collect()
 }
 
 fn punti(g: &Grafico) -> Vec<[f64; 3]> {
@@ -565,7 +571,8 @@ fn le_note_del_file_si_leggono_e_si_rimuovono() {
         ]
     );
     let acqua = elenco.note[0].id;
-    let dopo = c.rimuovi_nota(acqua).unwrap();
+    c.rimuovi_nota(acqua).unwrap();
+    let dopo = c.note().unwrap();
     assert_eq!(dopo.note.len(), 1);
     // Le righe che non sono note restano identiche.
     let sveglia = riga_nota(60, Some(90), "Sveglia, \"forse\" è così");
@@ -641,7 +648,21 @@ fn scrivi(
     fine: &str,
     testo: &str,
 ) -> Risposta {
-    c.salva_nota(id, inizio, fine, testo, None, None)
+    salva_nota(c, id, inizio, fine, testo, None, None)
+}
+
+/// Salva e rilegge le note.
+fn salva_nota(
+    c: &mut Consultazione,
+    id: Option<u64>,
+    inizio: &str,
+    fine: &str,
+    testo: &str,
+    quale_inizio: Option<Quale>,
+    quale_fine: Option<Quale>,
+) -> Risposta {
+    c.salva_nota(id, inizio, fine, testo, quale_inizio, quale_fine)?;
+    Ok(c.note().unwrap())
 }
 
 fn ore(note: &Note) -> Vec<(&str, &str, &str)> {
@@ -763,33 +784,40 @@ fn nell_ora_doppia_l_app_chiede_quale() {
     let chiesta = scrivi(&mut c, None, "02:05:00", "", "x").unwrap_err();
     assert_eq!(chiesta.chiedi, Some(Campo::Inizio));
     assert!(chiesta.testo.contains("due volte"), "{chiesta:?}");
-    let chiesta = c
-        .salva_nota(None, "02:05:00", "02:06:00", "x", Some(Quale::Prima), None)
-        .unwrap_err();
+    let chiesta = salva_nota(
+        &mut c,
+        None,
+        "02:05:00",
+        "02:06:00",
+        "x",
+        Some(Quale::Prima),
+        None,
+    )
+    .unwrap_err();
     assert_eq!(chiesta.chiedi, Some(Campo::Fine));
-    let note = c
-        .salva_nota(
-            None,
-            "02:05:00",
-            "02:06:00",
-            "x",
-            Some(Quale::Prima),
-            Some(Quale::Seconda),
-        )
-        .unwrap();
+    let note = salva_nota(
+        &mut c,
+        None,
+        "02:05:00",
+        "02:06:00",
+        "x",
+        Some(Quale::Prima),
+        Some(Quale::Seconda),
+    )
+    .unwrap();
     let (primo, fine) = (note.note[0].inizio_ms, note.note[0].fine_ms.unwrap());
     assert_eq!(fine - primo, 3_660_000);
     // Dopo la seconda 02:05, la fine è una sola: non si chiede.
-    let note = c
-        .salva_nota(
-            None,
-            "02:05:00",
-            "02:06:00",
-            "y",
-            Some(Quale::Seconda),
-            None,
-        )
-        .unwrap();
+    let note = salva_nota(
+        &mut c,
+        None,
+        "02:05:00",
+        "02:06:00",
+        "y",
+        Some(Quale::Seconda),
+        None,
+    )
+    .unwrap();
     assert_eq!(note.note[1].inizio_ms - primo, 3_600_000);
     assert_eq!(note.note[1].fine_ms, Some(note.note[1].inizio_ms + 60_000));
     // Modificando il solo testo le ore restano quelle, senza domande.
@@ -878,13 +906,13 @@ fn con_difetti() -> Vec<Gruppo> {
 #[test]
 fn la_tabella_dei_difetti_ha_tipo_ora_e_durata() {
     let mut c = aperta("cons_difetti", &con_difetti());
-    let righe = c.difetti().unwrap();
+    let righe = difetti(&c);
     let righe: Vec<_> = righe
         .iter()
         .map(|r| {
             (
                 r.n.as_str(),
-                r.tipo.as_str(),
+                r.dettaglio.as_str(),
                 r.inizio.as_str(),
                 r.durata.as_str(),
                 r.inizio_ms - INIZIO,
@@ -900,15 +928,15 @@ fn la_tabella_dei_difetti_ha_tipo_ora_e_durata() {
         ]
     );
     c.chiudi();
-    assert!(c.difetti().is_err());
+    assert!(c.voci().is_err());
     // Sotto il secondo, e la saturazione.
     let testo = valori((0..3000).map(|i| if i == 1500 { 3 } else { 1380 }));
     let c = aperta(
         "cons_difetti_brevi",
         &[un_file("EMG000.CSV", testo, INIZIO)],
     );
-    let righe = c.difetti().unwrap();
-    let saturo = righe.iter().find(|r| r.tipo == "Saturazione").unwrap();
+    let righe = difetti(&c);
+    let saturo = righe.iter().find(|r| r.dettaglio == "Saturazione").unwrap();
     assert_eq!(saturo.durata, "meno di 1 s");
 }
 
@@ -1116,9 +1144,9 @@ fn una_sessione_tutta_staccata_si_apre() {
         "cons_staccata",
         &[un_file("EMG000.CSV", valori([2750; 6000]), INIZIO)],
     );
-    let righe = c.difetti().unwrap();
+    let righe = difetti(&c);
     assert_eq!(righe.len(), 1);
-    assert_eq!(righe[0].tipo, "Elettrodi staccati");
+    assert_eq!(righe[0].dettaglio, "Elettrodi staccati");
     // Il margine non esce dalla registrazione: inizia e finisce con lei.
     assert_eq!(
         (righe[0].inizio.as_str(), righe[0].durata.as_str()),
@@ -1151,7 +1179,7 @@ fn i_difetti_non_toccano_i_file() {
     let prima = impronte();
     let mut c = roma();
     c.apri(&sessioni, &nome).unwrap();
-    c.difetti().unwrap();
+    c.voci().unwrap();
     c.grafico(Ampiezza::Notte, None, 1000).unwrap();
     assert_eq!(impronte(), prima);
 }
@@ -1167,8 +1195,8 @@ fn i_salti_uniti_dicono_la_durata_vera() {
             }
         }));
         let c = aperta(nome, &[un_file("EMG000.CSV", testo, INIZIO)]);
-        let righe = c.difetti().unwrap().into_iter();
-        righe.map(|r| (r.tipo, r.durata)).collect()
+        let righe = difetti(&c).into_iter();
+        righe.map(|r| (r.dettaglio, r.durata)).collect()
     };
     let salto = |durata: &str| [("Salto isolato".to_string(), durata.to_string())];
     // 1380 e 1700 alternati per un minuto, per tre campioni e un campione solo.
@@ -1396,7 +1424,11 @@ fn senza_riposo_il_normalizzato_e_vuoto_e_dice_perche() {
     let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
     assert!(g.normalizzato.tratti.is_empty() && g.normalizzato.scala.is_empty());
     assert!(g.normalizzato.vuoto.unwrap().contains("30 s"));
-    assert_eq!(g.normalizzato.titolo, RIPOSO);
+    assert_eq!(
+        g.normalizzato.titolo,
+        "Segnale normalizzato - Non disponibile"
+    );
+    assert_eq!(g.normalizzato.metodo, "Non disponibile");
     assert_eq!(
         c.controlla_tratto(INIZIO, INIZIO + 5000).unwrap_err(),
         "Senza il riposo stimato non si può usare la prova: in nessun minuto ci sono almeno 30 s di segnale buono."

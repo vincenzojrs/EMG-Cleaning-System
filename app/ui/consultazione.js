@@ -24,6 +24,7 @@ const vistaGrafico = {};
   let inGrafico = false;
   let apertura = null; /* il numero della sessione aperta che la pagina mostra */
   let sessioni = null; /* l'ultimo elenco letto */
+  let caricata = null; /* l'apertura che i grafici e gli strumenti mostrano */
   let grafico = null;
   let ampiezza = "notte";
   let scelto = null; /* il punto scelto con clic o frecce */
@@ -69,7 +70,11 @@ const vistaGrafico = {};
     if (s.motivo) nome.append(el("p", s.motivo, "ap-nota"));
     let comando = "";
     if (!s.motivo) {
-      comando = pulsante("Apri", `apri ${s.nome}`, () => apri("apri", { nome: s.nome }));
+      comando = pulsante("Apri", `apri ${s.nome}`, () => {
+        /* La notte già a schermo si rivede com'era: ricaricarla butterebbe le bozze. */
+        if (s.aperta && caricata !== null && caricata === stato?.aperta?.apertura) rivedi();
+        else apri("apri", { nome: s.nome });
+      });
       comando.setAttribute("aria-label", `Apri ${s.titolo}, inizio ${s.inizio}`);
     }
     return [nome, s.durata, s.normalizzazione, comando];
@@ -120,6 +125,7 @@ const vistaGrafico = {};
   /* La sessione aperta è un'altra: si riparte dalla notte intera. */
   function azzera() {
     richiesta++;
+    caricata = null;
     grafico = null;
     scelto = null;
     ampiezza = "notte";
@@ -128,17 +134,25 @@ const vistaGrafico = {};
     $("cons-buchi").hidden = true;
     for (const id of ["norm-avviso", "senza-riposo"]) $(id).hidden = true;
     $("norm-metodo").textContent = "";
+    $("norm-riassunto").textContent = "";
     document.dispatchEvent(new CustomEvent("sessione"));
   }
 
-  function mostraGrafico() {
+  function rivedi() {
     inImporta = false;
     inGrafico = true;
-    azzera();
     mostraErrore(null);
     mostra();
     window.scrollTo(0, 0);
     $("titolo-cons-grafico").focus();
+    /* Il tema può essere cambiato a grafici nascosti, e `dipingi` li salta. */
+    dipingi();
+  }
+
+  function mostraGrafico() {
+    azzera();
+    rivedi();
+    caricata = stato.aperta.apertura;
     carica(null);
     document.dispatchEvent(new CustomEvent("notte"));
   }
@@ -247,9 +261,8 @@ const vistaGrafico = {};
     $("norm-avviso").textContent = normalizzato.avviso ?? "";
     $("senza-riposo").hidden = !normalizzato.vuoto;
     $("senza-riposo").textContent = normalizzato.vuoto ?? "";
-    $("norm-metodo").textContent = normalizzato.vuoto
-      ? "Non disponibile"
-      : normalizzato.metodo.replace("volte", "Volte");
+    const metodo = normalizzato.metodo.replace("volte", "Volte");
+    $("norm-metodo").textContent = $("norm-riassunto").textContent = metodo;
     const vuoto =
       normalizzato.vuoto ??
       (grafico.tratti.length && !normalizzato.tratti.length
@@ -259,7 +272,7 @@ const vistaGrafico = {};
     $("norm-vuoto").textContent = vuoto ?? "";
     normalizzata.setAttribute(
       "aria-label",
-      `${normalizzato.titolo}, in ${normalizzato.unita}. ${grafico.vedi} Marcatori in vista: ${marcatori}.${segni}`,
+      `${normalizzato.titolo}${normalizzato.vuoto ? "" : `, in ${normalizzato.unita}`}. ${grafico.vedi} Marcatori in vista: ${marcatori}.${segni}`,
     );
     scriviPunto();
     dipingi();
@@ -309,8 +322,8 @@ const vistaGrafico = {};
     g.fillRect(SINISTRA, ALTO, largo, ALTEZZA);
     /* Le fasce di difetti e note stanno sotto griglia e curva. Scegliendo la prova le note
        lasciano il posto ai tratti. */
-    const prova = originale ? bozza() : null;
-    const note = bozza() ? [] : grafico.note;
+    const prova = bozza();
+    const note = prova ? [] : grafico.note;
     const dentro = (ms) => Math.max(SINISTRA, Math.min(SINISTRA + largo, x(ms)));
     /* I difetti a tutta altezza; le note sopra, ma solo in alto. */
     const difetti = grafico.difetti;

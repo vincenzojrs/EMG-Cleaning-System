@@ -207,16 +207,12 @@ fn salva_nota(
     quale_inizio: Option<Quale>,
     quale_fine: Option<Quale>,
 ) -> Result<Voci, Rifiuto> {
-    let mut consultazione = consultazione(&handle);
-    consultazione.salva_nota(id, &inizio, &fine, &testo, quale_inizio, quale_fine)?;
-    Ok(consultazione.voci()?)
+    consultazione(&handle).salva_nota(id, &inizio, &fine, &testo, quale_inizio, quale_fine)
 }
 
 #[tauri::command(async)]
 fn rimuovi_nota(handle: AppHandle, id: u64) -> Result<Voci, String> {
-    let mut consultazione = consultazione(&handle);
-    consultazione.rimuovi_nota(id)?;
-    consultazione.voci()
+    consultazione(&handle).rimuovi_nota(id)
 }
 
 fn main() {
