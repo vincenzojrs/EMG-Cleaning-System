@@ -101,18 +101,14 @@ fn contatori_che_restano_indietro_fanno_rifiutare_il_file() {
         let testo = intestazione(0, 1) + &righe(1, 0..1000) + &righe(1, dopo);
         let errore = leggi("EMG003.CSV", &mut testo.as_bytes()).unwrap_err();
         assert!(
-            errore.contains("EMG003.CSV") && errore.contains("tornano indietro"),
+            errore.contains("EMG003.CSV") && errore.contains("contatori non sono coerenti"),
             "{errore}"
         );
     }
 }
 
-fn ricomposte(file: &[&FileLogger]) -> Vec<Accensione> {
-    ricomponi(file)
-}
-
 fn una(file: &[&FileLogger]) -> Accensione {
-    let mut a = ricomposte(file);
+    let mut a = ricomponi(file);
     assert_eq!(a.len(), 1, "attesa una sola accensione");
     a.remove(0)
 }
@@ -204,7 +200,7 @@ fn errore_nel_primo_blocco() {
 fn contatori_da_zero_con_valori_diversi_sono_un_riavvio() {
     let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
     let secondo = letto("EMG001.CSV", &file(2, 1, 0..300));
-    let a = ricomposte(&[&primo, &secondo]);
+    let a = ricomponi(&[&primo, &secondo]);
     assert_eq!(a.len(), 2);
     assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (300, 300));
     assert_eq!(a[1].campioni[0].mv, mv(2, 0));
@@ -215,7 +211,7 @@ fn contatori_da_zero_con_valori_diversi_sono_un_riavvio() {
 fn una_ripartenza_con_causa_o_tempi_diversi_non_si_unisce() {
     let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
     let altra_causa = letto("EMG001.CSV", &file(1, 5, 1000..1300));
-    assert_eq!(ricomposte(&[&primo, &altra_causa]).len(), 2);
+    assert_eq!(ricomponi(&[&primo, &altra_causa]).len(), 2);
     // Stessa causa, ma il tempo non segue il campione (oltre 1 s di scarto).
     let tempi = |ritardo: u32| {
         let mut testo = intestazione(1000, 1);
@@ -224,8 +220,8 @@ fn una_ripartenza_con_causa_o_tempi_diversi_non_si_unisce() {
         }
         letto("EMG001.CSV", &testo)
     };
-    assert_eq!(ricomposte(&[&primo, &tempi(1001)]).len(), 2);
-    assert_eq!(ricomposte(&[&primo, &tempi(1000)]).len(), 1);
+    assert_eq!(ricomponi(&[&primo, &tempi(1001)]).len(), 2);
+    assert_eq!(ricomponi(&[&primo, &tempi(1000)]).len(), 1);
 }
 
 #[test]
@@ -234,12 +230,12 @@ fn tra_due_accensioni_uguali_vale_quella_che_il_file_ripete() {
     let prima = letto("EMG000.CSV", &file(1, 5, 0..600));
     let dopo = letto("EMG001.CSV", &file(2, 5, 0..560));
     let ripresa = letto("EMG002.CSV", &file(1, 5, 550..900));
-    let a = ricomposte(&[&prima, &dopo, &ripresa]);
+    let a = ricomponi(&[&prima, &dopo, &ripresa]);
     assert_eq!(a.len(), 2);
     assert_eq!((a[0].campioni.len(), a[0].doppioni_identici), (900, 50));
     // Senza campioni in comune, vale l'accensione che finisce più vicino.
     let ripresa = letto("EMG002.CSV", &file(1, 5, 620..900));
-    let a = ricomposte(&[&prima, &dopo, &ripresa]);
+    let a = ricomponi(&[&prima, &dopo, &ripresa]);
     assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (880, 560));
 }
 
@@ -248,7 +244,7 @@ fn avvio_assente_accensione_a_se_con_avviso() {
     let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
     let muto = file(1, 1, 300..600).replace(&evento("avvio", 300, 1), "");
     let muto = letto("EMG001.CSV", &muto);
-    let a = ricomposte(&[&primo, &muto]);
+    let a = ricomponi(&[&primo, &muto]);
     assert_eq!(a.len(), 2);
     assert_eq!(a[1].causa, None);
     assert!(a[1].avvisi[0].contains("EMG001.CSV") && a[1].avvisi[0].contains("avvio"));
@@ -262,7 +258,7 @@ fn file_con_la_sola_intestazione_valido_con_avviso() {
     assert_eq!(a.avvisi, ["EMG001.CSV: nessun campione."]);
     // Senza campioni in comune non si può dire che sia la stessa accensione.
     let pieno = letto("EMG000.CSV", &file(1, 1, 0..300));
-    assert_eq!(ricomposte(&[&pieno, &vuoto]).len(), 2);
+    assert_eq!(ricomponi(&[&pieno, &vuoto]).len(), 2);
 }
 
 fn proposta(file: &[(&str, String)]) -> Vec<Vec<usize>> {
@@ -322,7 +318,7 @@ fn file_spostato_a_mano_e_ricomposto() {
     let altro = letto("EMG002.CSV", &file(2, 9, 0..300));
     // Tolto il primo file, la ripresa resta leggibile da sola o accanto a un altro avvio.
     assert_eq!(una(&[&ripresa]).campioni.len(), 350);
-    assert_eq!(ricomposte(&[&ripresa, &altro]).len(), 2);
+    assert_eq!(ricomponi(&[&ripresa, &altro]).len(), 2);
     assert_eq!(una(&[&ripresa, &primo]).campioni.len(), 600);
 }
 
@@ -376,7 +372,7 @@ fn ora_mac_nel_secondo_file_vale_per_l_accensione_e_non_per_il_riavvio() {
         &(file(1, 1, 250..600) + &evento("ora_mac", 500, ORA)),
     );
     let riavvio = letto("EMG002.CSV", &file(2, 5, 0..300));
-    let a = ricomposte(&[&primo, &secondo, &riavvio]);
+    let a = ricomponi(&[&primo, &secondo, &riavvio]);
     assert_eq!(a[0].inizio_ms, Some(ORA - 5_000));
     assert_eq!(a[1].inizio_ms, None);
 }
@@ -427,7 +423,7 @@ fn notte_sintetica_completa() {
     let file = notte(7);
     let letti: Vec<FileLogger> = file.iter().map(|(n, t)| letto(n, t)).collect();
     assert_eq!(proponi(&letti), [vec![0, 1, 2]]);
-    let a = ricomposte(&letti.iter().collect::<Vec<_>>());
+    let a = ricomponi(&letti.iter().collect::<Vec<_>>());
     assert_eq!(a.len(), 2);
     assert!(a[0].doppioni_identici > 0 && a[0].doppioni_diversi == 0);
     // Mezz'ora, meno il secondo di campioni persi.
@@ -463,4 +459,80 @@ fn tempo_di_lettura_di_otto_ore() {
         "lettura {lettura:?}, con proposta e ricomposizione {:?}",
         inizio.elapsed()
     );
+}
+
+#[test]
+fn ripresa_con_campioni_in_maggioranza_diversi_non_si_unisce() {
+    // Una notte intera e la sola ripresa di un'altra, con la stessa causa: qualche valore
+    // coincide per caso, ma la maggior parte no.
+    assert!((2000..3000).any(|i| mv(1, i) == mv(2, i)));
+    let notte_1 = ("EMG000.CSV", file(1, 1, 0..3000));
+    let ripresa = ("EMG001.CSV", file(2, 1, 2000..3000));
+    assert_eq!(proposta(&[notte_1, ripresa]), [vec![0], vec![1]]);
+    // La ripresa va alla seconda notte, anche se la prima finisce più vicino.
+    let prima = letto("EMG000.CSV", &file(1, 1, 0..2050));
+    let seconda = letto("EMG001.CSV", &file(2, 1, 0..1000));
+    let ripresa = letto("EMG002.CSV", &file(2, 1, 2000..3000));
+    let a = ricomponi(&[&prima, &seconda, &ripresa]);
+    assert_eq!(a.len(), 2);
+    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (2050, 2000));
+    assert_eq!(a[0].doppioni_diversi + a[1].doppioni_diversi, 0);
+}
+
+#[test]
+fn unione_senza_campioni_ripetuti_avvisa_che_e_dedotta() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let dopo_un_buco = letto("EMG001.CSV", &file(1, 1, 1000..1300));
+    let a = una(&[&primo, &dopo_un_buco]);
+    assert_eq!(a.avvisi.len(), 1, "{:?}", a.avvisi);
+    assert!(a.avvisi[0].contains("EMG001.CSV") && a.avvisi[0].contains("dedotta"));
+    // Con un campione ripetuto identico l'unione è provata.
+    let ripresa = letto("EMG001.CSV", &file(1, 1, 299..600));
+    assert!(una(&[&primo, &ripresa]).avvisi.is_empty());
+}
+
+#[test]
+fn seconda_riga_sbagliata_non_fa_perdere_la_prima() {
+    let testo = intestazione(500, 1) + &righe(1, 500..501) + "5,6050,1380\n" + &righe(1, 502..504);
+    let file = letto("EMG000.CSV", &testo);
+    assert_eq!(indici(&file.campioni), [500, 502, 503]);
+    assert_eq!(file.scartate, 1);
+}
+
+#[test]
+fn un_file_senza_campioni_non_sposta_la_notte_del_riavvio() {
+    let file = [
+        ("EMG000.CSV", file(1, 1, 0..300)),
+        ("EMG001.CSV", intestazione(0, 1)),
+        ("EMG002.CSV", file(3, 5, 0..300)),
+    ];
+    assert_eq!(proposta(&file), [vec![0, 2], vec![1]]);
+}
+
+#[test]
+fn ora_mac_lontano_dai_campioni_avvisa() {
+    let avvisi = |campione: u32| {
+        let testo = file(1, 1, 10_000..10_300) + &evento("ora_mac", campione, ORA);
+        una(&[&letto("EMG000.CSV", &testo)]).avvisi
+    };
+    // Il buffer del logger è di 4096 campioni: fino al doppio non si avvisa.
+    assert!(avvisi(10_299 + 8192).is_empty());
+    assert!(avvisi(10_000 - 8192).is_empty());
+    for campione in [10_299 + 8193, 10_000 - 8193] {
+        let a = avvisi(campione);
+        assert_eq!(a.len(), 1, "{a:?}");
+        assert!(
+            a[0].contains("ora del Mac") && a[0].contains(&campione.to_string()),
+            "{a:?}"
+        );
+    }
+}
+
+#[test]
+fn evento_con_il_commento_rovinato_contato() {
+    let testo = file(1, 1, 0..3) + "# evemto,ora_mac,2,1768500000000\n";
+    let letto = letto("EMG000.CSV", &testo);
+    // Le righe di intestazione, vere, non si contano.
+    assert_eq!(letto.scartate, 1);
+    assert_eq!(letto.campioni.len(), 3);
 }

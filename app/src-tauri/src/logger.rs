@@ -28,6 +28,8 @@ pub struct FileLogger {
 const COLONNE: &str = "campione,tempo_ms,mV";
 const PERIODO_MS: i64 = 10;
 const TOLLERANZA_MS: i64 = 1000;
+/// Due volte il buffer del logger (4096 campioni).
+const MARGINE_ORA: u32 = 2 * 4096;
 
 pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> {
     let mut file = FileLogger {
@@ -39,8 +41,8 @@ pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> 
     let senza_colonne = || format!("{nome}: manca l'intestazione {COLONNE}.");
     let mut colonne = false;
     let mut byte = Vec::new();
-    // Una riga coi contatori indietro aspetta la successiva prima di essere giudicata.
-    let mut sospetta = false;
+    // Una riga coi contatori incoerenti aspetta la successiva prima di essere giudicata.
+    let mut sospetta: Option<Campione> = None;
     loop {
         byte.clear();
         let letti = input
@@ -61,6 +63,7 @@ pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> 
                 None => file.scartate += 1,
             }
         } else if riga.starts_with('#') || riga.is_empty() {
+            file.scartate += usize::from(evento_rovinato(riga));
         } else if !colonne {
             if riga != COLONNE {
                 return Err(senza_colonne());
@@ -73,21 +76,25 @@ pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> 
             };
             let n = file.campioni.len();
             if n == 0 || segue(file.campioni[n - 1], c) {
-                sospetta = false;
-            } else if n == 1 || segue(file.campioni[n - 2], c) {
+                sospetta = None;
+            } else if n > 1 && segue(file.campioni[n - 2], c) {
                 // Era la riga precedente ad aver saltato in avanti.
                 file.campioni.pop();
                 file.scartate += 1;
-                sospetta = false;
-            } else {
-                if sospetta {
+                sospetta = None;
+            } else if let Some(s) = sospetta {
+                if n > 1 || !segue(s, c) {
                     return Err(format!(
-                        "{nome}: i contatori tornano indietro a metà file (dopo il campione {}). \
+                        "{nome}: i contatori non sono coerenti a metà file (dopo il campione {}). \
                          File rifiutato per non perdere dati senza dirlo.",
                         file.campioni[n - 1].campione
                     ));
                 }
-                sospetta = true;
+                // Con una sola riga letta era lei quella sbagliata: la sospetta torna buona.
+                file.campioni[0] = s;
+                sospetta = None;
+            } else {
+                sospetta = Some(c);
                 file.scartate += 1;
                 continue;
             }
@@ -113,6 +120,12 @@ fn campione(riga: &str) -> Option<Campione> {
         mv: campi.next()?.parse().ok()?,
     };
     campi.next().is_none().then_some(letto)
+}
+
+/// Un commento con la forma di un evento (`# ...,tipo,campione,valore`) che non lo è.
+fn evento_rovinato(riga: &str) -> bool {
+    let campi: Vec<&str> = riga.split(',').collect();
+    riga.starts_with("# ") && campi.len() == 4 && campi[2].parse::<u32>().is_ok()
 }
 
 fn evento(resto: &str) -> Option<Evento> {
@@ -182,7 +195,10 @@ pub fn proponi(file: &[FileLogger]) -> Vec<Vec<usize>> {
         });
         registrazione[g] = Some(r);
         proposta[r].push(i);
-        precedente = Some(r);
+        // Un file vuoto non è la notte a cui legare un riavvio.
+        if !file[i].campioni.is_empty() {
+            precedente = Some(r);
+        }
     }
     proposta
 }
@@ -213,7 +229,12 @@ fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
                 candidati.find(|(_, g)| ripete(file, g, f)).map(|c| c.0)
             } else {
                 candidati
-                    .filter(|(_, g)| coerente(file, g, f))
+                    // Se i campioni in comune sono per lo più diversi è un'altra accensione;
+                    // pochi diversi sono un file rovinato.
+                    .filter(|(_, g)| {
+                        let (uguali, diversi) = confronto(file, g, f);
+                        diversi <= uguali && coerente(file, g, f)
+                    })
                     .min_by_key(|(_, g)| {
                         let fine = g.iter().filter_map(|&j| file[j].campioni.last());
                         let fine = fine.map(|c| c.campione).max().unwrap_or(0);
@@ -233,20 +254,27 @@ fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
 
 /// `f` ha campioni in comune con l'accensione, tutti identici.
 fn ripete(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> bool {
-    let mut comuni = false;
+    let (uguali, diversi) = confronto(file, gruppo, f);
+    uguali > 0 && diversi == 0
+}
+
+/// Quanti campioni di `f` con un indice già presente nell'accensione sono uguali e quanti no.
+fn confronto(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> (usize, usize) {
+    let (mut uguali, mut diversi) = (0, 0);
     for &j in gruppo {
         let altri = &file[j].campioni;
         let fine = altri.last().map_or(0, |c| c.campione);
         for c in f.campioni.iter().take_while(|c| c.campione <= fine) {
             if let Ok(k) = altri.binary_search_by_key(&c.campione, |a| a.campione) {
-                if altri[k] != *c {
-                    return false;
+                if altri[k] == *c {
+                    uguali += 1;
+                } else {
+                    diversi += 1;
                 }
-                comuni = true;
             }
         }
     }
-    comuni
+    (uguali, diversi)
 }
 
 /// Il primo campione di `f` sta alla distanza di tempo giusta (10 ms per campione, entro 1 s)
@@ -337,11 +365,36 @@ fn unisci(file: &[&FileLogger]) -> Accensione {
             ));
         }
     }
+    // I file sono in ordine di scrittura: senza un campione ripetuto l'unione è solo coerenza
+    // di causa e tempi.
+    let indici: Vec<usize> = (0..file.len()).collect();
+    for (i, f) in file.iter().enumerate().skip(1) {
+        if confronto(file, &indici[..i], f).0 == 0 {
+            avvisi.push(format!(
+                "{}: nessun campione ripetuto identico, l'unione è dedotta dai tempi e va \
+                 controllata.",
+                f.nome
+            ));
+        }
+    }
     if let Some((da, a)) = intervallo {
         avvisi.push(format!(
             "{diversi} campioni doppi hanno valori diversi (dal campione {da} al {a}): \
              vale il valore del file successivo."
         ));
+    }
+    if let Some((primo, ultimo)) = campioni.first().zip(campioni.last()) {
+        let vicini = primo.campione.saturating_sub(MARGINE_ORA)
+            ..=ultimo.campione.saturating_add(MARGINE_ORA);
+        for e in eventi.iter().filter(|e| e.tipo == "ora_mac") {
+            if !vicini.contains(&e.campione) {
+                avvisi.push(format!(
+                    "L'ora del Mac è riferita al campione {}, lontano da quelli letti: l'ora di \
+                     inizio va controllata.",
+                    e.campione
+                ));
+            }
+        }
     }
     // Ogni `ora_mac` dice quando è iniziata l'accensione: vale la prima per indice campione.
     let mut inizi = eventi
