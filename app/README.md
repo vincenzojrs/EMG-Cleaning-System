@@ -99,7 +99,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - `origine_ora` è `ntp` (da internet), `mac` o `mano`. Per un'accensione senza campioni ora e origine sono `null`; `causa` è `null` se manca l'evento di avvio.
 - `file` è l'unione confermata: riaprendo la sessione non si ricalcola.
 - `prova_massimo` è facoltativo e `versione` resta 1: `[{"inizio_unix_ns":"...","fine_unix_ns":"..."}]`, intervalli semiaperti, in ordine di inizio. Senza tratti il campo non c'è.
-- Salvando la prova si riscrive solo quel campo: gli altri, anche sconosciuti, restano con lo stesso valore, ma il file si riordina in ordine alfabetico. Si scrive solo se `sessione.json` è ancora quello letto, con file temporaneo e rinomina. Un `prova_massimo` illeggibile non impedisce di aprire: l'app lo dice, usa "volte il riposo" e non lo sovrascrive.
+- Salvando la prova si riscrive solo quel campo: gli altri, anche sconosciuti, restano e il file si riordina in ordine alfabetico; in un campo sconosciuto, numeri decimali o interi molto lunghi possono essere riscritti con meno cifre. Si scrive solo se `sessione.json` è ancora quello letto, con file temporaneo e rinomina. Un `prova_massimo` illeggibile non impedisce di aprire: l'app lo dice, usa "volte il riposo" e non lo sovrascrive.
 - I marcatori restano negli originali, non si copiano in `annotations.csv`.
 - Chi riscrive `sessione.json` deve conservare i campi che non conosce.
 - La cartella si scrive accanto a quella finale con un nome nascosto e poi si rinomina. Ogni copia si confronta con l'impronta presa alla scelta, prima e dopo la scrittura.

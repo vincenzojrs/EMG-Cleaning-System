@@ -16,6 +16,7 @@
   let salvati = []; /* i tratti della prova in sessione.json */
   let bozza = null; /* i tratti in scelta; `null` se non si sta scegliendo */
   let primo = null; /* l'inizio scelto, in attesa della fine */
+  let attesa = false; /* un controllo o un salvataggio della prova: i tratti non cambiano */
 
   function errore(testo) {
     $("nota-errore").textContent = testo ?? "";
@@ -213,6 +214,7 @@
   function mostraBozza() {
     const righe = (bozza ?? []).map(([da, a], i) => {
       const togli = pulsante("Togli", `togli ${i}`, () => {
+        if (attesa) return;
         bozza.splice(i, 1);
         erroreProva(null);
         mostraBozza();
@@ -256,6 +258,7 @@
   vistaGrafico.bozza = () => bozza;
   vistaGrafico.primo = () => primo;
   vistaGrafico.scelta = async (ms) => {
+    if (attesa) return;
     erroreProva(null);
     if (primo === null) {
       primo = ms;
@@ -265,6 +268,7 @@
     const uno = primo;
     const mia = bozza;
     primo = null;
+    attesa = true;
     try {
       const tratto = await invoke("controlla_tratto", { uno, altro: ms });
       /* Annullata o di un'altra sessione: la risposta si scarta. */
@@ -274,6 +278,8 @@
     } catch (e) {
       if (mia !== bozza) return;
       erroreProva(String(e));
+    } finally {
+      attesa = false;
     }
     mostraBozza();
   };
@@ -288,8 +294,13 @@
     $("prova-apri").focus();
   });
   $("prova-salva").addEventListener("click", async () => {
-    if (occupato) return;
-    occupato = true;
+    if (attesa) return;
+    /* L'inizio si perderebbe, e senza tratti si toglierebbe la prova salvata. */
+    if (primo !== null) {
+      erroreProva("Scegli la fine del tratto, oppure annulla.");
+      return;
+    }
+    attesa = true;
     const mia = sessione;
     const tratti = [...bozza];
     erroreProva(null);
@@ -299,7 +310,7 @@
     } catch (e) {
       rifiuto = String(e);
     }
-    occupato = false;
+    attesa = false;
     if (mia !== sessione) return;
     /* I tratti scelti restano a schermo. */
     if (rifiuto) {
