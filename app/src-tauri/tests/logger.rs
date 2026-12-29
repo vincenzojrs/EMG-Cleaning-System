@@ -59,3 +59,32 @@ fn intestazione_diversa_rifiutata_e_sola_intestazione_valida() {
     assert!(file.campioni.is_empty());
     assert_eq!(file.scartate, 0);
 }
+
+#[test]
+fn riga_singola_con_contatore_sbagliato_scartata() {
+    let prima = intestazione(0, 1) + &righe(1, 0..3);
+    for sbagliata in [
+        "1,6010,1380\n",           // torna indietro
+        "900000,9006000,1380\n",   // salta avanti
+        "3,100,1380\n",            // solo il tempo torna indietro
+        "3,400000000,1380\n",      // solo il tempo salta avanti
+    ] {
+        let file = letto("EMG000.CSV", &(prima.clone() + sbagliata + &righe(1, 3..6)));
+        assert_eq!(indici(&file.campioni), [0, 1, 2, 3, 4, 5], "{sbagliata}");
+        assert_eq!(file.scartate, 1, "{sbagliata}");
+    }
+    // La prima riga del file è quella sbagliata.
+    let testo = intestazione(0, 1) + "500,11000,1380\n" + &righe(1, 0..3);
+    let file = letto("EMG000.CSV", &testo);
+    assert_eq!(indici(&file.campioni), [0, 1, 2]);
+    assert_eq!(file.scartate, 1);
+}
+
+#[test]
+fn contatori_che_restano_indietro_fanno_rifiutare_il_file() {
+    for dopo in [0..3, 500..503] {
+        let testo = intestazione(0, 1) + &righe(1, 0..1000) + &righe(1, dopo);
+        let errore = leggi("EMG003.CSV", &mut testo.as_bytes()).unwrap_err();
+        assert!(errore.contains("EMG003.CSV") && errore.contains("tornano indietro"), "{errore}");
+    }
+}

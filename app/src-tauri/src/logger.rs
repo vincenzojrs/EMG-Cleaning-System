@@ -36,6 +36,8 @@ pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> 
     let senza_colonne = || format!("{nome}: manca l'intestazione {COLONNE}.");
     let mut colonne = false;
     let mut byte = Vec::new();
+    // Una riga coi contatori indietro aspetta la successiva prima di essere giudicata.
+    let mut sospetta = false;
     loop {
         byte.clear();
         let letti = input
@@ -62,16 +64,42 @@ pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> 
             }
             colonne = true;
         } else {
-            match campione(riga) {
-                Some(c) => file.campioni.push(c),
-                None => file.scartate += 1,
+            let Some(c) = campione(riga) else {
+                file.scartate += 1;
+                continue;
+            };
+            let n = file.campioni.len();
+            if n == 0 || segue(file.campioni[n - 1], c) {
+                sospetta = false;
+            } else if n == 1 || segue(file.campioni[n - 2], c) {
+                // Era la riga precedente ad aver saltato in avanti.
+                file.campioni.pop();
+                file.scartate += 1;
+                sospetta = false;
+            } else {
+                if sospetta {
+                    return Err(format!(
+                        "{nome}: i contatori tornano indietro a metà file (dopo il campione {}). \
+                         File rifiutato per non perdere dati senza dirlo.",
+                        file.campioni[n - 1].campione
+                    ));
+                }
+                sospetta = true;
+                file.scartate += 1;
+                continue;
             }
+            file.campioni.push(c);
         }
     }
     if !colonne {
         return Err(senza_colonne());
     }
     Ok(file)
+}
+
+/// `dopo` può stare dopo `prima` nella stessa accensione.
+fn segue(prima: Campione, dopo: Campione) -> bool {
+    dopo.campione > prima.campione && dopo.tempo_ms >= prima.tempo_ms
 }
 
 fn campione(riga: &str) -> Option<Campione> {
