@@ -102,6 +102,8 @@ function proposta() {
   $("conclusione").hidden = !piena;
   $("rifiutati").hidden = stato.rifiutati.length === 0;
   $("elenco-rifiutati").replaceChildren(...stato.rifiutati.map((m) => el("li", m)));
+  $("ore-perse").hidden = !stato.ore_perse;
+  $("ore-perse").textContent = stato.ore_perse ?? "";
   $("registrazioni").replaceChildren(...stato.registrazioni.map(registrazione));
   $("esclusi").hidden = stato.esclusi.length === 0;
   $("tabella-esclusi").replaceChildren(tabellaFile(stato.esclusi, "fuori"));
@@ -133,7 +135,7 @@ function schermataOra() {
 function fatte() {
   const create = stato.fatte.filter((f) => !f.stato.startsWith("Non creata"));
   $("titolo-fatto").textContent = create.length ? "Sessioni create" : "Nessuna sessione creata";
-  $("copiati").hidden = create.length === 0;
+  $("copiati").hidden = create.length < stato.fatte.length;
   $("tabella-fatte").replaceChildren(
     tabella(
       ["Sessione", "Cartella", "File copiati", "Stato"],

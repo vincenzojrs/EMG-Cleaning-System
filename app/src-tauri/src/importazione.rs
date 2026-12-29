@@ -7,7 +7,7 @@ use jiff::civil::DateTime;
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -51,6 +51,8 @@ pub struct Stato {
     pub errore: Option<String>,
     /// L'ora scritta esiste due volte: serve sapere quale.
     pub chiedi_quale: bool,
+    /// Ore scritte a mano che non valgono più: resta finché non si ricontrollano.
+    pub ore_perse: Option<String>,
     pub riassunto: String,
     pub rifiutati: Vec<String>,
     pub registrazioni: Vec<Registrazione>,
@@ -127,6 +129,8 @@ pub struct Importazione {
     rifiutati: Vec<String>,
     /// Ore scritte a mano, per i file dell'accensione: cambiati quelli, non valgono più.
     ore: HashMap<Vec<String>, i64>,
+    /// File la cui ora a mano è caduta e non è ancora stata ricontrollata.
+    perse: BTreeSet<String>,
     fatte: Vec<Fatta>,
     aperta: Option<Aperta>,
 }
@@ -134,6 +138,8 @@ pub struct Importazione {
 /// Un'accensione ricomposta con la sua ora.
 struct Ricomposta {
     logger: crate::logger::Accensione,
+    /// Perché l'ora del Mac non si propone.
+    mac_scartata: Option<&'static str>,
     inizio_ms: Option<i64>,
     origine: Option<Origine>,
 }
@@ -220,6 +226,7 @@ impl Importazione {
             esclusi: Vec::new(),
             rifiutati: Vec::new(),
             ore: HashMap::new(),
+            perse: BTreeSet::new(),
             fatte: Vec::new(),
             aperta: None,
         }
@@ -264,6 +271,7 @@ impl Importazione {
         self.esclusi.clear();
         self.rifiutati = rifiutati;
         self.ore.clear();
+        self.perse.clear();
         self.fatte.clear();
         self.ordina();
         self.stato()
@@ -292,7 +300,13 @@ impl Importazione {
                 .flatten()
                 .map(|a| a.logger.file)
                 .collect();
-            self.ore.retain(|file, _| attuali.contains(file));
+            self.ore.retain(|file, _| {
+                let resta = attuali.contains(file);
+                if !resta {
+                    self.perse.extend(file.iter().cloned());
+                }
+                resta
+            });
         }
         self.stato()
     }
@@ -304,13 +318,12 @@ impl Importazione {
         ora: &str,
         quale: Option<Quale>,
     ) -> Stato {
-        let file = self
+        let trovata = self
             .ricomposte()
             .into_iter()
             .flatten()
-            .find(|a| a.logger.file[0] == accensione && !a.logger.campioni.is_empty())
-            .map(|a| a.logger.file);
-        let Some(file) = file else {
+            .find(|a| a.logger.file[0] == accensione && !a.logger.campioni.is_empty());
+        let Some(trovata) = trovata else {
             return self.con_errore("L'ora non si può scrivere: la proposta è cambiata.".into());
         };
         if data.is_empty() || ora.is_empty() {
@@ -319,6 +332,18 @@ impl Importazione {
         let Ok(scritta) = format!("{data}T{ora}").parse::<DateTime>() else {
             return self.con_errore("Data o ora non valide.".into());
         };
+        // Confermare l'ora del Mac così com'è non la fa diventare "a mano".
+        let mostrata = trovata
+            .inizio_ms
+            .filter(|_| trovata.origine == Some(Origine::Mac))
+            .and_then(|ms| self.locale(ms));
+        let secondi = "%Y-%m-%dT%H:%M:%S";
+        if mostrata.is_some_and(|z| {
+            z.strftime(secondi).to_string() == scritta.strftime(secondi).to_string()
+        }) {
+            self.controllata(&trovata.logger.file);
+            return self.stato();
+        }
         if scritta.year() < 2000 {
             return self
                 .con_errore("La data è troppo lontana nel passato: controlla l'anno.".into());
@@ -352,8 +377,36 @@ impl Importazione {
             return self
                 .con_errore("Quest'ora non è ancora arrivata: controlla data e ora.".into());
         }
-        self.ore.insert(file, istante.as_millisecond());
+        let inizio_ms = istante.as_millisecond();
+        if self.non_credibile(inizio_ms, trovata.durata_ms()).is_some() {
+            return self.con_errore(
+                "Con quest'ora la registrazione finirebbe dopo adesso: controlla data e ora."
+                    .into(),
+            );
+        }
+        self.controllata(&trovata.logger.file);
+        self.ore.insert(trovata.logger.file, inizio_ms);
         self.stato()
+    }
+
+    /// L'ora di un'accensione è stata controllata: l'avviso sull'ora persa non serve più.
+    fn controllata(&mut self, file: &[String]) {
+        let esclusi: Vec<&String> = self
+            .esclusi
+            .iter()
+            .map(|&i| &self.file[i].log.nome)
+            .collect();
+        self.perse
+            .retain(|f| !file.contains(f) && !esclusi.contains(&f));
+    }
+
+    /// Gli stessi limiti per l'ora del Mac e per quella scritta a mano.
+    fn non_credibile(&self, inizio_ms: i64, durata_ms: i64) -> Option<&'static str> {
+        match self.locale(inizio_ms) {
+            Some(z) if z.year() < 2000 => Some("è precedente al 2000"),
+            Some(_) if inizio_ms + durata_ms <= (self.adesso)().as_millisecond() => None,
+            _ => Some("finirebbe nel futuro"),
+        }
     }
 
     /// Una cartella per registrazione. Al primo errore ci si ferma: quelle complete restano.
@@ -379,8 +432,9 @@ impl Importazione {
                     return self.con_errore(errore);
                 }
             };
-            let apri = n == 0 && esito != Esito::GiaPresenteDiversa;
-            let stato = match esito {
+            let creata = matches!(esito, Esito::Creata | Esito::GiaPresente);
+            let apri = n == 0 && creata;
+            let stato = match &esito {
                 Esito::Creata if apri => "Aperta",
                 Esito::Creata => "Salvata",
                 Esito::GiaPresente if apri => "Aperta, c'era già",
@@ -389,8 +443,12 @@ impl Importazione {
                     "Non creata: c'è già una cartella con lo stesso nome e dati diversi, non \
                      modificata"
                 }
+                Esito::GiaPresenteAlterata(file) => &format!(
+                    "Non creata: c'è già una cartella con questo nome, ma {file} al suo interno \
+                     manca o è diverso dall'originale. Non è stata modificata: controllala"
+                ),
             };
-            if esito != Esito::GiaPresenteDiversa {
+            if creata {
                 riuscite.push(nome_sessione.clone());
             }
             if let Some(z) = inizio.filter(|_| apri) {
@@ -408,9 +466,11 @@ impl Importazione {
             fatte.push(Fatta {
                 sessione: nome_sessione,
                 cartella: nome,
+                // Senza cartella non è stato copiato nulla.
                 file: sessione
                     .originali
                     .iter()
+                    .filter(|_| creata)
                     .map(|o| o.nome.as_str())
                     .collect::<Vec<_>>()
                     .join(", "),
@@ -423,6 +483,7 @@ impl Importazione {
         self.esclusi.clear();
         self.rifiutati.clear();
         self.ore.clear();
+        self.perse.clear();
         self.fatte = fatte;
         if aperta.is_some() {
             self.aperta = aperta;
@@ -517,10 +578,15 @@ impl Importazione {
     }
 
     fn con_ora(&self, logger: crate::logger::Accensione) -> Ricomposta {
+        let mut mac_scartata = None;
         let (inizio_ms, origine) = match self.ore.get(&logger.file) {
             Some(&ms) => (Some(ms), Some(Origine::Mano)),
             None => {
-                let mac = logger.inizio_ms.filter(|_| !logger.campioni.is_empty());
+                let mut mac = logger.inizio_ms.filter(|_| !logger.campioni.is_empty());
+                if let Some(ms) = mac {
+                    mac_scartata = self.non_credibile(ms, durata_ms(&logger.campioni));
+                    mac = mac.filter(|_| mac_scartata.is_none());
+                }
                 (mac, mac.map(|_| Origine::Mac))
             }
         };
@@ -528,6 +594,7 @@ impl Importazione {
             inizio_ms,
             origine,
             logger,
+            mac_scartata,
         }
     }
 
@@ -618,7 +685,14 @@ impl Importazione {
                 .and_then(|ms| self.locale(ms))
                 .map_or_else(String::new, |z| z.strftime("%H:%M:%S").to_string()),
             note,
-            avvisi: logger.avvisi.clone(),
+            avvisi: logger
+                .avvisi
+                .iter()
+                .cloned()
+                .chain(a.mac_scartata.map(|motivo| {
+                    format!("L'ora del Mac non è credibile ({motivo}): scrivila tu.")
+                }))
+                .collect(),
             file: logger
                 .file
                 .iter()
@@ -693,6 +767,13 @@ impl Importazione {
             },
             errore: None,
             chiedi_quale: false,
+            ore_perse: (!self.perse.is_empty()).then(|| {
+                format!(
+                    "L'ora scritta a mano per {} non vale più, perché i file di quell'accensione \
+                     sono cambiati: controlla l'ora.",
+                    self.perse.iter().cloned().collect::<Vec<_>>().join(", ")
+                )
+            }),
             fatte: self.fatte.clone(),
             riassunto: format!(
                 "Abbiamo riunito i {} scelti in {}. È una proposta: decidi tu. Puoi spostare \

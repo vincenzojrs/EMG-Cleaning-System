@@ -20,7 +20,7 @@ cargo test --release --locked otto_ore -- --ignored --nocapture   # tempi su 8 o
 
 1. "Scegli i file...": i CSV `EMGnnn.CSV` della microSD. L'app li apre in sola lettura.
 2. Controlla la proposta. "Sta in" sposta un file intero in un'altra registrazione, in una nuova o in "Non importare". I file che il lettore rifiuta sono elencati con il motivo; gli altri proseguono. Due file con lo stesso nome (anche con maiuscole diverse) non si accettano.
-3. L'ora vale per accensione e per il primo campione letto. "Scrivi l'ora" o "Correggi l'ora" la segnano come inserita a mano; resta finché l'accensione ha gli stessi file. L'ora è quella del fuso del computer: se quella notte è esistita due volte l'app chiede quale, se non è esistita, è futura o precede il 2000 la rifiuta.
+3. L'ora vale per accensione e per il primo campione letto. "Scrivi l'ora" o "Correggi l'ora" la segnano come inserita a mano; resta finché l'accensione ha gli stessi file, e quando cade l'app avvisa di ricontrollarla. Confermare l'ora del Mac senza cambiarla la lascia com'è. L'ora è quella del fuso del computer: se quella notte è esistita due volte l'app chiede quale. Rifiuta un'ora che non è esistita, che precede il 2000 o con cui la registrazione finirebbe dopo adesso. Con gli stessi limiti l'ora del Mac non si propone: va scritta, e l'app lo dice.
 4. "Crea sessioni": al primo uso si sceglie la cartella di lavoro, che viene ricordata (`preferenze.json` nella cartella di configurazione) e si cambia con "Cambia cartella". La prima sessione resta in "Sessione aperta" fino a "Chiudi sessione".
 
 "Crea sessioni" è fermo, con il motivo scritto, se manca un'ora, se due accensioni della stessa registrazione si sovrappongono o se una registrazione non ha campioni.
@@ -49,7 +49,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - I marcatori restano negli originali, non si copiano in `annotations.csv`.
 - Chi in futuro riscriverà `sessione.json` deve conservare i campi che non conosce.
 - La cartella si scrive accanto a quella finale con un nome nascosto e poi si rinomina. Ogni copia si confronta con l'impronta presa alla scelta, prima e dopo la scrittura.
-- Se una cartella con lo stesso nome c'è già non si tocca. L'app dice se il contenuto di `sessione.json` è lo stesso o diverso (la versione dell'app non conta).
+- Se una cartella con lo stesso nome c'è già non si tocca. L'app confronta solo `originali` e `accensioni` di `sessione.json` (fuso, versione e campi sconosciuti non contano) e, se coincidono, ricalcola le impronte dei file in `originali/`: dice "c'era già" solo se ci sono tutti e identici.
 - Se con più sessioni una fallisce, quelle complete restano e l'app dice quali sono.
 
 ## Limiti

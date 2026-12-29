@@ -50,6 +50,8 @@ pub enum Esito {
     GiaPresente,
     /// C'è una cartella con lo stesso nome ma con un contenuto diverso: non si tocca.
     GiaPresenteDiversa,
+    /// La sessione c'è già, ma questo originale nella cartella manca o è cambiato.
+    GiaPresenteAlterata(String),
 }
 
 #[derive(Serialize)]
@@ -132,18 +134,39 @@ fn scrivi(percorso: &Path, contenuto: &[u8]) -> io::Result<()> {
     file.sync_all()
 }
 
-/// Se la cartella che c'è già descrive la stessa sessione. La versione dell'app non conta.
-fn gia_presente(finale: &Path, json: &str) -> Esito {
-    let leggi = |testo: &str| {
-        let mut valore: serde_json::Value = serde_json::from_str(testo).ok()?;
-        valore.as_object_mut()?.remove("app");
-        Some(valore)
-    };
+/// Ciò che dice se è la stessa sessione: il resto (fuso, versione, campi sconosciuti) no.
+const CONFRONTATI: [(&str, &[&str]); 2] = [
+    ("originali", &["nome", "byte", "sha256"]),
+    (
+        "accensioni",
+        &["file", "causa", "inizio_unix_ns", "origine_ora"],
+    ),
+];
+
+fn confrontati(testo: &str) -> Option<Vec<serde_json::Value>> {
+    let json: serde_json::Value = serde_json::from_str(testo).ok()?;
+    let mut valori = Vec::new();
+    for (elenco, campi) in CONFRONTATI {
+        for voce in json.get(elenco)?.as_array()? {
+            valori.extend(campi.iter().map(|c| voce[*c].clone()));
+        }
+    }
+    Some(valori)
+}
+
+/// Cosa c'è nella cartella che esiste già. Si legge soltanto.
+fn gia_presente(finale: &Path, sessione: &Sessione, json: &str) -> Esito {
     let scritta = fs::read_to_string(finale.join("sessione.json")).ok();
-    if scritta.and_then(|t| leggi(&t)) == leggi(json) {
-        Esito::GiaPresente
-    } else {
-        Esito::GiaPresenteDiversa
+    if scritta.and_then(|t| confrontati(&t)) != confrontati(json) {
+        return Esito::GiaPresenteDiversa;
+    }
+    let alterato = sessione.originali.iter().find(|o| {
+        !fs::read(finale.join("originali").join(&o.nome))
+            .is_ok_and(|byte| impronta(&byte) == o.sha256)
+    });
+    match alterato {
+        Some(o) => Esito::GiaPresenteAlterata(o.nome.clone()),
+        None => Esito::GiaPresente,
     }
 }
 
@@ -213,13 +236,13 @@ pub fn crea(cartella: &Path, sessione: &Sessione) -> Result<Esito, String> {
     let json = sessione.json()?;
     let finale = cartella.join(&nome);
     if finale.exists() {
-        return Ok(gia_presente(&finale, &json));
+        return Ok(gia_presente(&finale, sessione, &json));
     }
     let errore = |e: io::Error| format!("Scrittura non riuscita ({e}).");
     let provvisoria = temporanea(cartella, &nome).map_err(errore)?;
     let esito = riempi(&provvisoria, sessione, &json).and_then(|()| {
         if finale.exists() {
-            return Ok(gia_presente(&finale, &json));
+            return Ok(gia_presente(&finale, sessione, &json));
         }
         fs::rename(&provvisoria, &finale).map_err(errore)?;
         sincronizza(cartella).map_err(errore)?;

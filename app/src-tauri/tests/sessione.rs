@@ -203,3 +203,43 @@ fn una_temporanea_rimasta_non_si_tocca() {
     assert_eq!(crea(&destinazione, &s), Ok(Esito::Creata));
     assert_eq!(fs::read_to_string(vecchia.join("resto")).unwrap(), "x");
 }
+
+#[test]
+fn una_copia_mancante_o_alterata_non_vale_come_gia_presente() {
+    for (nome, guasta) in [("alterata", true), ("mancante", false)] {
+        let (_, destinazione, s) = pronta(nome);
+        assert_eq!(crea(&destinazione, &s), Ok(Esito::Creata));
+        let dir = destinazione.join(s.nome().unwrap());
+        let copia = dir.join("originali").join("EMG013.CSV");
+        if guasta {
+            fs::write(&copia, "hellO").unwrap();
+        } else {
+            fs::remove_file(&copia).unwrap();
+        }
+        assert_eq!(
+            crea(&destinazione, &s),
+            Ok(Esito::GiaPresenteAlterata("EMG013.CSV".into()))
+        );
+        assert_eq!(
+            fs::read_to_string(&copia).ok(),
+            guasta.then(|| "hellO".into())
+        );
+        assert_eq!(voci(&destinazione).len(), 1);
+    }
+}
+
+#[test]
+fn fuso_e_campi_sconosciuti_non_sono_dati_diversi() {
+    let (_, destinazione, mut s) = pronta("sconosciuti");
+    assert_eq!(crea(&destinazione, &s), Ok(Esito::Creata));
+    let file = destinazione.join(s.nome().unwrap()).join("sessione.json");
+    let scritto = fs::read_to_string(&file)
+        .unwrap()
+        .replace("\"versione\": 1,", "\"versione\": 1, \"parametri\": {},")
+        .replace("\"byte\": 3,", "\"byte\": 3, \"nota\": \"x\",")
+        .replace("\"causa\": 1,", "\"causa\": 1, \"nota\": \"x\",");
+    fs::write(&file, &scritto).unwrap();
+    s.fuso = "Europe/London".into();
+    assert_eq!(crea(&destinazione, &s), Ok(Esito::GiaPresente));
+    assert_eq!(fs::read_to_string(&file).unwrap(), scritto);
+}

@@ -468,6 +468,7 @@ fn stessa_cartella_con_ore_diverse_si_dice_e_non_si_apre() {
         s.fatte[0].stato,
         "Non creata: c'è già una cartella con lo stesso nome e dati diversi, non modificata"
     );
+    assert_eq!(s.fatte[0].file, "");
     assert!(s.aperta.is_none());
     assert_eq!(voci(&dir.join("sessioni")).len(), 1);
 }
@@ -498,4 +499,104 @@ fn otto_ore() {
     assert_eq!(fatto.fase, "fatto");
     println!("{byte} byte: scelta {lettura:?}, stato {stato:?}, creazione {creazione:?}");
     fs::remove_dir_all(dir).unwrap();
+}
+
+/// Un file di un minuto con l'ora del Mac data.
+fn con_ora_del_mac(nome: &str, ms: i64) -> (PathBuf, Importazione, Stato) {
+    let dir = cartella_di_prova(nome);
+    let testo = intestazione(0, 1) + &evento("ora_mac", 0, ms) + &righe(1, 0..6000);
+    let mut i = nuova();
+    let s = i.scegli(&scrivi(&dir.join("sd"), &[("EMG000.CSV", testo)]));
+    fs::create_dir_all(dir.join("sessioni")).unwrap();
+    (dir, i, s)
+}
+
+#[test]
+fn un_ora_del_mac_non_credibile_non_si_propone() {
+    // 2027-01-20T11:59:30Z: finirebbe 30 s dopo adesso. L'altra è del 1999.
+    for (ms, motivo) in [
+        (1_800_446_370_000, "finirebbe nel futuro"),
+        (946_000_000_000, "è precedente al 2000"),
+    ] {
+        let (_, _, s) = con_ora_del_mac("mac_non_credibile", ms);
+        let a = &s.registrazioni[0].accensioni[0];
+        assert_eq!(a.inizio, "Inizio: ora sconosciuta.", "{ms}");
+        assert_eq!(
+            a.avvisi,
+            [format!(
+                "L'ora del Mac non è credibile ({motivo}): scrivila tu."
+            )]
+        );
+        assert_eq!(
+            s.blocco.as_deref(),
+            Some("Scrivi l'ora di inizio di EMG000.CSV.")
+        );
+    }
+}
+
+#[test]
+fn un_ora_a_mano_che_finirebbe_dopo_adesso_si_rifiuta() {
+    let (_, mut i) = senza_ora("finisce_dopo");
+    // Adesso sono le 13:00:00 a Roma e il file dura un secondo.
+    let s = i.imposta_ora("EMG000.CSV", "2027-01-20", "13:00:00", None);
+    assert_eq!(
+        s.errore.as_deref(),
+        Some("Con quest'ora la registrazione finirebbe dopo adesso: controlla data e ora.")
+    );
+    assert!(!s.registrazioni[0].accensioni[0].ha_ora);
+    let s = i.imposta_ora("EMG000.CSV", "2027-01-20", "12:59:59", None);
+    assert_eq!(s.errore, None);
+}
+
+#[test]
+fn confermare_l_ora_senza_cambiarla_non_cambia_nulla() {
+    let (dir, mut i, _) = con_ora_del_mac("conferma", 1_768_500_000_123);
+    let s = i.imposta_ora("EMG000.CSV", "2026-01-15", "19:00:00", None);
+    assert_eq!(s.errore, None);
+    assert_eq!(
+        s.registrazioni[0].accensioni[0].inizio,
+        "Inizio: 15/01/2026 19:00:00 - ora presa dall'ora del Mac."
+    );
+    // Il campo del browser toglie i secondi quando sono zero.
+    i.imposta_ora("EMG000.CSV", "2026-01-15", "19:00", None);
+    let s = i.crea(&dir.join("sessioni"));
+    let j = json(&dir, &s.fatte[0].cartella);
+    assert_eq!(j["accensioni"][0]["origine_ora"], "mac");
+    assert_eq!(j["inizio_unix_ns"], "1768500000123000000");
+}
+
+#[test]
+fn un_ora_a_mano_persa_si_segnala_finche_non_si_controlla() {
+    let (_, mut i) = scelta_la_notte("persa");
+    let s = i.imposta_ora(NOTTE[0], "2026-01-15", "17:00:00", None);
+    assert_eq!(s.ore_perse, None);
+    assert_eq!(i.sposta(NOTTE[2], Destinazione::Nuova).ore_perse, None);
+    let avviso = "L'ora scritta a mano per EMG000.CSV, EMG001.CSV non vale più, perché i file \
+                  di quell'accensione sono cambiati: controlla l'ora.";
+    let s = i.sposta(NOTTE[1], Destinazione::Fuori);
+    assert_eq!(s.ore_perse.as_deref(), Some(avviso));
+    let s = i.sposta(NOTTE[1], Destinazione::In(0));
+    assert_eq!(s.ore_perse.as_deref(), Some(avviso));
+    let s = i.imposta_ora(NOTTE[0], "2026-01-15", "17:00:00", None);
+    assert_eq!(s.ore_perse, None);
+}
+
+#[test]
+fn una_copia_alterata_si_dice_e_non_si_apre() {
+    let (dir, mut i) = senza_ora("alterata");
+    i.imposta_ora("EMG000.CSV", "2026-01-16", "06:40", None);
+    let s = i.crea(&dir.join("sessioni"));
+    let cartella = dir.join("sessioni").join(&s.fatte[0].cartella);
+    fs::write(cartella.join("originali").join("EMG000.CSV"), "altro").unwrap();
+    let mut i = nuova();
+    i.scegli(&[dir.join("sd").join("EMG000.CSV")]);
+    i.imposta_ora("EMG000.CSV", "2026-01-16", "06:40", None);
+    let s = i.crea(&dir.join("sessioni"));
+    assert_eq!(
+        s.fatte[0].stato,
+        "Non creata: c'è già una cartella con questo nome, ma EMG000.CSV al suo interno manca \
+         o è diverso dall'originale. Non è stata modificata: controllala"
+    );
+    assert_eq!(s.fatte[0].file, "");
+    assert!(s.aperta.is_none());
 }
