@@ -119,7 +119,7 @@ fn microsd_ripartita_i_doppioni_identici_si_tolgono() {
     assert_eq!((a.doppioni_diversi, a.intervallo_diversi), (0, None));
     assert_eq!(marcatori(&a), [blocco, 480]);
     assert_eq!(a.causa, Some(1));
-    assert_eq!(a.avvisi, ["EMG000.CSV: 1 righe illeggibili o tagliate a metà, scartate."]);
+    assert_eq!(a.avvisi, ["EMG000.CSV: 1 riga illeggibile o tagliata a metà, scartata."]);
 }
 
 #[test]
@@ -137,4 +137,92 @@ fn doppioni_diversi_vale_il_file_successivo() {
     assert_eq!(a.intervallo_diversi, Some((210, 220)));
     assert_eq!(a.avvisi.len(), 1);
     assert!(a.avvisi[0].contains("valori diversi") && a.avvisi[0].contains("210"), "{}", a.avvisi[0]);
+}
+
+#[test]
+fn buco_tra_i_file_e_nomi_in_ordine_inverso() {
+    // Il secondo file ha il nome più basso: il logger ha riusato un numero libero.
+    let primo = letto("EMG007.CSV", &file(1, 1, 0..300));
+    let terzo = letto("EMG003.CSV", &file(1, 1, 60_000..60_300));
+    let secondo = letto("EMG002.CSV", &file(1, 1, 30_000..30_300));
+    let a = una(&[&secondo, &terzo, &primo]);
+    assert_eq!(a.campioni.len(), 900);
+    assert_eq!(a.campioni[300].campione, 30_000);
+    assert!(a.campioni.windows(2).all(|c| c[0].campione < c[1].campione));
+    assert_eq!(a.doppioni_identici, 0);
+}
+
+#[test]
+fn errore_nel_primo_blocco() {
+    let (primo, secondo) = guasto(1, 1, 0..1000, 50);
+    let primo = letto("EMG000.CSV", &primo);
+    let secondo = letto("EMG001.CSV", &secondo);
+    assert_eq!(secondo.campioni[0].campione, 0);
+    let a = una(&[&primo, &secondo]);
+    assert_eq!((a.campioni.len(), a.doppioni_identici, a.doppioni_diversi), (1000, 50, 0));
+}
+
+#[test]
+fn contatori_da_zero_con_valori_diversi_sono_un_riavvio() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let secondo = letto("EMG001.CSV", &file(2, 1, 0..300));
+    let a = ricomposte(&[&primo, &secondo]);
+    assert_eq!(a.len(), 2);
+    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (300, 300));
+    assert_eq!(a[1].campioni[0].mv, mv(2, 0));
+    assert_eq!(a[0].doppioni_diversi + a[1].doppioni_diversi, 0);
+}
+
+#[test]
+fn una_ripartenza_con_causa_o_tempi_diversi_non_si_unisce() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let altra_causa = letto("EMG001.CSV", &file(1, 5, 1000..1300));
+    assert_eq!(ricomposte(&[&primo, &altra_causa]).len(), 2);
+    // Stessa causa, ma il tempo non segue il campione (oltre 1 s di scarto).
+    let tempi = |ritardo: u32| {
+        let mut testo = intestazione(1000, 1);
+        for i in 1000..1300 {
+            testo += &format!("{i},{},{}\n", tempo(i) + ritardo, mv(1, i));
+        }
+        letto("EMG001.CSV", &testo)
+    };
+    assert_eq!(ricomposte(&[&primo, &tempi(1001)]).len(), 2);
+    assert_eq!(ricomposte(&[&primo, &tempi(1000)]).len(), 1);
+}
+
+#[test]
+fn tra_due_accensioni_uguali_vale_quella_che_il_file_ripete() {
+    // Due accensioni con la stessa causa hanno tempi compatibili: decidono i campioni ripetuti.
+    let prima = letto("EMG000.CSV", &file(1, 5, 0..600));
+    let dopo = letto("EMG001.CSV", &file(2, 5, 0..560));
+    let ripresa = letto("EMG002.CSV", &file(1, 5, 550..900));
+    let a = ricomposte(&[&prima, &dopo, &ripresa]);
+    assert_eq!(a.len(), 2);
+    assert_eq!((a[0].campioni.len(), a[0].doppioni_identici), (900, 50));
+    // Senza campioni in comune, vale l'accensione che finisce più vicino.
+    let ripresa = letto("EMG002.CSV", &file(1, 5, 620..900));
+    let a = ricomposte(&[&prima, &dopo, &ripresa]);
+    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (880, 560));
+}
+
+#[test]
+fn avvio_assente_accensione_a_se_con_avviso() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let muto = file(1, 1, 300..600).replace(&evento("avvio", 300, 1), "");
+    let muto = letto("EMG001.CSV", &muto);
+    let a = ricomposte(&[&primo, &muto]);
+    assert_eq!(a.len(), 2);
+    assert_eq!(a[1].causa, None);
+    assert!(a[1].avvisi[0].contains("EMG001.CSV") && a[1].avvisi[0].contains("avvio"));
+}
+
+#[test]
+fn file_con_la_sola_intestazione_valido_con_avviso() {
+    let vuoto = letto("EMG001.CSV", &intestazione(0, 1));
+    let a = una(&[&vuoto]);
+    assert!(a.campioni.is_empty());
+    assert_eq!(a.avvisi, ["EMG001.CSV: nessun campione."]);
+    // Senza campioni in comune non si può dire che sia la stessa accensione.
+    let pieno = letto("EMG000.CSV", &file(1, 1, 0..300));
+    assert_eq!(ricomposte(&[&pieno, &vuoto]).len(), 2);
 }

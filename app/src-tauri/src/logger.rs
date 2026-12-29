@@ -26,6 +26,8 @@ pub struct FileLogger {
 }
 
 const COLONNE: &str = "campione,tempo_ms,mV";
+const PERIODO_MS: i64 = 10;
+const TOLLERANZA_MS: i64 = 1000;
 
 pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> {
     let mut file = FileLogger {
@@ -152,10 +154,85 @@ pub struct Accensione {
 }
 
 pub fn ricomponi(file: &[&FileLogger]) -> Vec<Accensione> {
-    let mut file = file.to_vec();
-    // Il file scritto dopo: riparte da un campione più alto, a pari merito vale il nome.
-    file.sort_by_key(|f| (avvio(f).map(|a| a.0), ordine(f)));
-    vec![unisci(&file)]
+    accensioni(file)
+        .iter()
+        .map(|a| unisci(&a.iter().map(|&i| file[i]).collect::<Vec<_>>()))
+        .collect()
+}
+
+/// Gli indici dei file di ogni accensione, nell'ordine in cui il logger li ha scritti.
+/// Le accensioni sono in ordine del primo nome.
+fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
+    // Il file scritto dopo riparte da un campione più alto; a pari merito vale il nome.
+    let mut scrittura: Vec<usize> = (0..file.len()).collect();
+    scrittura.sort_by_key(|&i| (avvio(file[i]).map(|a| a.0), ordine(file[i])));
+    let mut gruppi: Vec<Vec<usize>> = Vec::new();
+    for i in scrittura {
+        let f = file[i];
+        let trovato = avvio(f).and_then(|(da, causa)| {
+            let mut candidati = gruppi.iter().enumerate().filter(|(_, g)| {
+                avvio(file[g[0]]).is_some_and(|a| a.1 == causa)
+            });
+            if da == 0 {
+                // Errore nel primo blocco: anche il file nuovo riparte da zero.
+                candidati.find(|(_, g)| ripete(file, g, f)).map(|c| c.0)
+            } else {
+                candidati
+                    .filter(|(_, g)| coerente(file, g, f))
+                    .min_by_key(|(_, g)| {
+                        let fine = g.iter().filter_map(|&j| file[j].campioni.last());
+                        let fine = fine.map(|c| c.campione).max().unwrap_or(0);
+                        (!ripete(file, g, f), fine.abs_diff(da))
+                    })
+                    .map(|c| c.0)
+            }
+        });
+        match trovato {
+            Some(g) => gruppi[g].push(i),
+            None => gruppi.push(vec![i]),
+        }
+    }
+    gruppi.sort_by_key(|g| g.iter().map(|&i| ordine(file[i])).min());
+    gruppi
+}
+
+/// `f` ha campioni in comune con l'accensione, tutti identici.
+fn ripete(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> bool {
+    let mut comuni = false;
+    for &j in gruppo {
+        let altri = &file[j].campioni;
+        let fine = altri.last().map_or(0, |c| c.campione);
+        for c in f.campioni.iter().take_while(|c| c.campione <= fine) {
+            if let Ok(k) = altri.binary_search_by_key(&c.campione, |a| a.campione) {
+                if altri[k] != *c {
+                    return false;
+                }
+                comuni = true;
+            }
+        }
+    }
+    comuni
+}
+
+/// Il primo campione di `f` sta alla distanza di tempo giusta (10 ms per campione, entro 1 s)
+/// dal campione più vicino dell'accensione.
+fn coerente(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> bool {
+    let Some(primo) = f.campioni.first() else {
+        return false;
+    };
+    let vicino = gruppo
+        .iter()
+        .flat_map(|&j| {
+            let altri = &file[j].campioni;
+            let k = altri.partition_point(|c| c.campione < primo.campione);
+            altri[k.saturating_sub(1)..(k + 1).min(altri.len())].iter()
+        })
+        .min_by_key(|c| c.campione.abs_diff(primo.campione));
+    vicino.is_some_and(|v| {
+        let tempo = i64::from(primo.tempo_ms) - i64::from(v.tempo_ms);
+        let campioni = i64::from(primo.campione) - i64::from(v.campione);
+        (tempo - campioni * PERIODO_MS).abs() <= TOLLERANZA_MS
+    })
 }
 
 /// Ordine dei nomi: la lunghezza prima, così EMG1000 viene dopo EMG999.
@@ -200,11 +277,27 @@ fn unisci(file: &[&FileLogger]) -> Accensione {
     eventi.sort_by_key(|e| e.campione);
 
     let mut avvisi = Vec::new();
-    for f in file.iter().filter(|f| f.scartate > 0) {
-        avvisi.push(format!(
-            "{}: {} righe illeggibili o tagliate a metà, scartate.",
-            f.nome, f.scartate
-        ));
+    for f in file {
+        match f.scartate {
+            0 => {}
+            1 => avvisi.push(format!(
+                "{}: 1 riga illeggibile o tagliata a metà, scartata.",
+                f.nome
+            )),
+            n => avvisi.push(format!(
+                "{}: {n} righe illeggibili o tagliate a metà, scartate.",
+                f.nome
+            )),
+        }
+        if f.campioni.is_empty() {
+            avvisi.push(format!("{}: nessun campione.", f.nome));
+        }
+        if avvio(f).is_none() {
+            avvisi.push(format!(
+                "{}: manca un evento di avvio leggibile, trattato come un'accensione a sé.",
+                f.nome
+            ));
+        }
     }
     if let Some((da, a)) = intervallo {
         avvisi.push(format!(
