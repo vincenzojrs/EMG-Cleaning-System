@@ -494,3 +494,11 @@ fn unione_senza_campioni_ripetuti_avvisa_che_e_dedotta() {
     let ripresa = letto("EMG001.CSV", &file(1, 1, 299..600));
     assert!(una(&[&primo, &ripresa]).avvisi.is_empty());
 }
+
+#[test]
+fn seconda_riga_sbagliata_non_fa_perdere_la_prima() {
+    let testo = intestazione(500, 1) + &righe(1, 500..501) + "5,6050,1380\n" + &righe(1, 502..504);
+    let file = letto("EMG000.CSV", &testo);
+    assert_eq!(indici(&file.campioni), [500, 502, 503]);
+    assert_eq!(file.scartate, 1);
+}
