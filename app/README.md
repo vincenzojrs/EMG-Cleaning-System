@@ -166,7 +166,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - `prova_massimo` è facoltativo e `versione` resta 1: `[{"inizio_unix_ns":"...","fine_unix_ns":"..."}]`, intervalli semiaperti, in ordine di inizio. Senza tratti il campo non c'è.
 - Salvando la prova si riscrive solo quel campo: gli altri, anche sconosciuti, restano e il file si riordina in ordine alfabetico; in un campo sconosciuto, numeri decimali o interi molto lunghi possono essere riscritti con meno cifre. Si scrive solo se `sessione.json` è ancora quello letto, con file temporaneo e rinomina. Un `prova_massimo` illeggibile non impedisce di aprire: l'app lo dice, usa "volte il riposo" e non lo sovrascrive.
 - `regola_contrazioni` è facoltativo e `versione` resta 1: `{"scatto_minimo_s":0.25,"scatto_massimo_s":2.0,"scatti_minimi":3,"stretta_oltre_s":2.0,"pausa_massima_s":3.0,"soglia_riposo":3.0,"soglia_massimo":10.0}`. Con i valori di partenza il campo non c'è. Si scrive come `prova_massimo`; se non si legge (o ha valori non validi) la notte si apre con i valori di partenza, l'app lo dice e non lo sovrascrive.
-- `scarto_pap_ns` è facoltativo e `versione` resta 1: i nanosecondi, come testo con segno, da sommare ai tempi esportati, al massimo 24 ore. Senza shift il campo non c'è. Si scrive come `prova_massimo`; se non si legge la notte si apre, l'app lo dice, non lo sovrascrive e non esporta.
+- `scarto_pap_ns` è facoltativo e `versione` resta 1: i nanosecondi, come testo con segno, da sommare ai tempi esportati, multipli di un secondo, al massimo 24 ore. Senza shift il campo non c'è. Si scrive come `prova_massimo`; se non si legge la notte si apre, l'app lo dice, non lo sovrascrive e non esporta.
 - `decisioni.json` resta `versione` 1:
 
 ```json
@@ -198,7 +198,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - Un tratto non comincia nel file prima dell'ultimo campione nominale del precedente: se serve l'inizio si sposta in avanti. Gli eventi tengono l'ora vera.
 - Se l'ora di un campione nel file andrebbe avanti di oltre 1 secondo sulla vera, l'esportazione si ferma: i campioni sono più fitti di 100 al secondo.
 - Se due accensioni hanno campioni nello stesso intervallo, la finestra lo dice all'apertura e non si esporta.
-- In `value` le virgole diventano `;` (il decimale del picco di una contrazione ha il punto), le virgolette apici e gli a capo spazi. `annotations.csv` non cambia.
+- In `value` le virgole diventano `;` (il decimale del picco di una contrazione ha il punto), le virgolette apici, gli a capo spazi e il carattere di sostituzione (U+FFFD) `?`. `annotations.csv` non cambia.
 - "Shift" (box nella notte aperta): l'orologio del PAP avanti vuol dire `+`, e tutti i tempi di canali ed eventi si spostano in avanti. Al massimo 24 ore.
 - Il nome è `AAAA-MM-GG_HHMMSS_EMG_export.zip`, con l'ora locale dell'inizio spostata; se esiste, `_2`, `_3`: non si sovrascrive mai. Si scrive un file temporaneo nella stessa cartella e poi prende il nome: annullando o con un errore non resta nulla a metà. Sui dischi senza collegamenti fisici (exFAT, rete) tra il controllo del nome e la rinomina un altro programma potrebbe creare lo stesso file.
 - Se `annotations.csv` o `decisioni.json` non si leggono, con contrazioni, difetti e note non si esporta; senza sì.
@@ -249,6 +249,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Con più di 64 KB di righe illeggibili in testa o in coda a un originale la durata in elenco può essere sbagliata.
 - La chiusura forzata durante la creazione può lasciare nella cartella di lavoro una cartella nascosta `.EMGPAP-....tmp`, che si può eliminare.
 - I file scelti stanno in memoria fino alla creazione.
+- Chiudendo l'app mentre scrive il pacchetto può restare nella cartella scelta un file nascosto `.…_EMG_export.….tmp`, che si può eliminare.
 - Windows viene solo compilato nei controlli automatici: non è stato provato.
 - Il pacchetto per Mac è firmato solo in locale (ad hoc), non notarizzato. Richiede macOS 14 o successivo.
 - Icona provvisoria.

@@ -4,7 +4,7 @@ mod sintetico;
 
 use emgpap::consultazione::{Consultazione, Genere};
 use emgpap::contrazioni::Esito as Parere;
-use emgpap::esportazione::Scelte;
+use emgpap::esportazione::{Annullamenti, Scelte};
 use emgpap::sessione::{crea, impronta, Accensione, Esito, Originale, Origine, Sessione};
 use jiff::tz::TimeZone;
 use serde_json::Value;
@@ -383,7 +383,9 @@ fn tratti_che_si_sovrappongono_fermano_l_esportazione() {
             (valori([1380; 100]), INIZIO + 985),
         ],
     );
+    let blocco = c.finestra_esporta(Path::new(".")).unwrap().blocco;
     let errore = c.pacchetto(SOLO).unwrap_err();
+    assert_eq!(blocco, Some(errore.as_str()));
     assert!(
         errore.contains("controlla le ore delle accensioni"),
         "{errore}"
@@ -472,6 +474,15 @@ fn gli_eventi_hanno_solo_le_confermate_e_nessuna_virgola_nel_valore() {
     assert_eq!(fs::read(dir.join("annotations.csv")).unwrap(), annotazioni);
     let senza = esporta(&c, &dir, SOLO).1;
     assert!(!senza.contains_key("events.csv"));
+}
+
+#[test]
+fn il_carattere_di_sostituzione_diventa_un_punto_di_domanda() {
+    let (mut c, dir) = aperta("esp_fffd", "Europe/Rome", &[(valori([1380; 200]), INIZIO)]);
+    c.salva_nota(None, "18:59:31", "", "caff\u{fffd}", None, None)
+        .unwrap();
+    let (_, zip) = esporta(&c, &dir, TUTTO);
+    assert!(righe_eventi(&zip)[1].ends_with(",nota,,caff?"));
 }
 
 #[test]
@@ -582,7 +593,7 @@ fn lo_scarto_dice_il_nuovo_inizio_e_la_nuova_fine() {
 
 #[test]
 fn uno_scarto_illeggibile_non_si_sovrascrive_e_blocca_l_esportazione() {
-    for valore in ["12", "\"domani\"", "\"999999999999999\""] {
+    for valore in ["12", "\"domani\"", "\"999999999999999\"", "\"1500000000\""] {
         let (mut c, dir) = aperta(
             "esp_illeggibile",
             "Europe/Rome",
@@ -737,4 +748,23 @@ fn oltre_un_secondo_di_spostamento_non_si_esporta() {
     let errore = c.pacchetto(SOLO).unwrap_err();
     assert!(errore.contains("più fitti di 100 al secondo"), "{errore}");
     assert!(!errore.contains("accensioni"), "{errore}");
+}
+
+#[test]
+fn si_annulla_solo_l_esportazione_con_quel_numero_anche_prima_che_cominci() {
+    let (c, dir) = aperta("esp_numero", "Europe/Rome", &[(valori([1380; 10]), INIZIO)]);
+    let dove = dir.parent().unwrap().parent().unwrap().join("pacchetti");
+    let annullamenti = Annullamenti::default();
+    annullamenti.annulla(7);
+    let pacchetto = c.pacchetto(SOLO).unwrap();
+    let scrivi = |numero| {
+        pacchetto
+            .scrivi(&dove, &mut |_| !annullamenti.annullata(numero))
+            .unwrap()
+    };
+    assert_eq!(scrivi(7), None);
+    assert!(scrivi(8).is_some());
+    // L'annullamento di un'altra non la tocca, neppure se arriva dopo.
+    annullamenti.annulla(6);
+    assert!(scrivi(8).is_some());
 }

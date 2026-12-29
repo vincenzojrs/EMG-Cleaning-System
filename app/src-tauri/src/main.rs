@@ -7,13 +7,12 @@ use emgpap::consultazione::{
     Shift, Valore, Voci,
 };
 use emgpap::contrazioni::{Esito, Regola};
-use emgpap::esportazione::Scelte;
+use emgpap::esportazione::{Annullamenti, Scelte};
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
 use jiff::{tz::TimeZone, Timestamp};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -252,8 +251,6 @@ struct Esportazioni {
     ultimo: Option<PathBuf>,
 }
 
-static ANNULLA: AtomicBool = AtomicBool::new(false);
-
 fn esportazioni(handle: &AppHandle) -> MutexGuard<'_, Esportazioni> {
     let stato: State<Mutex<Esportazioni>> = handle.state();
     stato.inner().lock().unwrap_or_else(|e| e.into_inner())
@@ -306,15 +303,15 @@ fn scegli_cartella_esportazione(handle: AppHandle) -> Result<Finestra, String> {
     finestra_esporta(handle)
 }
 
-/// Il nome del file scritto; `None` se annullata.
+/// Il nome del file scritto; `None` se annullata. `numero` distingue questa esportazione.
 #[tauri::command(async)]
 fn esporta(
     handle: AppHandle,
     normalizzato: bool,
     eventi: bool,
+    numero: u64,
     avanzamento: Channel<u8>,
 ) -> Result<Option<String>, String> {
-    ANNULLA.store(false, Ordering::SeqCst);
     let (cartella, _) = destinazione(&handle)?;
     let scelte = Scelte {
         normalizzato,
@@ -328,7 +325,7 @@ fn esporta(
             mostrato = Some(percento);
             let _ = avanzamento.send(percento);
         }
-        !ANNULLA.load(Ordering::SeqCst)
+        !handle.state::<Annullamenti>().annullata(numero)
     })?;
     let nome = scritto
         .as_ref()
@@ -340,8 +337,8 @@ fn esporta(
 }
 
 #[tauri::command(async)]
-fn annulla_esportazione() {
-    ANNULLA.store(true, Ordering::SeqCst);
+fn annulla_esportazione(handle: AppHandle, numero: u64) {
+    handle.state::<Annullamenti>().annulla(numero);
 }
 
 /// Apre la cartella con l'ultimo pacchetto scritto, selezionato dove il sistema lo permette.
@@ -387,6 +384,7 @@ fn main() {
         )))
         .manage(Mutex::new(Consultazione::new(TimeZone::system())))
         .manage(Mutex::new(Esportazioni::default()))
+        .manage(Annullamenti::default())
         .invoke_handler(tauri::generate_handler![
             stato,
             scegli,

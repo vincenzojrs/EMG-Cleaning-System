@@ -1460,7 +1460,10 @@ impl Consultazione {
             nome,
             fuso,
             senza_eventi: notte.eventi().err(),
-            blocco: notte.scarto.err(),
+            blocco: notte
+                .scarto
+                .err()
+                .or(notte.sovrapposte.then_some(esportazione::SOVRAPPOSTI)),
         })
     }
 

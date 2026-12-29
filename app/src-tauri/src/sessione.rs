@@ -307,6 +307,8 @@ fn scarto(json: &serde_json::Value) -> Scarto {
         .as_str()
         .and_then(|ns| ns.parse::<i64>().ok())
         .filter(|ns| ns.unsigned_abs() <= SCARTO_MASSIMO_S as u64 * 1_000_000_000)
+        // Lo shift è a secondi interi: il resto non si potrebbe mostrare.
+        .filter(|ns| ns % 1_000_000_000 == 0)
         .ok_or(SCARTO_ILLEGGIBILE)
 }
 

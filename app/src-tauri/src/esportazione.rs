@@ -3,10 +3,12 @@
 use crate::difetti::Punto;
 use crate::sessione::impronta;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
@@ -55,6 +57,23 @@ pub(crate) struct Normalizzato {
     pub unita: &'static str,
     pub metodo: &'static str,
     pub valori: Vec<Option<f64>>,
+}
+
+/// Le esportazioni da annullare, per numero: l'annullamento vale anche se arriva prima che
+/// la sua cominci, e non tocca le altre.
+#[derive(Debug, Default)]
+pub struct Annullamenti(Mutex<HashSet<u64>>);
+
+impl Annullamenti {
+    pub fn annulla(&self, numero: u64) {
+        let mut numeri = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        numeri.insert(numero);
+    }
+
+    pub fn annullata(&self, numero: u64) -> bool {
+        let numeri = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        numeri.contains(&numero)
+    }
 }
 
 /// Il pacchetto pronto in memoria: si scrive senza tenere ferma la notte.
@@ -135,13 +154,14 @@ fn canale(
 }
 
 /// Il lettore di Sleep Guardian divide a ogni virgola e toglie le virgolette: la virgola
-/// diventa `;`, le virgolette apici, gli a capo spazi.
+/// diventa `;`, le virgolette apici, gli a capo spazi e il carattere di sostituzione `?`.
 fn campo(valore: &str) -> String {
     valore
         .chars()
         .map(|c| match c {
             ',' => ';',
             '"' => '\'',
+            '\u{fffd}' => '?',
             c if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') => ' ',
             c => c,
         })

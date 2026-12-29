@@ -13,6 +13,10 @@
   let parte = "scelta";
   let letto = null; /* ciò che la finestra mostra */
   let sessione = 0; /* le risposte per una sessione di prima si scartano */
+  /* Ogni esportazione ha il suo numero; partendo dall'ora non si ripete ricaricando la pagina. */
+  let numero = Date.now();
+  /* Le scritture dello shift vanno una dopo l'altra, così vale l'ultima. */
+  let scrittura = Promise.resolve();
 
   function passa(nome) {
     parte = nome;
@@ -63,6 +67,8 @@
   async function leggi(comando) {
     const mia = sessione;
     try {
+      /* Nome e shift sono quelli dello shift appena scritto. */
+      await scrittura;
       const nuovo = await invoke(comando);
       if (mia === sessione) mostra(nuovo);
     } catch (e) {
@@ -89,8 +95,9 @@
     const avanzamento = new window.__TAURI__.core.Channel();
     avanzamento.onmessage = avanza;
     let nome;
+    numero += 1;
     try {
-      nome = await invoke("esporta", { normalizzato, eventi, avanzamento });
+      nome = await invoke("esporta", { normalizzato, eventi, numero, avanzamento });
     } catch (e) {
       if (mia === sessione) fallita(String(e));
       return;
@@ -108,7 +115,7 @@
     passa("fatta");
   }
 
-  const ferma = () => invoke("annulla_esportazione");
+  const ferma = () => invoke("annulla_esportazione", { numero });
 
   $("esporta-apri").addEventListener("click", () => {
     letto = null;
@@ -172,9 +179,6 @@
       if (mia === sessione) mostraErrore(String(e));
     }
   }
-
-  /* Le scritture vanno una dopo l'altra, così vale l'ultima. */
-  let scrittura = Promise.resolve();
 
   function salvaShift() {
     const [ore, minuti, secondi] = CAMPI.map((id) => Number($(id).value));
