@@ -1,6 +1,7 @@
 //! La sessione aperta e ciò che la pagina disegna di lei. I testi sono già in italiano.
 
 use crate::annotazioni::Annotazioni;
+use crate::contrazioni::{self, Contrazione, Decisioni, Episodio, Esito, Regola};
 use crate::difetti::{self, Difetto, Punto, Riposo, Tipo};
 use crate::importazione::{durata, titolo, Quale};
 use crate::logger::{scarto_ms, Campione, MARGINE_ORA};
@@ -83,6 +84,8 @@ pub struct Grafico {
     pub note: Vec<Segno>,
     /// I difetti in vista, con il numero della tabella.
     pub difetti: Vec<Segno>,
+    /// Le contrazioni non scartate in vista, con il numero della tabella.
+    pub contrazioni: Vec<SegnoContrazione>,
     /// Punti `[ms, mV]` del riposo, dove la curva ha campioni.
     pub riposo: Vec<[f64; 2]>,
     pub normalizzato: Normalizzato,
@@ -125,15 +128,16 @@ pub struct ProvaSalvata {
 #[serde(rename_all = "lowercase")]
 pub enum Genere {
     Difetto,
+    Contrazione,
     Nota,
     Marcatore,
 }
 
-/// Una riga della tabella di difetti, note e marcatori.
+/// Una riga della tabella di contrazioni, difetti, note e marcatori.
 #[derive(Debug, Serialize)]
 pub struct Voce {
     pub genere: Genere,
-    /// "D1", "N1", "M1"...: ognuno in ordine di inizio.
+    /// "C1", "D1", "N1", "M1"...: ognuno in ordine di inizio.
     pub n: String,
     pub inizio: String,
     pub inizio_ms: i64,
@@ -144,14 +148,31 @@ pub struct Voce {
     pub stato: &'static str,
     /// Solo delle note: per modificarle e rimuoverle.
     pub id: Option<u64>,
+    /// Solo delle contrazioni: l'intervallo in ms, per deciderle, e il tipo.
+    pub contrazione: Option<(i64, i64)>,
+    pub tipo: Option<contrazioni::Tipo>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Voci {
-    /// In ordine di ora; alla stessa ora difetti, note, marcatori.
+    /// In ordine di ora; alla stessa ora difetti, contrazioni, note, marcatori.
     pub voci: Vec<Voce>,
     /// Perché le note non si possono leggere né modificare.
     pub guasto: Option<&'static str>,
+    pub da_rivedere: usize,
+    pub confermate: usize,
+    /// Perché le decisioni non si possono leggere né modificare.
+    pub decisioni_guasto: Option<&'static str>,
+}
+
+/// Una contrazione sul grafico.
+#[derive(Debug, Serialize)]
+pub struct SegnoContrazione {
+    pub n: String,
+    pub da_ms: i64,
+    pub a_ms: i64,
+    /// Altrimenti è da rivedere.
+    pub confermata: bool,
 }
 
 /// I dati della sessione aperta e i totali dei difetti.
@@ -238,6 +259,10 @@ struct Notte {
     buchi: Vec<(i64, i64)>,
     marcatori: Vec<i64>,
     annotazioni: Annotazioni,
+    decisioni: Decisioni,
+    /// Ciò che la regola propone, decisioni comprese: cambia con la prova e con la regola.
+    proposte: Vec<Episodio>,
+    regola: Regola,
     difetti: Vec<Difetto>,
     /// Quali punti stanno fuori dai difetti.
     buoni: Vec<bool>,
@@ -368,6 +393,20 @@ fn lunga(ms: i64) -> String {
         ..1000 => "meno di 1 s".into(),
         _ => durata(ms),
     }
+}
+
+/// La durata di una contrazione, fino al decimo sotto il minuto.
+fn breve(ms: i64) -> String {
+    if ms >= 60_000 {
+        return durata(ms);
+    }
+    format!("{} s", decimale(ms as f64 / 1000.0))
+}
+
+/// Un decimale, con la virgola; senza se è zero.
+fn decimale(v: f64) -> String {
+    let testo = format!("{v:.1}");
+    testo.strip_suffix(".0").unwrap_or(&testo).replace('.', ",")
 }
 
 /// `difetti` è in ordine di inizio.
@@ -536,6 +575,44 @@ impl Notte {
     fn calcola_metodo(&mut self) {
         let tratti = self.prova.as_deref().unwrap_or_default();
         self.metodo = normalizza::metodo(&self.punti, &self.corretti, tratti);
+        self.proponi();
+    }
+
+    fn proponi(&mut self) {
+        let (metodo, divisore) = self.metodo;
+        let soglia = match metodo {
+            Metodo::Riposo => self.regola.soglia_riposo,
+            Metodo::Massimo => self.regola.soglia_massimo,
+        };
+        self.proposte =
+            contrazioni::proposte(&self.punti, &self.corretti, divisore, soglia, &self.regola);
+    }
+
+    /// Le righe delle contrazioni con il loro numero.
+    fn contrazioni(&self) -> impl Iterator<Item = (String, Contrazione)> {
+        let tutte = self.decisioni.contrazioni(&self.proposte).into_iter();
+        tutte.enumerate().map(|(i, c)| (format!("C{}", i + 1), c))
+    }
+
+    /// "Serie di scatti, picco 6,2 volte il riposo"; il picco manca se non ci sono valori.
+    fn dettaglio(&self, e: Episodio) -> String {
+        let nome = match e.tipo {
+            contrazioni::Tipo::Scatti => "Serie di scatti",
+            contrazioni::Tipo::Stretta => "Stretta prolungata",
+            contrazioni::Tipo::Mista => "Mista",
+        };
+        let primo = self.punti.partition_point(|p| p.ms < e.da_ms);
+        let dopo = self.punti.partition_point(|p| p.ms < e.a_ms).max(primo);
+        let picco = self.corretti[primo..dopo].iter().flatten().max();
+        let (metodo, divisore) = self.metodo;
+        let unita = match metodo {
+            Metodo::Riposo => "volte il riposo",
+            Metodo::Massimo => "% del massimo",
+        };
+        picco.map_or(nome.into(), |&c| {
+            let picco = decimale(f64::from(c) / divisore);
+            format!("{nome}, picco {picco} {unita}")
+        })
     }
 
     /// Perché il tratto della prova non vale.
@@ -688,6 +765,8 @@ impl Notte {
                 dettaglio: nome_difetto(tipo).into(),
                 stato: "Automatico",
                 id: None,
+                contrazione: None,
+                tipo: None,
             }
         };
         self.difetti.iter().enumerate().map(riga)
@@ -707,6 +786,8 @@ impl Notte {
             dettaglio: n.testo,
             stato: "A mano",
             id: Some(n.id),
+            contrazione: None,
+            tipo: None,
         });
         // Un marcatore fuori dalla notte (indice rovinato) non ha dove portare.
         let dentro = |ms: &&i64| (self.da_ms..self.a_ms).contains(*ms);
@@ -721,11 +802,59 @@ impl Notte {
             dettaglio: "Pulsante dell'apparecchio".into(),
             stato: "Marcatore",
             id: None,
+            contrazione: None,
+            tipo: None,
         });
-        let mut voci: Vec<Voce> = self.difetti().chain(note).chain(marcatori).collect();
-        // Alla stessa ora mostrata resta l'ordine D, N, M.
+        let (mut da_rivedere, mut confermate) = (0, 0);
+        let contrazioni = self.contrazioni().map(|(n, (e, esito))| {
+            let stato = match esito {
+                None => {
+                    da_rivedere += 1;
+                    "Da rivedere"
+                }
+                Some(Esito::Confermata) => {
+                    confermate += 1;
+                    "Confermata"
+                }
+                Some(Esito::Scartata) => "Scartata",
+            };
+            Voce {
+                genere: Genere::Contrazione,
+                n,
+                inizio: hms(&self.fuso, e.da_ms),
+                inizio_ms: e.da_ms,
+                fine: String::new(),
+                durata: breve(e.a_ms - e.da_ms),
+                dettaglio: self.dettaglio(e),
+                stato,
+                id: None,
+                contrazione: Some((e.da_ms, e.a_ms)),
+                tipo: Some(e.tipo),
+            }
+        });
+        let mut voci: Vec<Voce> = self.difetti().chain(contrazioni).collect();
+        voci.extend(note.chain(marcatori));
+        // Alla stessa ora mostrata resta l'ordine D, C, N, M.
         voci.sort_by_key(|v| v.inizio_ms.div_euclid(1000));
-        Voci { voci, guasto }
+        Voci {
+            voci,
+            guasto,
+            da_rivedere,
+            confermate,
+            decisioni_guasto: self.decisioni.guasto(),
+        }
+    }
+
+    fn segni_contrazioni(&self, da: i64, a: i64) -> Vec<SegnoContrazione> {
+        self.contrazioni()
+            .filter(|(_, (e, esito))| *esito != Some(Esito::Scartata) && e.da_ms < a && e.a_ms > da)
+            .map(|(n, (e, esito))| SegnoContrazione {
+                n,
+                da_ms: e.da_ms,
+                a_ms: e.a_ms,
+                confermata: esito.is_some(),
+            })
+            .collect()
     }
 
     fn note(&self) -> Note {
@@ -844,6 +973,9 @@ impl Notte {
             da_ms,
             a_ms,
             annotazioni: Annotazioni::leggi(&cartella),
+            decisioni: Decisioni::leggi(&cartella),
+            proposte: Vec::new(),
+            regola: Regola::default(),
             cartella,
             aperta,
             nome_fuso: riconosciuto(&sessione.fuso).and(Some(sessione.fuso)),
@@ -853,6 +985,7 @@ impl Notte {
             marcatori,
         };
         notte.calcola_metodo();
+        notte.decisioni.ricorda(&notte.proposte);
         Ok(notte)
     }
 }
@@ -1061,7 +1194,20 @@ impl Consultazione {
         notte.scritto = sessione::scrivi_prova(&notte.cartella, &notte.scritto, &tratti)?;
         notte.prova = Ok(tratti);
         notte.calcola_metodo();
+        notte.decisioni.ricorda(&notte.proposte);
         Ok(())
+    }
+
+    /// Conferma o scarta le contrazioni di quegli intervalli; senza `esito` tornano da
+    /// rivedere. Se una non c'è o il file non si scrive non cambia nulla.
+    pub fn decidi(
+        &mut self,
+        intervalli: &[(i64, i64)],
+        esito: Option<Esito>,
+    ) -> Result<Voci, String> {
+        let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
+        notte.decisioni.decidi(&notte.proposte, intervalli, esito)?;
+        Ok(notte.voci())
     }
 
     /// Il campione più vicino a `ms`; in un buco o fuori dalla registrazione non ce n'è.
@@ -1151,6 +1297,7 @@ impl Consultazione {
                 .collect(),
             note: notte.segni(da, a),
             difetti: notte.segni_difetti(da, a),
+            contrazioni: notte.segni_contrazioni(da, a),
             riposo,
             normalizzato: notte.normalizzato((primo, dopo), (da, a), colonne),
         })

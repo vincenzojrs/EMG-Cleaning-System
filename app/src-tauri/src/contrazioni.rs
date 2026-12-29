@@ -1,8 +1,23 @@
-//! Le contrazioni proposte e le decisioni su di esse.
+//! Le contrazioni proposte dalla regola e le decisioni prese, in `decisioni.json`.
 
+use crate::annotazioni::{sostituisci, su_disco};
 use crate::difetti::Punto;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
 
 const PERIODO_MS: i64 = 10;
+/// La versione della regola scritta accanto a ogni decisione.
+const REGOLA: u32 = 1;
+const FILE: &str = "decisioni.json";
+const ILLEGGIBILE: &str =
+    "decisioni.json non si può leggere: le decisioni non si modificano e il file resta com'è.";
+const PIU_RECENTE: &str =
+    "decisioni.json viene da una versione più recente di EMGPAP: le decisioni non si modificano.";
+const CAMBIATO: &str = "decisioni.json è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Chiudi la sessione e riaprila.";
+const NON_SCRITTO: &str =
+    "Non riesco a scrivere decisioni.json: controlla spazio e permessi, poi riprova.";
+const SPARITA: &str = "Questa contrazione non c'è più: ricontrolla la tabella.";
 /// Un calo più breve non interrompe uno scatto o una stretta.
 const CALO_MS: i64 = 100;
 
@@ -33,7 +48,8 @@ impl Default for Regola {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Tipo {
     Scatti,
     Stretta,
@@ -116,4 +132,186 @@ pub fn proposte(
     }
     episodi(&attivi, regola, &mut trovati);
     trovati
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Esito {
+    Confermata,
+    Scartata,
+}
+
+/// Una voce di `decisioni`, con i nanosecondi come testo.
+#[derive(Serialize, Deserialize)]
+struct Scritta {
+    inizio_unix_ns: String,
+    fine_unix_ns: String,
+    tipo: Tipo,
+    esito: Esito,
+    regola: u32,
+}
+
+#[derive(Debug, Clone)]
+struct Decisione {
+    episodio: Episodio,
+    esito: Esito,
+    /// La voce com'è nel file: i campi sconosciuti restano.
+    scritta: Value,
+}
+
+/// Una riga: una proposta (senza esito) o una decisione.
+pub type Contrazione = (Episodio, Option<Esito>);
+
+fn decisione(scritta: &Value) -> Option<Decisione> {
+    let s = Scritta::deserialize(scritta).ok()?;
+    let ms = |ns: &str| i64::try_from(ns.parse::<i128>().ok()? / 1_000_000).ok();
+    let (da_ms, a_ms) = (ms(&s.inizio_unix_ns)?, ms(&s.fine_unix_ns)?);
+    Some(Decisione {
+        episodio: Episodio {
+            da_ms,
+            a_ms,
+            tipo: s.tipo,
+        },
+        esito: s.esito,
+        scritta: scritta.clone(),
+    })
+}
+
+/// Il file intero e le sue decisioni, oppure perché non si usa.
+fn capite(contenuto: &[u8]) -> Result<(Value, Vec<Decisione>), &'static str> {
+    let json: Value = serde_json::from_slice(contenuto).map_err(|_| ILLEGGIBILE)?;
+    if json["versione"].as_u64().is_some_and(|v| v > 1) {
+        return Err(PIU_RECENTE);
+    }
+    let prese = json["decisioni"]
+        .as_array()
+        .filter(|_| json["versione"] == 1)
+        .and_then(|voci| voci.iter().map(decisione).collect())
+        .ok_or(ILLEGGIBILE)?;
+    Ok((json, prese))
+}
+
+/// Le decisioni e le proposte che non ne toccano nessuna, in ordine di inizio.
+fn unite(prese: &[Decisione], proposte: &[Episodio]) -> Vec<Contrazione> {
+    let libera = |p: &&Episodio| {
+        let tocca = |d: &Decisione| p.da_ms < d.episodio.a_ms && d.episodio.da_ms < p.a_ms;
+        !prese.iter().any(tocca)
+    };
+    let decise = prese.iter().map(|d| (d.episodio, Some(d.esito)));
+    let proposte = proposte.iter().filter(libera).map(|&p| (p, None));
+    let mut tutte: Vec<Contrazione> = decise.chain(proposte).collect();
+    tutte.sort_by_key(|(e, _)| (e.da_ms, e.a_ms));
+    tutte
+}
+
+fn da_rivedere(tutte: &[Contrazione]) -> u64 {
+    tutte.iter().filter(|(_, esito)| esito.is_none()).count() as u64
+}
+
+/// Le decisioni di una sessione. Il file si riscrive solo se sul disco è ancora quello letto.
+#[derive(Debug)]
+pub struct Decisioni {
+    file: PathBuf,
+    /// `None` se il file non c'è.
+    letto: Option<Vec<u8>>,
+    json: Value,
+    prese: Vec<Decisione>,
+    guasto: Option<&'static str>,
+}
+
+impl Decisioni {
+    pub fn leggi(sessione: &Path) -> Self {
+        let file = sessione.join(FILE);
+        let vuote = || (json!({"versione": 1, "decisioni": []}), Vec::new());
+        let (letto, capite) = match su_disco(&file) {
+            Ok(Some(contenuto)) => {
+                let capite = capite(&contenuto);
+                (Some(contenuto), capite)
+            }
+            Ok(None) => (None, Ok(vuote())),
+            Err(_) => (None, Err(ILLEGGIBILE)),
+        };
+        let guasto = capite.as_ref().err().copied();
+        let (json, prese) = capite.unwrap_or_else(|_| vuote());
+        Self {
+            file,
+            letto,
+            json,
+            prese,
+            guasto,
+        }
+    }
+
+    /// Perché le decisioni non si possono modificare.
+    pub fn guasto(&self) -> Option<&'static str> {
+        self.guasto
+    }
+
+    pub fn contrazioni(&self, proposte: &[Episodio]) -> Vec<Contrazione> {
+        unite(&self.prese, proposte)
+    }
+
+    /// Prima il disco, poi la memoria.
+    fn scrivi(&mut self, prese: Vec<Decisione>, proposte: &[Episodio]) -> Result<(), String> {
+        if let Some(motivo) = self.guasto {
+            return Err(motivo.into());
+        }
+        if su_disco(&self.file).map_err(|_| NON_SCRITTO)? != self.letto {
+            return Err(CAMBIATO.into());
+        }
+        let mut json = self.json.clone();
+        json["decisioni"] = prese.iter().map(|d| d.scritta.clone()).collect();
+        json["da_rivedere"] = da_rivedere(&unite(&prese, proposte)).into();
+        let contenuto = format!("{json}\n").into_bytes();
+        sostituisci(&self.file, &contenuto).map_err(|_| NON_SCRITTO)?;
+        (self.letto, self.json, self.prese) = (Some(contenuto), json, prese);
+        Ok(())
+    }
+
+    /// Scrive quante sono da rivedere, per l'elenco, se è cambiato. È solo un promemoria:
+    /// se non si scrive l'elenco resta indietro e le decisioni non ne risentono.
+    pub fn ricorda(&mut self, proposte: &[Episodio]) {
+        let adesso = da_rivedere(&self.contrazioni(proposte));
+        if self.json["da_rivedere"].as_u64() != Some(adesso) {
+            let _ = self.scrivi(self.prese.clone(), proposte);
+        }
+    }
+
+    /// Conferma o scarta delle proposte; senza `esito` toglie le decisioni, che tornano da
+    /// rivedere. Vale tutto o niente.
+    pub fn decidi(
+        &mut self,
+        proposte: &[Episodio],
+        intervalli: &[(i64, i64)],
+        esito: Option<Esito>,
+    ) -> Result<(), String> {
+        let mut prese = self.prese.clone();
+        let qui = |e: &Episodio, t: &(i64, i64)| (e.da_ms, e.a_ms) == *t;
+        for intervallo in intervalli {
+            let Some(esito) = esito else {
+                let dove = prese.iter().position(|d| qui(&d.episodio, intervallo));
+                prese.remove(dove.ok_or(SPARITA)?);
+                continue;
+            };
+            let (episodio, _) = unite(&prese, proposte)
+                .into_iter()
+                .find(|(e, deciso)| deciso.is_none() && qui(e, intervallo))
+                .ok_or(SPARITA)?;
+            let ns = |ms: i64| (i128::from(ms) * 1_000_000).to_string();
+            let scritta = Scritta {
+                inizio_unix_ns: ns(episodio.da_ms),
+                fine_unix_ns: ns(episodio.a_ms),
+                tipo: episodio.tipo,
+                esito,
+                regola: REGOLA,
+            };
+            prese.push(Decisione {
+                episodio,
+                esito,
+                scritta: serde_json::to_value(scritta).map_err(|e| e.to_string())?,
+            });
+        }
+        prese.sort_by_key(|d| d.episodio.da_ms);
+        self.scrivi(prese, proposte)
+    }
 }

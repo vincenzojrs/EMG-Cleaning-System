@@ -2,6 +2,7 @@
 mod sintetico;
 
 use emgpap::consultazione::{Campo, Consultazione, Genere, Grafico, Note, Rifiuto, Voce};
+use emgpap::contrazioni::{Esito as Parere, Tipo};
 use emgpap::importazione::Quale;
 use emgpap::sessione::{crea, impronta, Accensione, Esito, Originale, Origine, Sessione};
 use jiff::tz::TimeZone;
@@ -74,6 +75,12 @@ fn aperta(nome: &str, gruppi: &[Gruppo]) -> Consultazione {
     let mut c = roma();
     c.apri(&prova.join("sessioni"), &sessione).unwrap();
     c
+}
+
+/// Una sessione già aperta una volta, senza contrazioni: riaprendola `decisioni.json` resta.
+fn gia_vista(dir: &Path) {
+    let testo = "{\"da_rivedere\":0,\"decisioni\":[],\"versione\":1}\n";
+    fs::write(dir.join("decisioni.json"), testo).unwrap();
 }
 
 /// La notte sintetica: mezz'ora con 1 s perso, poi un riavvio 230 s dopo, di 10 minuti.
@@ -187,6 +194,7 @@ fn aprendo_la_notte_si_leggono_soltanto_gli_originali() {
             .map(|f| (dir.join(&f), fs::read(dir.join(&f)).unwrap()))
             .collect()
     };
+    gia_vista(&sessioni.join(&nome));
     let prima = leggi();
     let mut c = roma();
     assert!(c.aperta().is_none());
@@ -1169,6 +1177,7 @@ fn i_difetti_non_toccano_i_file() {
             .map(|f| (f.clone(), impronta(&fs::read(f).unwrap())))
             .collect()
     };
+    gia_vista(&sessioni.join(&nome));
     let prima = impronte();
     let mut c = roma();
     c.apri(&sessioni, &nome).unwrap();
@@ -1367,6 +1376,7 @@ fn salvare_la_prova_non_tocca_gli_originali_e_la_notte_resta_la_stessa() {
             .map(|f| impronta(&fs::read(dir.join(f)).unwrap()))
             .collect()
     };
+    gia_vista(&dir);
     let prima = impronte();
     let mut c = roma();
     c.apri(&sessioni, &nome).unwrap();
@@ -1540,5 +1550,263 @@ fn il_valore_coincide_con_la_curva_a_30_e_10_secondi() {
             let valore = c.valore(p[0] as i64).unwrap().unwrap();
             assert_eq!(valore.normalizzato, Some(p[1]));
         }
+    }
+}
+
+/// 90 s a 1380 mV, con 100 mV in più nei tratti dati (in campioni). L'unità è il minimo di
+/// 3 mV: lì il segnale vale 33,3 volte il riposo.
+fn con_attivi(attivi: &[std::ops::Range<i32>]) -> Vec<Gruppo> {
+    let testo = valori((0..9000).map(|i| {
+        if attivi.iter().any(|a| a.contains(&i)) {
+            1480
+        } else {
+            1380
+        }
+    }));
+    vec![un_file("EMG000.CSV", testo, INIZIO)]
+}
+
+/// Una serie di scatti da 10 s, una stretta da 30 s e una mista da 50 s.
+const ATTIVI: [std::ops::Range<i32>; 6] = [
+    1000..1050,
+    1100..1150,
+    1200..1250,
+    3000..3400,
+    5000..5050,
+    5100..5500,
+];
+
+fn intervallo(da_s: i64, a_ms: i64) -> (i64, i64) {
+    (INIZIO + da_s * 1000, INIZIO + a_ms)
+}
+
+fn serie() -> (i64, i64) {
+    intervallo(10, 12_500)
+}
+
+fn stretta() -> (i64, i64) {
+    intervallo(30, 34_000)
+}
+
+fn mista() -> (i64, i64) {
+    intervallo(50, 55_000)
+}
+
+/// La sessione con le tre contrazioni aperta, con la sua cartella.
+fn contratta(nome: &str) -> (Consultazione, PathBuf) {
+    let prova = cartella_di_prova(nome);
+    let sessioni = prova.join("sessioni");
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_attivi(&ATTIVI));
+    let mut c = roma();
+    c.apri(&sessioni, &nome).unwrap();
+    (c, sessioni.join(nome))
+}
+
+/// Numero, stato e intervallo delle righe delle contrazioni.
+fn contrazioni(c: &Consultazione) -> Vec<(String, &'static str, (i64, i64))> {
+    let voci = c.voci().unwrap().voci.into_iter();
+    voci.filter(|v| v.genere == Genere::Contrazione)
+        .map(|v| (v.n, v.stato, v.contrazione.unwrap()))
+        .collect()
+}
+
+fn scritto(dir: &Path) -> serde_json::Value {
+    serde_json::from_str(&fs::read_to_string(dir.join("decisioni.json")).unwrap()).unwrap()
+}
+
+fn decisa(n: &str, stato: &'static str, t: (i64, i64)) -> (String, &'static str, (i64, i64)) {
+    (n.into(), stato, t)
+}
+
+#[test]
+fn le_proposte_stanno_in_tabella_e_sui_grafici() {
+    let prova = cartella_di_prova("contr_proposte");
+    let sessioni = prova.join("sessioni");
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_attivi(&ATTIVI));
+    let dir = sessioni.join(&nome);
+    let altri = || {
+        ["sessione.json", "annotations.csv", "originali/EMG000.CSV"]
+            .map(|f| fs::read(dir.join(f)).unwrap())
+    };
+    let prima = altri();
+    let mut c = roma();
+    c.apri(&sessioni, &nome).unwrap();
+    let voci = c.voci().unwrap();
+    assert_eq!((voci.da_rivedere, voci.confermate), (3, 0));
+    assert_eq!(voci.decisioni_guasto, None);
+    let righe: Vec<_> = voci
+        .voci
+        .iter()
+        .map(|v| {
+            (
+                v.n.as_str(),
+                v.inizio.as_str(),
+                v.durata.as_str(),
+                v.dettaglio.as_str(),
+                v.stato,
+                v.tipo,
+            )
+        })
+        .collect();
+    assert_eq!(
+        righe,
+        [
+            (
+                "C1",
+                "18:59:40",
+                "2,5 s",
+                "Serie di scatti, picco 33,3 volte il riposo",
+                "Da rivedere",
+                Some(Tipo::Scatti)
+            ),
+            (
+                "C2",
+                "19:00:00",
+                "4 s",
+                "Stretta prolungata, picco 33,3 volte il riposo",
+                "Da rivedere",
+                Some(Tipo::Stretta)
+            ),
+            (
+                "C3",
+                "19:00:20",
+                "5 s",
+                "Mista, picco 33,3 volte il riposo",
+                "Da rivedere",
+                Some(Tipo::Mista)
+            ),
+        ]
+    );
+    let segni = c.grafico(None, 1000).unwrap().contrazioni;
+    let segni: Vec<_> = segni
+        .iter()
+        .map(|s| (s.n.as_str(), (s.da_ms, s.a_ms), s.confermata))
+        .collect();
+    assert_eq!(
+        segni,
+        [
+            ("C1", serie(), false),
+            ("C2", stretta(), false),
+            ("C3", mista(), false)
+        ]
+    );
+    // Aprendo si ricorda quante ce ne sono da rivedere, e non si tocca altro.
+    assert_eq!(altri(), prima);
+    assert_eq!(
+        scritto(&dir),
+        serde_json::json!({"versione": 1, "decisioni": [], "da_rivedere": 3})
+    );
+}
+
+#[test]
+fn nessuna_proposta_nei_difetti_ne_a_cavallo_di_un_buco() {
+    // Ogni stretta di 3 s è spezzata a metà da un difetto, da un buco o è tutta staccata.
+    let testo = intestazione(0, 1)
+        + &(0..9000)
+            // Un secondo perso da 20 a 21 s.
+            .filter(|i| !(2000..2100).contains(i))
+            .map(|i| {
+                let mv = match i {
+                    1150 => 1900,
+                    4000..4300 => 2750,
+                    1000..1300 | 1850..2250 => 1480,
+                    _ => 1380,
+                };
+                sintetico::riga(i as u32, mv)
+            })
+            .collect::<String>();
+    let c = aperta("contr_difetti", &[un_file("EMG000.CSV", testo, INIZIO)]);
+    assert_eq!(difetti(&c).len(), 3);
+    assert_eq!(contrazioni(&c), []);
+}
+
+#[test]
+fn si_conferma_e_si_scarta_una_o_piu_e_si_annulla() {
+    let (mut c, dir) = contratta("contr_decisioni");
+    let voci = c.decidi(&[serie()], Some(Parere::Confermata)).unwrap();
+    assert_eq!((voci.da_rivedere, voci.confermate), (2, 1));
+    c.decidi(&[stretta(), mista()], Some(Parere::Scartata))
+        .unwrap();
+    let decise = [
+        decisa("C1", "Confermata", serie()),
+        decisa("C2", "Scartata", stretta()),
+        decisa("C3", "Scartata", mista()),
+    ];
+    assert_eq!(contrazioni(&c), decise);
+    // Sui grafici restano le non scartate.
+    let segni = c.grafico(None, 1000).unwrap().contrazioni;
+    assert_eq!(segni.len(), 1);
+    assert!(segni[0].confermata);
+    let ns = |ms: i64| (ms * 1_000_000).to_string();
+    let voce = |t: (i64, i64), tipo: &str, esito: &str| {
+        serde_json::json!({"inizio_unix_ns": ns(t.0), "fine_unix_ns": ns(t.1),
+            "tipo": tipo, "esito": esito, "regola": 1})
+    };
+    assert_eq!(
+        scritto(&dir),
+        serde_json::json!({"versione": 1, "da_rivedere": 0, "decisioni": [
+            voce(serie(), "scatti", "confermata"),
+            voce(stretta(), "stretta", "scartata"),
+            voce(mista(), "mista", "scartata"),
+        ]})
+    );
+    // Riaprendo è uguale.
+    riapri(&mut c, &dir);
+    assert_eq!(contrazioni(&c), decise);
+    // Annulla: torna da rivedere.
+    c.decidi(&[stretta()], None).unwrap();
+    assert_eq!(contrazioni(&c)[1], decisa("C2", "Da rivedere", stretta()));
+    assert_eq!(scritto(&dir)["decisioni"].as_array().unwrap().len(), 2);
+    assert_eq!(scritto(&dir)["da_rivedere"], 1);
+    // Ciò che non c'è non si decide, e un gruppo vale tutto o niente.
+    let prima = fs::read(dir.join("decisioni.json")).unwrap();
+    assert!(c
+        .decidi(&[stretta(), serie()], Some(Parere::Scartata))
+        .is_err());
+    assert!(c.decidi(&[(INIZIO, INIZIO + 1000)], None).is_err());
+    assert_eq!(fs::read(dir.join("decisioni.json")).unwrap(), prima);
+}
+
+#[test]
+fn una_decisione_che_non_si_scrive_non_cambia_nulla() {
+    let (mut c, dir) = contratta("contr_scrittura");
+    let file = dir.join("decisioni.json");
+    let prima = fs::read(&file).unwrap();
+    let originale = fs::read(dir.join("originali/EMG000.CSV")).unwrap();
+    // Il temporaneo non si può creare: c'è una cartella con il suo nome.
+    fs::create_dir(dir.join(".decisioni.json.tmp")).unwrap();
+    let errore = c.decidi(&[serie()], Some(Parere::Confermata)).unwrap_err();
+    assert!(errore.contains("Non riesco a scrivere"), "{errore}");
+    assert_eq!(fs::read(&file).unwrap(), prima);
+    assert_eq!(c.voci().unwrap().confermate, 0);
+    fs::remove_dir(dir.join(".decisioni.json.tmp")).unwrap();
+    // Cambiato da fuori: non si sovrascrive.
+    let fuori = "{\"versione\":1,\"decisioni\":[]}";
+    fs::write(&file, fuori).unwrap();
+    let errore = c.decidi(&[serie()], Some(Parere::Confermata)).unwrap_err();
+    assert!(errore.contains("cambiato sul disco"), "{errore}");
+    assert_eq!(fs::read_to_string(&file).unwrap(), fuori);
+    assert_eq!(
+        fs::read(dir.join("originali/EMG000.CSV")).unwrap(),
+        originale
+    );
+}
+
+#[test]
+fn con_le_decisioni_rovinate_la_notte_si_apre_e_il_file_resta() {
+    let (mut c, dir) = contratta("contr_rovinato");
+    let file = dir.join("decisioni.json");
+    for rovinato in [
+        "{",
+        "{\"versione\":2,\"decisioni\":[]}",
+        "{\"versione\":1,\"decisioni\":[{\"esito\":\"boh\"}]}",
+    ] {
+        fs::write(&file, rovinato).unwrap();
+        riapri(&mut c, &dir);
+        let voci = c.voci().unwrap();
+        assert!(voci.decisioni_guasto.unwrap().contains("decisioni.json"));
+        assert_eq!(contrazioni(&c).len(), 3);
+        assert!(c.decidi(&[serie()], Some(Parere::Confermata)).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), rovinato);
     }
 }
