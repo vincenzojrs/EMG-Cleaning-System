@@ -32,6 +32,7 @@ Fonti:
 - Un tratto sopra soglia sotto 0,25 s non conta. Uno o due scatti isolati non sono una proposta.
 - Box "Regola delle contrazioni": valori modificabili, le due soglie separate (si mostra quella del metodo in uso), "Ricalcola le proposte", spiegazione a parole.
 - Una proposta che si sovrappone a una decisione (confermata o scartata) non compare: le confermate restano con il loro intervallo, le scartate non ricompaiono, anche cambiando regola o metodo.
+- Scelta del proprietario dopo la revisione: la regola di sovrapposizione resta, e l'app avvisa quante proposte nasconde che hanno almeno la durata minima di uno scatto fuori da ogni decisione.
 - Tabella unica: righe C1, C2... con Conferma e Scarta, selezione a gruppi, filtri Contrazioni e Scartate. "Annulla" su una decisa la riporta da rivedere (si toglie la decisione).
 - "Rivedi le N contrazioni": 30 secondi di segnale attorno, Conferma o Scarta, poi la successiva da rivedere.
 - Sui due grafici: da rivedere e confermate distinte, anche senza il solo colore.

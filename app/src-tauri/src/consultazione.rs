@@ -173,6 +173,8 @@ pub struct Voci {
     pub guasto: Option<&'static str>,
     pub da_rivedere: usize,
     pub confermate: usize,
+    /// L'avviso sulle proposte coperte da una decisione che vanno oltre il deciso.
+    pub nascoste: Option<String>,
     /// Perché le decisioni non si possono leggere né modificare.
     pub decisioni_guasto: Option<&'static str>,
 }
@@ -854,7 +856,25 @@ impl Notte {
             guasto,
             da_rivedere,
             confermate,
+            nascoste: self.nascoste(),
             decisioni_guasto: self.decisioni.guasto(),
+        }
+    }
+
+    fn nascoste(&self) -> Option<String> {
+        let minimo = self.regola.unwrap_or_default().scatto_minimo_s;
+        let minimo_ms = (minimo * 1000.0).round() as i64;
+        match self.decisioni.nascoste(&self.proposte, minimo_ms) {
+            0 => None,
+            1 => Some(
+                "1 proposta non si vede perché tocca una contrazione già decisa, ma comprende \
+                 anche segnale che non hai deciso. Per vederla annulla quella decisione."
+                    .into(),
+            ),
+            n => Some(format!(
+                "{n} proposte non si vedono perché toccano contrazioni già decise, ma comprendono \
+                 anche segnale che non hai deciso. Per vederle annulla quelle decisioni."
+            )),
         }
     }
 

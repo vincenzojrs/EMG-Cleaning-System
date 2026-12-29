@@ -292,6 +292,29 @@ impl Decisioni {
         unite(&self.prese, proposte)
     }
 
+    /// Le proposte che non si vedono perché toccano una decisione, ma hanno almeno `minimo_ms`
+    /// che nessuna decisione copre.
+    pub fn nascoste(&self, proposte: &[Episodio], minimo_ms: i64) -> usize {
+        let mut decise: Vec<(i64, i64)> = self
+            .prese
+            .iter()
+            .map(|d| (d.episodio.da_ms, d.episodio.a_ms))
+            .collect();
+        decise.sort_unstable();
+        proposte
+            .iter()
+            .filter(|p| {
+                let (mut tocca, mut scoperto, mut fino) = (false, 0, p.da_ms);
+                for &(da, a) in decise.iter().filter(|d| d.0 < p.a_ms && p.da_ms < d.1) {
+                    tocca = true;
+                    scoperto += (da - fino).max(0);
+                    fino = fino.max(a);
+                }
+                tocca && scoperto + (p.a_ms - fino).max(0) >= minimo_ms
+            })
+            .count()
+    }
+
     /// Prima il disco, poi la memoria.
     fn scrivi(&mut self, prese: Vec<Decisione>, proposte: &[Episodio]) -> Result<(), String> {
         if let Some(motivo) = self.guasto {

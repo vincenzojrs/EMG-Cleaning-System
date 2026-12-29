@@ -215,6 +215,8 @@
     const quante = daRivedere().length;
     $("notte-confermate").textContent = elenco?.confermate ?? "";
     $("notte-da-rivedere").textContent = elenco?.da_rivedere ?? "";
+    $("nascoste").textContent = elenco?.nascoste ?? "";
+    $("nascoste").hidden = !elenco?.nascoste;
     $("decisioni-guasto").textContent = elenco?.decisioni_guasto ?? "";
     $("decisioni-guasto").hidden = !elenco?.decisioni_guasto;
     $("rivedi-apri").hidden = !quante || Boolean(elenco.decisioni_guasto);
@@ -284,7 +286,9 @@
     $("voci-nessuna").textContent = senzaNote ? "Le note non si possono leggere." : "Non ci sono voci.";
     const quante = tutte.filter((v) => nelFiltro(v, "tutto")).length;
     const inAttesa = attesa.size ? `, ${attesa.size} da rivedere` : "";
-    $("voci-riassunto").textContent = elenco ? `${quante} ${quante === 1 ? "voce" : "voci"}${inAttesa}` : "";
+    /* La box è chiusa all'apertura: l'avviso si annuncia anche nel titolo. */
+    const coperte = elenco?.nascoste ? ", con proposte nascoste" : "";
+    $("voci-riassunto").textContent = elenco ? `${quante} ${quante === 1 ? "voce" : "voci"}${inAttesa}${coperte}` : "";
     $("note-guasto").textContent = elenco?.guasto ?? "";
     $("note-guasto").hidden = !elenco?.guasto;
     mostraGruppi();
@@ -388,7 +392,7 @@
     mostraRegola({ ...regola, regola: nuova });
     mostraVoci(letto);
     vistaGrafico.ricarica();
-    $("regola-esito").textContent = "Proposte ricalcolate. Le confermate restano, le scartate non ricompaiono.";
+    $("regola-esito").textContent = `Proposte ricalcolate. Le confermate restano, le scartate non ricompaiono.${letto.nascoste ? ` ${letto.nascoste}` : ""}`;
   });
 
   function mostraDati(dati) {

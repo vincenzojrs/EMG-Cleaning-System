@@ -1966,3 +1966,48 @@ fn l_elenco_dice_le_contrazioni_senza_analizzare_le_notti() {
     fs::write(dir.join("decisioni.json"), "{").unwrap();
     assert_eq!(in_elenco(&c, &dir), "-");
 }
+
+#[test]
+fn si_avvisa_delle_proposte_nascoste_che_vanno_oltre_il_deciso() {
+    let (mut c, dir) = contratta("contr_nascoste");
+    assert_eq!(c.voci().unwrap().nascoste, None);
+    // Il caso normale: la proposta coincide con ciò che si è deciso.
+    let voci = c.decidi(&[stretta()], Some(Parere::Scartata)).unwrap();
+    assert_eq!(voci.nascoste, None);
+    // Con una pausa lunga i tre episodi diventano uno, che tocca la scartata e va oltre.
+    let lunga = Regola {
+        pausa_massima_s: 20.0,
+        ..Regola::default()
+    };
+    let una = "1 proposta non si vede perché tocca una contrazione già decisa, \
+               ma comprende anche segnale che non hai deciso. Per vederla annulla quella decisione.";
+    assert_eq!(
+        c.salva_regola(lunga).unwrap().nascoste.as_deref(),
+        Some(una)
+    );
+    riapri(&mut c, &dir);
+    assert_eq!(c.voci().unwrap().nascoste.as_deref(), Some(una));
+    // Annullata la decisione, la proposta si vede.
+    let voci = c.decidi(&[stretta()], None).unwrap();
+    assert_eq!((voci.nascoste, voci.da_rivedere), (None, 1));
+}
+
+#[test]
+fn una_sporgenza_piu_corta_di_uno_scatto_non_si_avvisa() {
+    let (mut c, dir) = contratta("contr_sporgenza");
+    let mut avviso = |da_ms: i64| {
+        let ns = |ms: i64| (ms * 1_000_000).to_string();
+        let voce = |t: (i64, i64)| {
+            serde_json::json!({"inizio_unix_ns": ns(t.0), "fine_unix_ns": ns(t.1),
+                "tipo": "stretta", "esito": "confermata", "regola": 1})
+        };
+        // La stretta proposta è [30 s, 34 s): la decisione comincia `da_ms` dopo.
+        let decisa = voce((stretta().0 + da_ms, stretta().1));
+        let json = serde_json::json!({"versione": 1, "decisioni": [decisa]});
+        fs::write(dir.join("decisioni.json"), json.to_string()).unwrap();
+        riapri(&mut c, &dir);
+        c.voci().unwrap().nascoste.is_some()
+    };
+    assert!(!avviso(240));
+    assert!(avviso(250));
+}
