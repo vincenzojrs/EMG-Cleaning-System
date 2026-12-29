@@ -44,7 +44,7 @@ pub struct Difetto {
 }
 
 /// Quali campioni stanno fuori dai difetti. I campioni persi non ne contengono.
-fn buoni(punti: &[Punto], difetti: &[Difetto]) -> Vec<bool> {
+pub(crate) fn buoni(punti: &[Punto], difetti: &[Difetto]) -> Vec<bool> {
     let mut buoni = vec![true; punti.len()];
     for d in difetti.iter().filter(|d| d.tipo != Tipo::Persi) {
         let primo = punti.partition_point(|p| p.ms < d.da_ms);

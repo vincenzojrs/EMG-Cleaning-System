@@ -1,12 +1,14 @@
 "use strict";
 
-/* La prova di massimo, i difetti e le note della sessione aperta: tabelle, moduli e conferma.
+/* La notte aperta: dati, prova di massimo, tabella di difetti, note e marcatori, moduli e
+   conferma.
    Ore e tratti li controlla Rust. */
 
 (() => {
   const modulo = $("nota-modulo");
   const conferma = $("nota-conferma");
-  let note = null; /* l'ultimo elenco letto */
+  let elenco = null; /* le ultime voci lette */
+  let filtro = "tutto";
   let inModifica = null; /* l'identificativo della nota nel modulo; `null` se è nuova */
   let daRimuovere = null;
   let quale = {}; /* "prima" o "seconda", per `inizio` e `fine` */
@@ -27,7 +29,7 @@
   /* Con il modulo aperto non si inizia un'altra nota: si perderebbe la bozza. */
   function comandi() {
     for (const nodo of document.querySelectorAll('[data-fuoco^="modifica "]')) nodo.hidden = !modulo.hidden;
-    $("nota-aggiungi").hidden = !note || Boolean(note.guasto) || !modulo.hidden;
+    $("nota-aggiungi").hidden = !elenco || Boolean(elenco.guasto) || !modulo.hidden;
   }
 
   function chiudiModulo() {
@@ -45,73 +47,77 @@
     inModifica = nota?.id ?? null;
     $("nota-inizio").value = nota ? nota.inizio : vistaGrafico.orario();
     $("nota-fine").value = nota?.fine ?? "";
-    $("nota-testo").value = nota?.testo ?? "";
+    $("nota-testo").value = nota?.dettaglio ?? "";
     modulo.hidden = false;
     comandi();
     $("nota-testo").focus();
   }
 
-  function riga(n) {
-    const vai = pulsante(n.n, `vai ${n.id}`, () => vistaGrafico.vai(n.inizio_ms));
-    vai.setAttribute("aria-label", `Mostra ${n.n} sul grafico`);
+  function riga(v) {
+    const vai = pulsante(v.inizio, `vai ${v.n}`, () => vistaGrafico.vai(v.inizio_ms));
+    vai.setAttribute("aria-label", `Vai alle ${v.inizio} nei grafici: ${v.n}`);
     const azioni = el("div", undefined, "ap-comandi");
-    if (!note.guasto) {
-      const modifica = pulsante("Modifica", `modifica ${n.id}`, () => apriModulo(n));
-      modifica.setAttribute("aria-label", `Modifica ${n.n}`);
-      const rimuovi = pulsante("Rimuovi", `rimuovi ${n.id}`, () => chiedi(n));
-      rimuovi.setAttribute("aria-label", `Rimuovi ${n.n}`);
+    if (v.id !== null && !elenco.guasto) {
+      const modifica = pulsante("Modifica", `modifica ${v.id}`, () => apriModulo(v));
+      modifica.setAttribute("aria-label", `Modifica ${v.n}`);
+      const rimuovi = pulsante("Rimuovi", `rimuovi ${v.id}`, () => chiedi(v));
+      rimuovi.setAttribute("aria-label", `Rimuovi ${v.n}`);
       azioni.append(modifica, rimuovi);
     }
-    return [vai, n.inizio, n.fine, el("span", n.testo, "testo-nota"), azioni];
+    return [vai, v.n, v.durata, el("span", v.dettaglio, "testo-nota"), v.stato, azioni];
   }
 
-  function mostraNote(letto) {
-    note = letto;
-    const tabellaNote = tabella(["N.", "Inizio", "Fine", "Testo", "Azioni"], note.note.map(riga));
-    /* Anche il clic sul resto della riga porta il grafico sulla nota. */
-    for (const [i, tr] of [...tabellaNote.tBodies[0].rows].entries()) {
-      tr.dataset.vai = "";
-      tr.addEventListener("click", (evento) => {
-        if (!evento.target.closest("button")) vistaGrafico.vai(note.note[i].inizio_ms);
-      });
+  function mostraVoci(letto = elenco) {
+    elenco = letto;
+    const tutte = elenco?.voci ?? [];
+    for (const nodo of document.querySelectorAll("[data-filtro]")) {
+      const quale = nodo.dataset.filtro;
+      const quante = tutte.filter((v) => quale === "tutto" || v.genere === quale).length;
+      nodo.setAttribute("aria-pressed", String(quale === filtro));
+      nodo.textContent = `${nodo.dataset.nome} ${quante}`;
     }
-    $("tabella-note").replaceChildren(...(note.note.length ? [tabellaNote] : []));
-    $("note-aiuto").hidden = note.note.length === 0;
-    $("note-nessuna").hidden = note.note.length > 0 || Boolean(note.guasto);
-    $("note-guasto").textContent = note.guasto ?? "";
-    $("note-guasto").hidden = !note.guasto;
+    const viste = tutte.filter((v) => filtro === "tutto" || v.genere === filtro);
+    $("tabella-voci").replaceChildren(
+      ...(viste.length
+        ? [tabella(["Inizio", "Voce", "Durata", "Dettaglio", "Stato", "Azioni"], viste.map(riga))]
+        : []),
+    );
+    $("voci-nessuna").hidden = !elenco || viste.length > 0;
+    $("note-guasto").textContent = elenco?.guasto ?? "";
+    $("note-guasto").hidden = !elenco?.guasto;
     comandi();
   }
 
-  function mostraDifetti(righe) {
-    const celle = righe.map((d) => {
-      const vai = pulsante(d.n, `vai ${d.n}`, () => vistaGrafico.vai(d.inizio_ms));
-      vai.setAttribute("aria-label", `Mostra ${d.n} sul grafico`);
-      return [vai, d.tipo, d.inizio, d.durata];
+  for (const nodo of document.querySelectorAll("[data-filtro]")) {
+    nodo.dataset.nome = nodo.textContent;
+    nodo.addEventListener("click", () => {
+      filtro = nodo.dataset.filtro;
+      mostraVoci();
     });
-    $("tabella-difetti").replaceChildren(
-      ...(righe.length ? [tabella(["N.", "Difetto", "Inizio", "Durata"], celle)] : []),
-    );
-    $("difetti-nessuno").hidden = righe.length > 0;
   }
 
-  async function caricaDifetti() {
-    const mia = sessione;
-    try {
-      const righe = await invoke("difetti");
-      if (mia === sessione) mostraDifetti(righe);
-    } catch (e) {
-      if (mia === sessione) mostraErrore(String(e));
+  function mostraDati(dati) {
+    for (const [id, testo] of [
+      ["notte-difetti", dati?.difetti],
+      ["notte-non-usabile", dati?.non_usabile],
+      ["notte-inizio", dati?.inizio],
+      ["notte-origine", dati?.origine],
+      ["notte-fuso", dati?.fuso],
+      ["notte-originali", dati?.originali.join(", ")],
+      ["notte-cartella", dati?.cartella],
+    ]) {
+      $(id).textContent = testo ?? "";
     }
   }
 
-  async function carica() {
+  /* Una lettura per una sessione di prima si scarta. */
+  async function leggi(comando, mostraLetto) {
     const mia = sessione;
     try {
-      const letto = await invoke("note");
-      if (mia === sessione) mostraNote(letto);
+      const letto = await invoke(comando);
+      if (mia === sessione) mostraLetto(letto);
     } catch (e) {
-      if (mia === sessione) errore(String(e));
+      if (mia === sessione) mostraErrore(String(e));
     }
   }
 
@@ -161,7 +167,7 @@
       return;
     }
     chiudiModulo();
-    mostraNote(letto);
+    mostraVoci(letto);
     vistaGrafico.ricarica();
     $("nota-aggiungi").focus();
   }
@@ -180,9 +186,9 @@
     const letto = await scrivi("rimuovi_nota", { id });
     if (!letto) return;
     if (inModifica === id) chiudiModulo();
-    mostraNote(letto);
+    mostraVoci(letto);
     vistaGrafico.ricarica();
-    $("titolo-note").focus();
+    $("titolo-voci").focus();
   });
 
   modulo.addEventListener("submit", (evento) => {
@@ -245,16 +251,6 @@
     $("prova-apri").hidden = Boolean(letto.guasto);
   }
 
-  async function caricaProva() {
-    const mia = sessione;
-    try {
-      const letto = await invoke("prova");
-      if (mia === sessione) mostraProva(letto);
-    } catch (e) {
-      if (mia === sessione) mostraErrore(String(e));
-    }
-  }
-
   vistaGrafico.bozza = () => bozza;
   vistaGrafico.primo = () => primo;
   vistaGrafico.scelta = async (ms) => {
@@ -291,10 +287,16 @@
     mostraBozza();
     $("cons-grafico").focus();
   });
+  /* La box si può essere chiusa durante la scelta: chiusa non prende il fuoco. */
+  function tornaAllaProva() {
+    $("prova-apri").closest("details").open = true;
+    $("prova-apri").focus();
+  }
+
   $("prova-annulla").addEventListener("click", () => {
     if (attesa) return;
     chiudiProva();
-    $("prova-apri").focus();
+    tornaAllaProva();
   });
   $("prova-salva").addEventListener("click", async () => {
     if (attesa) return;
@@ -323,13 +325,13 @@
     mostraProva({ tratti, guasto: null });
     chiudiProva();
     vistaGrafico.ricarica();
-    $("prova-apri").focus();
+    tornaAllaProva();
   });
 
-  document.addEventListener("revisione", () => {
-    caricaProva();
-    caricaDifetti();
-    carica();
+  document.addEventListener("notte", () => {
+    leggi("prova", mostraProva);
+    leggi("dati", mostraDati);
+    leggi("voci", mostraVoci);
   });
   document.addEventListener("sessione", () => {
     sessione++;
@@ -341,12 +343,11 @@
     $("prova-primo").textContent = "";
     $("prova-testo").textContent = "";
     $("prova-apri").hidden = true;
-    note = null;
     if (conferma.open) conferma.close();
-    $("tabella-note").replaceChildren();
-    $("tabella-difetti").replaceChildren();
-    $("difetti-nessuno").hidden = true;
-    for (const id of ["note-aiuto", "note-nessuna", "note-guasto"]) $(id).hidden = true;
+    filtro = "tutto";
+    for (const nodo of document.querySelectorAll("details")) nodo.open = false;
+    mostraDati(null);
+    mostraVoci(null);
     chiudiModulo();
   });
 })();

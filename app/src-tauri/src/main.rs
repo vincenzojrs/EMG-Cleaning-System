@@ -3,7 +3,7 @@
 
 use emgpap::cartella;
 use emgpap::consultazione::{
-    Ampiezza, Consultazione, Elenco, Grafico, Note, ProvaSalvata, Rifiuto, RigaDifetto,
+    Ampiezza, Consultazione, Dati, Elenco, Grafico, ProvaSalvata, Rifiuto, Voci,
 };
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
 use jiff::{tz::TimeZone, Timestamp};
@@ -172,8 +172,13 @@ fn grafico(
 }
 
 #[tauri::command(async)]
-fn difetti(handle: AppHandle) -> Result<Vec<RigaDifetto>, String> {
-    consultazione(&handle).difetti()
+fn voci(handle: AppHandle) -> Result<Voci, String> {
+    consultazione(&handle).voci()
+}
+
+#[tauri::command(async)]
+fn dati(handle: AppHandle) -> Result<Dati, String> {
+    consultazione(&handle).dati()
 }
 
 #[tauri::command(async)]
@@ -192,11 +197,6 @@ fn salva_prova(handle: AppHandle, tratti: Vec<(i64, i64)>) -> Result<(), String>
 }
 
 #[tauri::command(async)]
-fn note(handle: AppHandle) -> Result<Note, String> {
-    consultazione(&handle).note()
-}
-
-#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)] // i campi del modulo, uno per uno
 fn salva_nota(
     handle: AppHandle,
@@ -206,13 +206,17 @@ fn salva_nota(
     testo: String,
     quale_inizio: Option<Quale>,
     quale_fine: Option<Quale>,
-) -> Result<Note, Rifiuto> {
-    consultazione(&handle).salva_nota(id, &inizio, &fine, &testo, quale_inizio, quale_fine)
+) -> Result<Voci, Rifiuto> {
+    let mut consultazione = consultazione(&handle);
+    consultazione.salva_nota(id, &inizio, &fine, &testo, quale_inizio, quale_fine)?;
+    Ok(consultazione.voci()?)
 }
 
 #[tauri::command(async)]
-fn rimuovi_nota(handle: AppHandle, id: u64) -> Result<Note, String> {
-    consultazione(&handle).rimuovi_nota(id)
+fn rimuovi_nota(handle: AppHandle, id: u64) -> Result<Voci, String> {
+    let mut consultazione = consultazione(&handle);
+    consultazione.rimuovi_nota(id)?;
+    consultazione.voci()
 }
 
 fn main() {
@@ -235,11 +239,11 @@ fn main() {
             apri,
             riapri_creata,
             grafico,
-            difetti,
+            voci,
+            dati,
             prova,
             controlla_tratto,
             salva_prova,
-            note,
             salva_nota,
             rimuovi_nota
         ]);

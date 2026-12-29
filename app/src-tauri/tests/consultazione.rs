@@ -1,7 +1,7 @@
 // La consultazione, su cartelle temporanee create come quelle vere e dati sintetici.
 mod sintetico;
 
-use emgpap::consultazione::{Ampiezza, Campo, Consultazione, Grafico, Note, Rifiuto};
+use emgpap::consultazione::{Ampiezza, Campo, Consultazione, Genere, Grafico, Note, Rifiuto};
 use emgpap::importazione::Quale;
 use emgpap::sessione::{crea, impronta, Accensione, Esito, Originale, Origine, Sessione};
 use jiff::tz::TimeZone;
@@ -942,16 +942,172 @@ fn il_grafico_porta_i_difetti_in_vista_e_il_riposo() {
     assert_eq!(dentro.riposo.len(), 1000);
 }
 
+/// La scala dell'originale a 10 secondi attorno a `secondo`.
+fn scala_a(c: &Consultazione, secondo: i64) -> Vec<i32> {
+    let centro = Some(INIZIO + secondo * 1000);
+    c.grafico(Ampiezza::Secondi, centro, 1000).unwrap().scala
+}
+
 #[test]
-fn la_scala_comprende_il_riposo_solo_in_revisione() {
-    let c = aperta("cons_scala_riposo", &con_difetti());
-    let g = c
-        .grafico(Ampiezza::Secondi, Some(INIZIO + 75_000), 1000)
-        .unwrap();
-    // Consultazione: solo i campioni, tutti a 2750.
-    assert_eq!(g.scala, [2749, 2750, 2751]);
-    // Revisione: anche il riposo a 1380.
-    assert!(g.scala_riposo[0] <= 1380 && g.scala_riposo[g.scala_riposo.len() - 1] >= 2750);
+fn un_tratto_staccato_non_alza_la_scala() {
+    let c = aperta("cons_scala_staccato", &con_difetti());
+    // A cavallo del distacco (da 59 s): i 2750 escono dal bordo.
+    assert_eq!(scala_a(&c, 62), [1379, 1380, 1381]);
+    let tutta = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    assert_eq!(tutta.scala, [1379, 1380, 1381]);
+    assert!(punti(&tutta).iter().any(|p| p[2] == 2750.0));
+}
+
+#[test]
+fn se_e_tutto_staccato_la_scala_lo_comprende() {
+    let c = aperta("cons_scala_tutto", &con_difetti());
+    // Nessun campione buono in vista: ci stanno i 2750 e il riposo.
+    let scala = scala_a(&c, 75);
+    assert!(scala[0] <= 1380 && scala[scala.len() - 1] >= 2750);
+}
+
+#[test]
+fn saturazione_e_salto_isolato_restano_fuori_scala() {
+    let mv = (0..6000).map(|i| match i {
+        2000 => 3,
+        4000 => 1700,
+        _ => 1380,
+    });
+    let c = aperta(
+        "cons_scala_fuori",
+        &[un_file("EMG000.CSV", valori(mv), INIZIO)],
+    );
+    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    assert_eq!(g.scala, [1379, 1380, 1381]);
+}
+
+#[test]
+fn sul_grafico_il_distacco_ha_il_suo_nome() {
+    let c = aperta("cons_nome_distacco", &con_difetti());
+    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let nomi: Vec<_> = g.difetti.iter().map(|d| d.nome).collect();
+    assert_eq!(nomi, [None, Some("Elettrodi staccati"), None]);
+    assert_eq!(g.normalizzato.metodo, "volte il riposo");
+}
+
+/// Le voci come `(n, inizio, durata, dettaglio, stato)`.
+fn voci(c: &Consultazione) -> Vec<[String; 5]> {
+    let voci = c.voci().unwrap().voci.into_iter();
+    voci.map(|v| [v.n, v.inizio, v.durata, v.dettaglio, v.stato.into()])
+        .collect()
+}
+
+fn voce(campi: [&str; 5]) -> [String; 5] {
+    campi.map(String::from)
+}
+
+#[test]
+fn difetti_note_e_marcatori_stanno_in_un_elenco_in_ordine_di_ora() {
+    // Distacco da 59 a 91 s; marcatori a 10, 59 e 100 s.
+    let testo = valori((0..12_000).map(|i| if (6000..9000).contains(&i) { 2750 } else { 1380 }))
+        + &evento("marcatore", 1000, 0)
+        + &evento("marcatore", 5900, 0)
+        + &evento("marcatore", 10_000, 0)
+        // Un indice rovinato non è una voce.
+        + &evento("marcatore", 4_000_000_000, 0);
+    let mut c = aperta("cons_voci", &[un_file("EMG000.CSV", testo, INIZIO)]);
+    // La stessa ora del difetto e del marcatore: D, N, M.
+    scrivi(&mut c, None, "19:00:29", "19:00:44", "Sveglia").unwrap();
+    scrivi(&mut c, None, "19:00:40", "", "Acqua").unwrap();
+    assert_eq!(
+        voci(&c),
+        [
+            voce([
+                "M1",
+                "18:59:40",
+                "-",
+                "Pulsante dell'apparecchio",
+                "Marcatore"
+            ]),
+            voce(["D1", "19:00:29", "32 s", "Elettrodi staccati", "Automatico"]),
+            voce(["N1", "19:00:29", "15 s", "Sveglia", "A mano"]),
+            voce([
+                "M2",
+                "19:00:29",
+                "-",
+                "Pulsante dell'apparecchio",
+                "Marcatore"
+            ]),
+            voce(["N2", "19:00:40", "-", "Acqua", "A mano"]),
+            voce([
+                "M3",
+                "19:01:10",
+                "-",
+                "Pulsante dell'apparecchio",
+                "Marcatore"
+            ]),
+        ]
+    );
+    let elenco = c.voci().unwrap();
+    assert_eq!(elenco.guasto, None);
+    let nota = &elenco.voci[2];
+    assert_eq!(nota.genere, Genere::Nota);
+    assert_eq!(nota.id, Some(c.note().unwrap().note[0].id));
+    assert_eq!(
+        (nota.fine.as_str(), nota.inizio_ms),
+        ("19:00:44", INIZIO + 59_000)
+    );
+    assert_eq!(
+        (
+            elenco.voci[0].genere,
+            elenco.voci[1].genere,
+            elenco.voci[1].id
+        ),
+        (Genere::Marcatore, Genere::Difetto, None)
+    );
+}
+
+#[test]
+fn una_notte_senza_voci_e_le_note_illeggibili() {
+    let gruppi = [un_file("EMG000.CSV", valori([1380; 6000]), INIZIO)];
+    let c = aperta("cons_voci_vuote", &gruppi);
+    assert!(voci(&c).is_empty());
+    // Con le note illeggibili restano difetti e marcatori.
+    let testo =
+        valori((0..6000).map(|i| if i == 3000 { 3 } else { 1380 })) + &evento("marcatore", 1000, 0);
+    let prova = cartella_di_prova("cons_voci_guaste");
+    let gruppi = [un_file("EMG000.CSV", testo, INIZIO)];
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &gruppi);
+    let dir = prova.join("sessioni").join(nome);
+    let mut c = roma();
+    fs::write(dir.join("annotations.csv"), "rotto").unwrap();
+    riapri(&mut c, &dir);
+    let elenco = c.voci().unwrap();
+    assert!(elenco.guasto.is_some());
+    let n: Vec<_> = elenco.voci.iter().map(|v| v.n.as_str()).collect();
+    assert_eq!(n, ["M1", "D1"]);
+}
+
+#[test]
+fn i_dati_e_i_totali_della_notte() {
+    let prova = cartella_di_prova("cons_dati");
+    let sessioni = prova.join("sessioni");
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_difetti());
+    let mut c = roma();
+    assert!(c.dati().is_err());
+    c.apri(&sessioni, &nome).unwrap();
+    let d = c.dati().unwrap();
+    assert_eq!(
+        (d.inizio.as_str(), d.origine.as_str(), d.fuso.as_str()),
+        ("18:59:30", "Presa dall'ora del Mac", "Europe/Rome")
+    );
+    assert_eq!(d.originali, ["EMG000.CSV"]);
+    assert_eq!(d.cartella, nome);
+    // Un campione, 32 s di distacco e 1 s perso.
+    assert_eq!((d.difetti, d.non_usabile.as_str()), (3, "33 s"));
+
+    // Distacco e saturazione sullo stesso tratto contano una volta sola.
+    let gruppi = [un_file("EMG000.CSV", valori([3100; 6000]), INIZIO)];
+    let d = aperta("cons_totali_uniti", &gruppi).dati().unwrap();
+    assert_eq!((d.difetti, d.non_usabile.as_str()), (2, "1 min"));
+    let gruppi = [un_file("EMG000.CSV", valori([1380; 6000]), INIZIO)];
+    let d = aperta("cons_totali_zero", &gruppi).dati().unwrap();
+    assert_eq!((d.difetti, d.non_usabile.as_str()), (0, "0 s"));
 }
 
 #[test]
@@ -1068,7 +1224,7 @@ fn titolo(c: &Consultazione) -> String {
 fn senza_prova_si_vedono_le_volte_il_riposo() {
     let (c, dir) = strette_aperte("norm_riposo");
     assert_eq!(titolo(&c), RIPOSO);
-    assert_eq!(colonna(&c, &dir), "volte il riposo");
+    assert_eq!(colonna(&c, &dir), "Volte il riposo");
     // La mediana è 0: l'unità è il minimo di 3 mV. 0 = riposo.
     assert_eq!(normalizzato(&c, 10), Some(0.0));
     assert_eq!(normalizzato(&c, 20), Some(100.0 / 3.0));
@@ -1110,7 +1266,7 @@ fn con_la_prova_si_vede_la_percentuale_del_massimo() {
             .unita,
         "%"
     );
-    assert_eq!(colonna(&c, &dir), "% del massimo volontario");
+    assert_eq!(colonna(&c, &dir), "% del massimo");
     // Riaprendo è uguale.
     let mut altra = roma();
     altra
@@ -1125,7 +1281,7 @@ fn con_la_prova_si_vede_la_percentuale_del_massimo() {
     c.salva_prova(&[]).unwrap();
     assert_eq!(
         (titolo(&c), colonna(&c, &dir)),
-        (RIPOSO.into(), "volte il riposo")
+        (RIPOSO.into(), "Volte il riposo")
     );
     let json = fs::read_to_string(dir.join("sessione.json")).unwrap();
     assert!(!json.contains("prova_massimo"), "{json}");
@@ -1169,7 +1325,7 @@ fn un_tratto_salvato_che_non_vale_piu_si_ignora() {
     assert_eq!(titolo(&c), RIPOSO);
     assert_eq!(c.prova().unwrap().tratti.len(), 1);
     // La colonna dice che la prova è salvata.
-    assert_eq!(colonna(&c, &dir), "% del massimo volontario");
+    assert_eq!(colonna(&c, &dir), "% del massimo");
 
     // Un campo illeggibile: si apre, si vede il motivo e non si sovrascrive.
     json["prova_massimo"] = serde_json::json!("rotto");
@@ -1179,7 +1335,7 @@ fn un_tratto_salvato_che_non_vale_piu_si_ignora() {
     assert_eq!(g.normalizzato.titolo, RIPOSO);
     assert!(g.normalizzato.avviso.unwrap().contains("prova_massimo"));
     assert!(c.prova().unwrap().guasto.is_some());
-    assert_eq!(colonna(&c, &dir), "volte il riposo");
+    assert_eq!(colonna(&c, &dir), "Volte il riposo");
     assert!(c.salva_prova(&[]).is_err());
     assert_eq!(fs::read_to_string(&file).unwrap(), json.to_string());
 }
