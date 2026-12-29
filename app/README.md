@@ -1,6 +1,6 @@
 # App EMGPAP
 
-App Tauri 2 in sviluppo. Funzionano Importazione (si scelgono i file del logger e l'app crea una cartella per sessione) e Consultazione (si riapre una sessione e si guarda il segnale). Revisione ed Esportazione sono ancora disattivate.
+App Tauri 2 in sviluppo. Funzionano Importazione (si scelgono i file del logger e l'app crea una cartella per sessione), Consultazione (si riapre una sessione e si guarda il segnale) e, di Revisione, le note. Esportazione è ancora disattivata.
 
 ## Compilare e provare
 
@@ -35,13 +35,24 @@ cargo test --release --locked otto_ore -- --ignored --nocapture   # tempi su 8 o
 
 La Consultazione non scrive nulla nelle cartelle di sessione.
 
+## Revisione: le note
+
+Lavora sulla sessione aperta; senza, porta a Consultazione. Per ora c'è il grafico originale (lo stesso di Consultazione) con il riquadro "Note": contrazioni, difetti e parametri non ci sono ancora.
+
+1. "Aggiungi nota": l'ora di inizio è già quella del punto scelto sul grafico. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
+2. Le ore si scrivono come `hh:mm:ss`, nel fuso della sessione, e devono cadere nella notte; la fine viene dopo l'inizio. Se un'ora c'è stata due volte (cambio d'ora, registrazione oltre 24 h) l'app chiede "La prima volta" o "La seconda volta". Un'ora saltata dal cambio d'ora si rifiuta. Modificando una nota, le ore lasciate com'erano restano le stesse.
+3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. Clic sulla riga: il grafico va su quel punto a 10 minuti.
+4. "Rimuovi" chiede conferma.
+
+Di tutta la cartella di sessione, la Revisione riscrive solo `annotations.csv`.
+
 ## Cartella di sessione (versione 1)
 
 ```
 EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
   originali/EMG012.CSV ...   copie identiche
   sessione.json
-  annotations.csv            per ora solo l'intestazione: start_unix_ns,type,end_unix_ns,value,quality,segment
+  annotations.csv            start_unix_ns,type,end_unix_ns,value,quality,segment
   decisioni.json             {"versione":1,"decisioni":[]}
 ```
 
@@ -62,11 +73,35 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - Se una cartella con lo stesso nome c'è già non si tocca. L'app confronta solo `originali` e `accensioni` di `sessione.json` (fuso, versione e campi sconosciuti non contano) e, se coincidono, ricalcola le impronte dei file in `originali/`: dice "c'era già" solo se ci sono tutti e identici.
 - Se con più sessioni una fallisce, quelle complete restano e l'app dice quali sono.
 
+## `annotations.csv`
+
+Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota dell'app è così:
+
+```
+1768500000000000000,manual,1768500060000000000,"Mi sono svegliato, poi acqua",manual,
+```
+
+| Colonna | Valore nelle note |
+|---|---|
+| `start_unix_ns`, `end_unix_ns` | Nanosecondi; fine vuota per un istante, intervallo semiaperto |
+| `type` | `manual`, come in PolarPAP: è l'unico valore che l'app scrive |
+| `value` | Il testo, sempre tra virgolette, con le virgolette raddoppiate |
+| `quality` | `manual` |
+| `segment` | Vuoto |
+
+- L'app mostra e modifica solo le righe con `type` e `quality` uguali a `manual`. Le altre restano com'erano; riscrivendo il file le righe si mettono in ordine di inizio e finiscono tutte con LF.
+- Se il file manca non ci sono note. Se non si legge (intestazione diversa, riga senza sei campi, ora non numerica, virgolette aperte) la sessione si apre lo stesso, le note non si modificano e il file non si tocca.
+- Prima di scrivere si controlla che il file sia ancora quello letto; poi si scrive un file temporaneo e si rinomina. Se non riesce, il modulo resta compilato.
+- Verso Sleep Guardian: l'ADR 0004 non legge un campo con una virgola dentro. Qui il testo resta intatto; lo adatterà l'esportazione (EP-11).
+
 ## Limiti
 
 - Provata solo con dati sintetici.
 - Chiudendo l'app prima di "Crea sessioni" la proposta si perde; i file sulla microSD no.
-- Non si cancellano né si rinominano sessioni; non si scrivono a mano le ore di un intervallo e non si ingrandisce trascinando.
+- Non si cancellano né si rinominano sessioni; per guardare il segnale non si scrivono a mano le ore di un intervallo e non si ingrandisce trascinando.
+- Per passare una nota dalla prima alla seconda volta della stessa ora va rimossa e ricreata. Di un'ora esistita più di due volte (oltre 48 h) si scelgono solo le prime due.
+- Note troppo vicine sul grafico: si scrive il numero della prima; in tabella ci sono tutte.
+- Le note vanno su una sessione per volta e non si annulla una rimozione.
 - Il segnale normalizzato non c'è ancora.
 - Gli elettrodi staccati si vedono nell'originale (circa 2750 mV) e allargano la scala.
 - Con più di 64 KB di righe illeggibili in testa o in coda a un originale la durata in elenco può essere sbagliata.
@@ -83,4 +118,4 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 
 ## Codice adattato da PolarPAP
 
-Da [vincenzojrs/ECG-Polar-Recording-System](https://github.com/vincenzojrs/ECG-Polar-Recording-System), commit `00271a6`: la riduzione a minimo e massimo per colonna (`Grid::curve`), `ticks` e `hms` di `app/src-tauri/src/view.rs` sono in `src/consultazione.rs`; `paint`, `timeAt` e il ridisegno per larghezza e tema di `app/ui/consultazione.js` sono in `ui/consultazione.js`. Qui si possono modificare.
+Da [vincenzojrs/ECG-Polar-Recording-System](https://github.com/vincenzojrs/ECG-Polar-Recording-System), commit `00271a6`: la riduzione a minimo e massimo per colonna (`Grid::curve`), `ticks` e `hms` di `app/src-tauri/src/view.rs` sono in `src/consultazione.rs`; `paint`, `timeAt` e il ridisegno per larghezza e tema di `app/ui/consultazione.js` sono in `ui/consultazione.js`. Dal commit `486d3e4`: il lettore di `app/src-tauri/src/csv.rs` è in `src/csv.rs`; la scrittura atomica e la riga di annotazione di `session.rs`, le righe conservate di `night.rs` e la gestione delle note di `library.rs` sono in `src/annotazioni.rs`. Qui si possono modificare.

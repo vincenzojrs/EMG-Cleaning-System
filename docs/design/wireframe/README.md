@@ -120,6 +120,17 @@ Metodo sempre scritto; scarto in minuti e secondi con il segno (+ vuol dire orol
 11. Lo zoom si apre sul punto scelto con clic o frecce, se è visibile; altrimenti al centro.
 12. Tre ampiezze: notte intera, 10 minuti, 10 secondi.
 
+## Scelte di Revisione: note (EP-09)
+
+1. "Revisione" per ora ha il grafico originale (lo stesso di Consultazione, con ampiezze e spostamenti) e il riquadro "Note". Contrazioni, difetti e parametri arrivano con EP-07 ed EP-10.
+2. Senza sessione aperta lo stato vuoto porta a Consultazione.
+3. La tabella ha in più la colonna "N.": le note sono numerate N1, N2... in ordine di inizio, come sul grafico.
+4. Sul grafico un intervallo è una fascia con i bordi tratteggiati, un istante una linea tratteggiata. Le note si disegnano solo in Revisione.
+5. Il modulo si apre con "Aggiungi nota" o "Modifica", sotto la tabella; l'ora di inizio di una nota nuova è quella del punto scelto sul grafico.
+6. Testo su una riga, al massimo 200 caratteri. Le ore devono cadere nella notte.
+7. Se un'ora c'è stata due volte l'app chiede "La prima volta" o "La seconda volta", per inizio e fine separatamente.
+8. "Rimuovi" apre una conferma.
+
 ## Punti aperti
 
 - Ora di fine di marcatori e note che non l'hanno, nel file eventi (EP-11).
