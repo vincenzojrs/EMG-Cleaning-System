@@ -206,10 +206,32 @@ pub fn proponi(file: &[FileLogger]) -> Vec<Vec<usize>> {
 }
 
 pub fn ricomponi(file: &[&FileLogger]) -> Vec<Accensione> {
-    accensioni(file)
+    let gruppi = accensioni(file);
+    let mut accensioni: Vec<Accensione> = gruppi
         .iter()
         .map(|a| unisci(&a.iter().map(|&i| file[i]).collect::<Vec<_>>()))
-        .collect()
+        .collect();
+    // Due accensioni da zero con la stessa causa, una l'inizio esatto dell'altra: non si
+    // uniscono, ma la più corta sembra una copia a metà.
+    for (i, g) in gruppi.iter().enumerate() {
+        let partenza = avvio(file[g[0]]);
+        let corta = &accensioni[i].campioni;
+        let copia = partenza.is_some_and(|a| a.0 == 0)
+            && !corta.is_empty()
+            && gruppi.iter().zip(&accensioni).any(|(altro, a)| {
+                avvio(file[altro[0]]) == partenza
+                    && a.campioni.len() > corta.len()
+                    && a.campioni.starts_with(corta)
+            });
+        if copia {
+            accensioni[i].avvisi.push(format!(
+                "{}: sembra la copia incompleta di un altro file, con gli stessi campioni \
+                 dall'inizio ma meno. Da controllare.",
+                file[g[0]].nome
+            ));
+        }
+    }
+    accensioni
 }
 
 /// Gli indici dei file di ogni accensione, nell'ordine in cui il logger li ha scritti.

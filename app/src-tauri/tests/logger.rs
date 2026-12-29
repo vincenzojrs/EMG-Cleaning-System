@@ -674,3 +674,22 @@ fn tra_due_accensioni_provate_vale_quella_con_piu_campioni_identici() {
     ]);
     assert_eq!(lunghezze(a), [1000, 1300]);
 }
+
+#[test]
+fn copia_incompleta_di_un_file_avvisa_senza_unire() {
+    let avvisi = |altro: String| {
+        let intero = letto("EMG000.CSV", &file(1, 1, 0..1000));
+        let a = ricomponi(&[&intero, &letto("EMG001.CSV", &altro)]);
+        assert_eq!(a.len(), 2);
+        assert!(a[0].avvisi.is_empty(), "{:?}", a[0].avvisi);
+        a[1].avvisi.clone()
+    };
+    let copia = avvisi(file(1, 1, 0..500));
+    assert_eq!(copia.len(), 1, "{copia:?}");
+    assert!(copia[0].contains("EMG001.CSV") && copia[0].contains("copia incompleta"));
+    // Un'altra causa, un valore diverso o nessun campione: non è una copia.
+    assert!(avvisi(file(1, 5, 0..500)).is_empty());
+    let diverso = file(1, 1, 0..500).replace(&riga(400, mv(1, 400)), &riga(400, 1000));
+    assert!(avvisi(diverso).is_empty());
+    assert_eq!(avvisi(intestazione(0, 1)), ["EMG001.CSV: nessun campione."]);
+}
