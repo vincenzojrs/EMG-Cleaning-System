@@ -7,6 +7,7 @@
   <script src="importazione.js" defer></script>
   <script src="consultazione.js" defer></script>
   <script src="gesti.js" defer></script>
+  <script src="esportazione.js" defer></script>
   <script src="revisione.js" defer></script>
 </head>
 <body class="ap">
@@ -119,7 +120,10 @@
 
       <section id="cons-grafico-vista" aria-labelledby="titolo-cons-grafico" hidden>
         <button type="button" class="ap-btn" id="cons-torna">Torna all'elenco</button>
-        <h1 class="ap-titolo" id="titolo-cons-grafico" tabindex="-1"></h1>
+        <div class="testata-notte">
+          <h1 class="ap-titolo" id="titolo-cons-grafico" tabindex="-1"></h1>
+          <button type="button" class="ap-btn ap-btn--principale" id="esporta-apri">Esporta</button>
+        </div>
         <p class="ap-avviso" id="note-guasto" role="status" hidden></p>
         <p class="ap-avviso" id="norm-avviso" role="status" hidden></p>
         <p class="ap-avviso" id="senza-riposo" role="status" hidden></p>
@@ -178,6 +182,26 @@
             </form>
             <p class="ap-nota">L'app cerca dove il segnale normalizzato supera la soglia. Un tratto sopra soglia tra la durata minima e la massima è uno scatto; oltre la durata indicata è una stretta prolungata; più breve della minima non conta, e un calo sotto 0,1 s non lo interrompe. Scatti e strette separati da meno della pausa fanno un episodio: serie di scatti (almeno il numero indicato), stretta prolungata, o mista se ci sono entrambi. Meno scatti, da soli, non si propongono. Una durata che non è né scatto né stretta non viene proposta: succede cambiando i valori, per esempio se la stretta parte oltre la durata massima di uno scatto. Un episodio non attraversa difetti, buchi o tratti senza riposo.</p>
             <p class="ap-nota">La soglia è in % del massimo volontario se c'è la prova, altrimenti in volte il riposo (0 = riposo). Valori di partenza: 0,25 - 2 s, 3 scatti, stretta oltre 2 s, pausa 3 s, 10 % del massimo, 3 volte il riposo. Durate, numero di scatti e 10 % vengono da studi con EMG di laboratorio (Lavigne 1996 da fonti secondarie, Maeda e altri, uno studio del 2025); 3 volte il riposo è una scelta dell'app. Non sono stati verificati su questo sensore. Valgono per questa notte. Non è una diagnosi.</p>
+          </div>
+        </details>
+
+        <details class="ap-scheda" id="shift">
+          <summary><h2 class="ap-sezione" id="shift-titolo">Shift</h2> <span class="ap-nota" id="shift-riassunto"></span></summary>
+          <div class="gruppo">
+            <p class="ap-avviso" id="shift-guasto" role="status" hidden></p>
+            <fieldset class="shift-campi" id="shift-campi" aria-labelledby="shift-titolo">
+              <label class="ap-campo">Verso <select id="shift-verso"><option value="1">+</option><option value="-1">-</option></select></label>
+              <label class="ap-campo">Ore <input type="number" min="0" max="24" id="shift-ore"></label>
+              <label class="ap-campo">Minuti <input type="number" min="0" max="59" id="shift-minuti"></label>
+              <label class="ap-campo">Secondi <input type="number" min="0" max="59" id="shift-secondi"></label>
+            </fieldset>
+            <div class="ap-errore" id="shift-errore" role="alert" hidden></div>
+            <p class="ap-nota">+ : l'orologio del PAP è avanti, gli orari esportati si spostano in avanti</p>
+            <dl class="dati">
+              <div><dt>Nuovo inizio</dt><dd id="shift-inizio"></dd></div>
+              <div><dt>Nuova fine</dt><dd id="shift-fine"></dd></div>
+            </dl>
+            <p class="ap-nota">Lo scarto si applica a tutto ciò che esporti e resta ricordato per questa sessione. Al massimo 24 ore. Gli originali non cambiano.</p>
           </div>
         </details>
 
@@ -304,6 +328,78 @@
       <button type="button" class="ap-btn" id="cambia">Cambia cartella</button>
     </div>
   </main>
+
+  <dialog class="ap-conferma" id="esporta" aria-labelledby="esporta-titolo">
+    <h2 class="ap-sezione" id="esporta-titolo" tabindex="-1">Esporta per Sleep Guardian</h2>
+
+    <div class="esporta-parte" id="esporta-scelta">
+      <p>Sleep Guardian riceve un solo file con tutti i dati. Scegli che cosa aggiungere al segnale originale; la sessione resta invariata.</p>
+      <p class="ap-avviso" id="esporta-rivedere" hidden></p>
+      <p class="ap-avviso" id="esporta-fuso" hidden></p>
+      <p class="ap-errore" id="esporta-blocco" role="alert" hidden></p>
+      <div class="scelte-esporta">
+        <!-- Il fieldset resta spento anche quando `chiama()` riabilita le caselle. -->
+        <fieldset disabled>
+          <div class="scelta-esporta">
+            <input type="checkbox" checked aria-labelledby="esporta-originale">
+            <span><strong id="esporta-originale">Segnale originale</strong><span class="ap-nota">Sempre incluso: EMG in mV a 100 Hz, compresi i tratti difettosi.</span></span>
+          </div>
+        </fieldset>
+        <label class="scelta-esporta">
+          <input type="checkbox" id="esporta-normalizzato" checked>
+          <span><strong>Segnale normalizzato</strong><span class="ap-nota" id="esporta-metodo"></span></span>
+        </label>
+        <label class="scelta-esporta">
+          <input type="checkbox" id="esporta-eventi" checked>
+          <span><strong>Contrazioni, difetti e note</strong><span class="ap-nota" id="esporta-voci"></span></span>
+        </label>
+      </div>
+      <p class="ap-errore" id="esporta-senza-eventi" role="alert" hidden></p>
+      <dl class="esporta-dati">
+        <dt>Orari</dt><dd id="esporta-orari"></dd>
+        <dt>Pacchetto</dt><dd id="esporta-nome"></dd>
+      </dl>
+      <div class="destinazione">
+        <dl class="esporta-dati"><dt>Salva in</dt><dd id="esporta-cartella"></dd></dl>
+        <button type="button" class="ap-btn" id="esporta-cambia">Cambia...</button>
+      </div>
+      <div class="ap-comandi">
+        <button type="button" class="ap-btn" data-chiudi-esporta>Annulla</button>
+        <button type="button" class="ap-btn ap-btn--principale" id="esporta-avvia">Esporta</button>
+      </div>
+    </div>
+
+    <div class="esporta-parte" id="esporta-corso" hidden>
+      <p>Preparo il pacchetto. La sessione di partenza resta invariata.</p>
+      <div class="avanzamento">
+        <progress max="100" value="0" id="esporta-barra" aria-label="Avanzamento dell'esportazione"></progress>
+        <output id="esporta-percento"></output>
+      </div>
+      <div class="ap-comandi"><button type="button" class="ap-btn" id="esporta-ferma">Annulla esportazione</button></div>
+    </div>
+
+    <div class="esporta-parte" id="esporta-fatta" hidden>
+      <p>Importa questo file in Sleep Guardian. Se esporti e importi di nuovo, la registrazione si aggiorna senza doppioni.</p>
+      <dl class="esporta-dati">
+        <dt>Pacchetto</dt><dd id="esporta-fatto-nome"></dd>
+        <dt>Contenuto</dt><dd><ul id="esporta-contenuto"></ul></dd>
+      </dl>
+      <div class="ap-errore" id="esporta-mostra-errore" role="alert" hidden></div>
+      <div class="ap-comandi">
+        <button type="button" class="ap-btn" data-chiudi-esporta>Chiudi</button>
+        <button type="button" class="ap-btn ap-btn--principale" id="esporta-mostra">Mostra nella cartella</button>
+      </div>
+    </div>
+
+    <div class="esporta-parte" id="esporta-fallita" hidden>
+      <p class="ap-errore" id="esporta-errore" role="alert"></p>
+      <p>La sessione è invariata e non è rimasto nessun file incompleto. Le tue scelte sono ancora qui.</p>
+      <div class="ap-comandi">
+        <button type="button" class="ap-btn" data-chiudi-esporta>Chiudi</button>
+        <button type="button" class="ap-btn ap-btn--principale" id="esporta-riprova">Riprova</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog class="ap-conferma" id="nota-conferma" aria-labelledby="nota-domanda">
     <p id="nota-domanda"></p>

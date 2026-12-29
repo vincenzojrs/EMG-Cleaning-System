@@ -4,6 +4,7 @@ pub mod consultazione;
 pub mod contrazioni;
 mod csv;
 pub mod difetti;
+pub mod esportazione;
 pub mod importazione;
 pub mod logger;
 pub mod normalizza;

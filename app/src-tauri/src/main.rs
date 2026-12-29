@@ -3,13 +3,18 @@
 
 use emgpap::cartella;
 use emgpap::consultazione::{
-    Consultazione, Dati, Elenco, Grafico, ProvaSalvata, RegolaSalvata, Rifiuto, Valore, Voci,
+    Consultazione, Dati, Elenco, FinestraEsporta, Grafico, ProvaSalvata, RegolaSalvata, Rifiuto,
+    Shift, Valore, Voci,
 };
 use emgpap::contrazioni::{Esito, Regola};
+use emgpap::esportazione::{Annullamenti, Scelte};
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
 use jiff::{tz::TimeZone, Timestamp};
+use serde::Serialize;
 use std::path::PathBuf;
+use std::process::Command;
 use std::sync::{Mutex, MutexGuard};
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -239,6 +244,137 @@ fn rimuovi_nota(handle: AppHandle, id: u64) -> Result<Voci, String> {
     consultazione(&handle).rimuovi_nota(id)
 }
 
+/// Valgono finché l'app è aperta: la cartella scelta con "Cambia..." e l'ultimo file scritto.
+#[derive(Default)]
+struct Esportazioni {
+    cartella: Option<PathBuf>,
+    ultimo: Option<PathBuf>,
+}
+
+fn esportazioni(handle: &AppHandle) -> MutexGuard<'_, Esportazioni> {
+    let stato: State<Mutex<Esportazioni>> = handle.state();
+    stato.inner().lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// La cartella in cui esportare e come si scrive a video.
+fn destinazione(handle: &AppHandle) -> Result<(PathBuf, String), String> {
+    if let Some(scelta) = esportazioni(handle).cartella.clone() {
+        let testo = scelta.display().to_string();
+        return Ok((scelta, testo));
+    }
+    let documenti = handle
+        .path()
+        .document_dir()
+        .map_err(|_| "Non trovo la cartella Documenti.")?;
+    Ok((
+        documenti.join("SleepGuardian"),
+        "Documenti/SleepGuardian".into(),
+    ))
+}
+
+#[derive(Serialize)]
+struct Finestra {
+    #[serde(flatten)]
+    dati: FinestraEsporta,
+    cartella: String,
+}
+
+#[tauri::command(async)]
+fn finestra_esporta(handle: AppHandle) -> Result<Finestra, String> {
+    let (cartella, testo) = destinazione(&handle)?;
+    let dati = consultazione(&handle).finestra_esporta(&cartella)?;
+    Ok(Finestra {
+        dati,
+        cartella: testo,
+    })
+}
+
+#[tauri::command(async)]
+fn scegli_cartella_esportazione(handle: AppHandle) -> Result<Finestra, String> {
+    let scelta = handle
+        .dialog()
+        .file()
+        .set_title("Scegli dove salvare il pacchetto")
+        .blocking_pick_folder()
+        .and_then(|cartella| cartella.into_path().ok());
+    if let Some(scelta) = scelta {
+        esportazioni(&handle).cartella = Some(scelta);
+    }
+    finestra_esporta(handle)
+}
+
+/// Il nome del file scritto; `None` se annullata. `numero` distingue questa esportazione.
+#[tauri::command(async)]
+fn esporta(
+    handle: AppHandle,
+    normalizzato: bool,
+    eventi: bool,
+    numero: u64,
+    avanzamento: Channel<u8>,
+) -> Result<Option<String>, String> {
+    let (cartella, _) = destinazione(&handle)?;
+    let scelte = Scelte {
+        normalizzato,
+        eventi,
+    };
+    // La notte si libera subito: scrivendo non si tiene ferma.
+    let pacchetto = consultazione(&handle).pacchetto(scelte)?;
+    let mut mostrato = None;
+    let scritto = pacchetto.scrivi(&cartella, &mut |percento| {
+        if mostrato != Some(percento) {
+            mostrato = Some(percento);
+            let _ = avanzamento.send(percento);
+        }
+        !handle.state::<Annullamenti>().annullata(numero)
+    })?;
+    let nome = scritto
+        .as_ref()
+        .and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned()));
+    if scritto.is_some() {
+        esportazioni(&handle).ultimo = scritto;
+    }
+    Ok(nome)
+}
+
+#[tauri::command(async)]
+fn annulla_esportazione(handle: AppHandle, numero: u64) {
+    handle.state::<Annullamenti>().annulla(numero);
+}
+
+/// Apre la cartella con l'ultimo pacchetto scritto, selezionato dove il sistema lo permette.
+#[tauri::command(async)]
+fn mostra_esportato(handle: AppHandle) -> Result<(), String> {
+    let file = esportazioni(&handle).ultimo.clone();
+    let file = file
+        .filter(|f| f.exists())
+        .ok_or("Il file non c'è più nella cartella.")?;
+    #[cfg(target_os = "macos")]
+    let esito = Command::new("open").arg("-R").arg(&file).status();
+    #[cfg(windows)]
+    let esito = {
+        let mut scelto = std::ffi::OsString::from("/select,");
+        scelto.push(&file);
+        Command::new("explorer").arg(scelto).status()
+    };
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let esito = Command::new("xdg-open")
+        .arg(file.parent().unwrap_or(&file))
+        .status();
+    esito
+        .map(drop)
+        .map_err(|_| "Non riesco ad aprire la cartella.".into())
+}
+
+#[tauri::command(async)]
+fn shift(handle: AppHandle) -> Result<Shift, String> {
+    consultazione(&handle).scarto()
+}
+
+#[tauri::command(async)]
+fn salva_scarto(handle: AppHandle, secondi: i64) -> Result<(), String> {
+    consultazione(&handle).salva_scarto(secondi)
+}
+
 fn main() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -247,6 +383,8 @@ fn main() {
             Timestamp::now,
         )))
         .manage(Mutex::new(Consultazione::new(TimeZone::system())))
+        .manage(Mutex::new(Esportazioni::default()))
+        .manage(Annullamenti::default())
         .invoke_handler(tauri::generate_handler![
             stato,
             scegli,
@@ -269,7 +407,14 @@ fn main() {
             rimuovi_nota,
             decidi,
             regola,
-            salva_regola
+            salva_regola,
+            shift,
+            salva_scarto,
+            finestra_esporta,
+            scegli_cartella_esportazione,
+            esporta,
+            annulla_esportazione,
+            mostra_esportato
         ]);
     // Il menu predefinito di macOS è in inglese e ha voci che qui non farebbero nulla.
     #[cfg(target_os = "macos")]

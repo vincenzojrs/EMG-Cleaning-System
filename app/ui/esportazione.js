@@ -1,0 +1,216 @@
+"use strict";
+
+/* La finestra "Esporta" e il box "Shift". Conteggi, nomi, ore e limiti li dà Rust. */
+
+(() => {
+  const finestra = $("esporta");
+  const PARTI = {
+    scelta: "Esporta per Sleep Guardian",
+    corso: "Esportazione in corso...",
+    fatta: "Esportazione riuscita",
+    fallita: "Esportazione non riuscita",
+  };
+  let parte = "scelta";
+  let letto = null; /* ciò che la finestra mostra */
+  let sessione = 0; /* le risposte per una sessione di prima si scartano */
+  /* Ogni esportazione ha il suo numero; partendo dall'ora non si ripete ricaricando la pagina. */
+  let numero = Date.now();
+  /* Le scritture dello shift vanno una dopo l'altra, così vale l'ultima. */
+  let scrittura = Promise.resolve();
+
+  function passa(nome) {
+    parte = nome;
+    for (const altra of Object.keys(PARTI)) $(`esporta-${altra}`).hidden = altra !== nome;
+    $("esporta-titolo").textContent = PARTI[nome];
+    if (finestra.open) $("esporta-titolo").focus();
+  }
+
+  function fallita(testo) {
+    $("esporta-errore").textContent = testo;
+    passa("fallita");
+  }
+
+  /* Con gli eventi spuntati e illeggibili non si esporta: la spunta la toglie chi usa l'app. */
+  function comandi() {
+    const eventi = $("esporta-eventi").checked && Boolean(letto?.senza_eventi);
+    $("esporta-senza-eventi").hidden = !eventi;
+    $("esporta-senza-eventi").textContent = letto?.senza_eventi ?? "";
+    $("esporta-avvia").disabled = !letto || Boolean(letto.blocco) || eventi;
+  }
+
+  function avviso(id, testo) {
+    $(id).textContent = testo ?? "";
+    $(id).hidden = !testo;
+  }
+
+  function mostra(nuovo) {
+    letto = nuovo;
+    avviso("esporta-rivedere", letto.da_rivedere);
+    avviso("esporta-fuso", letto.fuso);
+    avviso("esporta-blocco", letto.blocco);
+    const metodo = letto.normalizzato;
+    $("esporta-metodo").textContent = metodo
+      ? `Metodo: ${metodo}. Nei tratti difettosi resta vuoto, mai zero.`
+      : "Non si può includere: manca il riposo stimato.";
+    const casella = $("esporta-normalizzato");
+    if (!metodo) casella.checked = false;
+    casella.disabled = !metodo;
+    $("esporta-voci").textContent = letto.voci;
+    $("esporta-orari").textContent =
+      letto.scarto === "Nessuno" ? "Nessuno shift." : `Shift di ${letto.scarto}: si applica a tutto il pacchetto.`;
+    $("esporta-nome").textContent = letto.nome;
+    $("esporta-cartella").textContent = letto.cartella;
+    comandi();
+  }
+
+  /* Rilegge i dati della finestra; `comando` può prima chiedere un'altra cartella. */
+  async function leggi(comando) {
+    const mia = sessione;
+    try {
+      /* Nome e shift sono quelli dello shift appena scritto. */
+      await scrittura;
+      const nuovo = await invoke(comando);
+      if (mia === sessione) mostra(nuovo);
+    } catch (e) {
+      if (mia === sessione) fallita(String(e));
+    }
+  }
+
+  async function esporta() {
+    const mia = sessione;
+    const normalizzato = $("esporta-normalizzato").checked;
+    const eventi = $("esporta-eventi").checked;
+    const contenuto = [
+      "Segnale originale, EMG in mV",
+      normalizzato && `Segnale normalizzato: ${letto.normalizzato}`,
+      eventi && letto.voci,
+      `Shift: ${letto.scarto}`,
+    ].filter(Boolean);
+    const avanza = (percento) => {
+      $("esporta-barra").value = percento;
+      $("esporta-percento").textContent = `${percento}%`;
+    };
+    avanza(0);
+    passa("corso");
+    const avanzamento = new window.__TAURI__.core.Channel();
+    avanzamento.onmessage = avanza;
+    let nome;
+    numero += 1;
+    try {
+      nome = await invoke("esporta", { normalizzato, eventi, numero, avanzamento });
+    } catch (e) {
+      if (mia === sessione) fallita(String(e));
+      return;
+    }
+    if (mia !== sessione) return;
+    /* Annullata: si torna alle scelte. */
+    if (nome === null) {
+      passa("scelta");
+      leggi("finestra_esporta");
+      return;
+    }
+    $("esporta-fatto-nome").textContent = nome;
+    $("esporta-contenuto").replaceChildren(...contenuto.map((testo) => el("li", testo)));
+    avviso("esporta-mostra-errore", null);
+    passa("fatta");
+  }
+
+  const ferma = () => invoke("annulla_esportazione", { numero });
+
+  $("esporta-apri").addEventListener("click", () => {
+    letto = null;
+    comandi();
+    passa("scelta");
+    finestra.showModal();
+    leggi("finestra_esporta");
+  });
+  $("esporta-eventi").addEventListener("change", comandi);
+  $("esporta-cambia").addEventListener("click", () => leggi("scegli_cartella_esportazione"));
+  $("esporta-avvia").addEventListener("click", esporta);
+  $("esporta-ferma").addEventListener("click", ferma);
+  $("esporta-riprova").addEventListener("click", () => {
+    passa("scelta");
+    leggi("finestra_esporta");
+  });
+  $("esporta-mostra").addEventListener("click", async () => {
+    try {
+      await invoke("mostra_esportato");
+    } catch (e) {
+      avviso("esporta-mostra-errore", String(e));
+    }
+  });
+  for (const nodo of document.querySelectorAll("[data-chiudi-esporta]")) {
+    nodo.addEventListener("click", () => finestra.close());
+  }
+  /* Esc durante la scrittura annulla l'esportazione, non chiude la finestra. */
+  finestra.addEventListener("cancel", (evento) => {
+    if (parte !== "corso") return;
+    evento.preventDefault();
+    ferma();
+  });
+  finestra.addEventListener("close", () => {
+    if (parte === "corso") ferma();
+  });
+
+  const CAMPI = ["shift-ore", "shift-minuti", "shift-secondi"];
+
+  function mostraShift(shift) {
+    const s = Math.abs(shift?.secondi ?? 0);
+    /* Con zero resta il verso scelto: si sceglie anche prima di scrivere i numeri. */
+    if (!shift) $("shift-verso").value = "1";
+    else if (shift.secondi) $("shift-verso").value = shift.secondi < 0 ? "-1" : "1";
+    const parti = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60];
+    CAMPI.forEach((id, i) => {
+      $(id).value = shift ? parti[i] : "";
+    });
+    $("shift-riassunto").textContent = shift?.testo ?? "";
+    $("shift-inizio").textContent = shift?.inizio ?? "";
+    $("shift-fine").textContent = shift?.fine ?? "";
+    avviso("shift-guasto", shift?.guasto);
+    $("shift-campi").disabled = !shift || Boolean(shift.guasto);
+  }
+
+  async function leggiShift() {
+    const mia = sessione;
+    try {
+      const shift = await invoke("shift");
+      if (mia === sessione) mostraShift(shift);
+    } catch (e) {
+      if (mia === sessione) mostraErrore(String(e));
+    }
+  }
+
+  function salvaShift() {
+    const [ore, minuti, secondi] = CAMPI.map((id) => Number($(id).value));
+    const interi = [ore, minuti, secondi].every((n) => Number.isInteger(n) && n >= 0);
+    if (!interi || minuti > 59 || secondi > 59 || CAMPI.some((id) => $(id).validity.badInput)) {
+      avviso("shift-errore", "Scrivi numeri interi: i minuti e i secondi vanno da 0 a 59.");
+      return;
+    }
+    const totale = Number($("shift-verso").value) * (ore * 3600 + minuti * 60 + secondi);
+    const mia = sessione;
+    scrittura = scrittura.then(async () => {
+      if (mia !== sessione) return;
+      try {
+        await invoke("salva_scarto", { secondi: totale });
+      } catch (e) {
+        /* I campi restano com'erano scritti, con il motivo. */
+        if (mia === sessione) avviso("shift-errore", String(e));
+        return;
+      }
+      if (mia !== sessione) return;
+      avviso("shift-errore", null);
+      await leggiShift();
+    });
+  }
+
+  for (const id of ["shift-verso", ...CAMPI]) $(id).addEventListener("change", salvaShift);
+
+  document.addEventListener("notte", leggiShift);
+  document.addEventListener("sessione", () => {
+    sessione++;
+    if (finestra.open) finestra.close();
+    mostraShift(null);
+    avviso("shift-errore", null);
+  });
+})();

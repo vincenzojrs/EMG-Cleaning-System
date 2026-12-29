@@ -289,6 +289,29 @@ const REGOLA_NON_SCRITTA: &str =
 const CAMBIATA: &str = "sessione.json è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Chiudi la sessione e riaprila.";
 const PROVA_NON_SCRITTA: &str = "Non riesco a scrivere sessione.json. I tratti scelti restano a schermo: controlla spazio e permessi, poi riprova.";
 
+/// Lo scarto con l'orologio del PAP, in ns, da sommare ai tempi esportati; oppure perché il
+/// campo c'è ma non si capisce.
+pub type Scarto = Result<i64, &'static str>;
+
+const SCARTO: &str = "scarto_pap_ns";
+pub const SCARTO_MASSIMO_S: i64 = 86_400;
+const SCARTO_ILLEGGIBILE: &str = "Il campo scarto_pap_ns di sessione.json non si legge: non lo sovrascrivo e non posso esportare.";
+const SCARTO_NON_SCRITTO: &str =
+    "Non riesco a scrivere sessione.json: controlla spazio e permessi, poi riprova.";
+
+fn scarto(json: &serde_json::Value) -> Scarto {
+    let Some(campo) = json.get(SCARTO) else {
+        return Ok(0);
+    };
+    campo
+        .as_str()
+        .and_then(|ns| ns.parse::<i64>().ok())
+        .filter(|ns| ns.unsigned_abs() <= SCARTO_MASSIMO_S as u64 * 1_000_000_000)
+        // Lo shift è a secondi interi: il resto non si potrebbe mostrare.
+        .filter(|ns| ns % 1_000_000_000 == 0)
+        .ok_or(SCARTO_ILLEGGIBILE)
+}
+
 fn prova(json: &serde_json::Value) -> Prova {
     let Some(campo) = json.get(PROVA) else {
         return Ok(Vec::new());
@@ -366,6 +389,16 @@ pub fn scrivi_regola(dir: &Path, letto: &str, nuova: &Regola) -> Result<String, 
     scrivi_campo(dir, letto, (REGOLA, valore), leggibile, REGOLA_NON_SCRITTA)
 }
 
+/// Riscrive solo `scarto_pap_ns`; lo scarto zero non si scrive.
+pub fn scrivi_scarto(dir: &Path, letto: &str, secondi: i64) -> Result<String, String> {
+    if secondi.unsigned_abs() > SCARTO_MASSIMO_S as u64 {
+        return Err("Lo shift è al massimo di 24 ore.".into());
+    }
+    let valore = (secondi != 0).then(|| (secondi * 1_000_000_000).to_string().into());
+    let leggibile = |json: &serde_json::Value| scarto(json).map(drop);
+    scrivi_campo(dir, letto, (SCARTO, valore), leggibile, SCARTO_NON_SCRITTO)
+}
+
 #[derive(Deserialize)]
 struct Scritta {
     app: String,
@@ -387,8 +420,8 @@ fn semplice(nome: &str) -> bool {
     Path::new(nome).file_name() == Some(nome.as_ref())
 }
 
-/// La sessione, la prova, la regola e il testo letto.
-fn leggi_json(dir: &Path) -> Result<(Sessione, Prova, RegolaLetta, String), String> {
+/// La sessione, la prova, la regola, lo scarto e il testo letto.
+fn leggi_json(dir: &Path) -> Result<(Sessione, Prova, RegolaLetta, Scarto, String), String> {
     let testo = fs::read_to_string(dir.join("sessione.json")).map_err(|_| ROVINATA)?;
     let json: serde_json::Value = serde_json::from_str(&testo).map_err(|_| ROVINATA)?;
     if json["versione"].as_u64().is_some_and(|v| v > 1) {
@@ -397,7 +430,7 @@ fn leggi_json(dir: &Path) -> Result<(Sessione, Prova, RegolaLetta, String), Stri
     if json["versione"] != 1 {
         return Err(ROVINATA.into());
     }
-    let (prova, regola) = (prova(&json), regola(&json));
+    let (prova, regola, scarto) = (prova(&json), regola(&json), scarto(&json));
     let scritta: Scritta = serde_json::from_value(json).map_err(|_| ROVINATA)?;
     let accensioni = scritta
         .accensioni
@@ -436,7 +469,7 @@ fn leggi_json(dir: &Path) -> Result<(Sessione, Prova, RegolaLetta, String), Stri
             .iter()
             .all(|a| !a.file.is_empty() && a.file.iter().all(elencato));
     if valida {
-        Ok((sessione, prova, regola, testo))
+        Ok((sessione, prova, regola, scarto, testo))
     } else {
         Err(ROVINATA.into())
     }
@@ -564,6 +597,7 @@ pub struct Letta {
     pub unite: Vec<logger::Accensione>,
     pub prova: Prova,
     pub regola: RegolaLetta,
+    pub scarto: Scarto,
     /// `sessione.json` com'è stato letto.
     pub testo: String,
 }
@@ -574,7 +608,7 @@ pub fn apri(cartella: &Path, nome: &str) -> Result<Letta, String> {
     if !semplice(nome) || !e_sessione(&dir, nome) {
         return Err("Questa sessione non è nella cartella di lavoro.".into());
     }
-    let (sessione, prova, regola, testo) = leggi_json(&dir)?;
+    let (sessione, prova, regola, scarto, testo) = leggi_json(&dir)?;
     let mut file = Vec::new();
     for o in &sessione.originali {
         let byte = fs::read(dir.join("originali").join(&o.nome)).map_err(|e| {
@@ -601,6 +635,7 @@ pub fn apri(cartella: &Path, nome: &str) -> Result<Letta, String> {
         unite,
         prova,
         regola,
+        scarto,
         testo,
     })
 }

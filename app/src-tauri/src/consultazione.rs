@@ -3,10 +3,11 @@
 use crate::annotazioni::Annotazioni;
 use crate::contrazioni::{self, Contrazione, Decisioni, Episodio, Esito, Regola};
 use crate::difetti::{self, Difetto, Punto, Riposo, Tipo};
+use crate::esportazione::{self, Contenuto, Pacchetto, Scelte};
 use crate::importazione::{durata, titolo, Quale};
 use crate::logger::{scarto_ms, Campione, MARGINE_ORA};
 use crate::normalizza::{self, Metodo};
-use crate::sessione::{self, Letta, Origine, Prova, RegolaLetta, Sessione};
+use crate::sessione::{self, Letta, Origine, Prova, RegolaLetta, Scarto, Sessione};
 use jiff::civil::Time;
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ZonedDateTime};
@@ -23,6 +24,7 @@ const PERIODO_MS: i64 = 10;
 /// Oltre questo tempo tra due campioni c'è un buco.
 const BUCO_MS: i64 = 15;
 const CARATTERI: usize = 200;
+const PULSANTE: &str = "Pulsante dell'apparecchio";
 const SENZA_RIPOSO: &str = "in nessun minuto ci sono almeno 30 s di segnale buono.";
 
 #[derive(Debug, Default, Serialize)]
@@ -258,6 +260,55 @@ pub struct Segno {
     pub nome: Option<&'static str>,
 }
 
+/// Lo shift della notte aperta e gli estremi che ne risultano.
+#[derive(Debug, Serialize)]
+pub struct Shift {
+    pub secondi: i64,
+    /// "+2 min 30 s", "Nessuno".
+    pub testo: String,
+    /// `hh:mm:ss` del primo campione e della fine dell'ultimo, spostati.
+    pub inizio: String,
+    pub fine: String,
+    /// Perché quello salvato non si può leggere né modificare.
+    pub guasto: Option<&'static str>,
+}
+
+/// Ciò che la finestra "Esporta" mostra prima di scrivere.
+#[derive(Debug, Serialize)]
+pub struct FinestraEsporta {
+    /// Il metodo del normalizzato; senza riposo non si può includere.
+    pub normalizzato: Option<&'static str>,
+    /// "2 contrazioni confermate, 4 difetti, 3 marcatori, 2 note."
+    pub voci: String,
+    pub da_rivedere: Option<String>,
+    pub scarto: String,
+    pub nome: String,
+    pub fuso: Option<String>,
+    /// Perché contrazioni, difetti e note non si possono includere.
+    pub senza_eventi: Option<String>,
+    /// Perché non si può esportare.
+    pub blocco: Option<&'static str>,
+}
+
+fn quanti(n: usize, uno: &str, tanti: &str) -> String {
+    format!("{n} {}", if n == 1 { uno } else { tanti })
+}
+
+fn testo_scarto(secondi: i64) -> String {
+    if secondi == 0 {
+        return "Nessuno".into();
+    }
+    let verso = if secondi < 0 { '-' } else { '+' };
+    let s = secondi.unsigned_abs();
+    let parti = [(s / 3600, "h"), (s / 60 % 60, "min"), (s % 60, "s")];
+    let parti: Vec<String> = parti
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, unita)| format!("{n} {unita}"))
+        .collect();
+    format!("{verso}{}", parti.join(" "))
+}
+
 /// La sessione aperta, pronta da disegnare.
 struct Notte {
     cartella: PathBuf,
@@ -272,11 +323,14 @@ struct Notte {
     a_ms: i64,
     buchi: Vec<(i64, i64)>,
     marcatori: Vec<i64>,
+    /// Due accensioni hanno campioni nello stesso intervallo di tempo.
+    sovrapposte: bool,
     annotazioni: Annotazioni,
     decisioni: Decisioni,
     /// Ciò che la regola propone, decisioni comprese: cambia con la prova e con la regola.
     proposte: Vec<Episodio>,
     regola: RegolaLetta,
+    scarto: Scarto,
     difetti: Vec<Difetto>,
     /// Quali punti stanno fuori dai difetti.
     buoni: Vec<bool>,
@@ -541,11 +595,8 @@ impl Notte {
         (da, a): (i64, i64),
         colonne: i64,
     ) -> Normalizzato {
-        let (metodo, divisore) = self.metodo;
-        let (nome, unita) = match metodo {
-            Metodo::Riposo => ("volte il riposo", "x"),
-            Metodo::Massimo => ("% del massimo volontario", "%"),
-        };
+        let divisore = self.metodo.1;
+        let (nome, unita) = self.nome_metodo();
         // Cresce a ogni campione vuoto: sommato al tratto cambia il gruppo della linea.
         let mut vuoti = 0;
         let punti = self.punti[primo..dopo]
@@ -582,6 +633,14 @@ impl Notte {
         }
     }
 
+    /// Il nome del metodo in uso e l'unità sull'asse.
+    fn nome_metodo(&self) -> (&'static str, &'static str) {
+        match self.metodo.0 {
+            Metodo::Riposo => ("volte il riposo", "x"),
+            Metodo::Massimo => ("% del massimo volontario", "%"),
+        }
+    }
+
     fn senza_riposo(&self) -> bool {
         self.riposo.a(self.da_ms).is_none()
     }
@@ -601,6 +660,73 @@ impl Notte {
         };
         self.proposte =
             contrazioni::proposte(&self.punti, &self.corretti, divisore, soglia, &regola);
+    }
+
+    /// I marcatori dentro la notte: fuori (indice rovinato) non hanno dove portare.
+    fn marcatori_dentro(&self) -> impl Iterator<Item = i64> + '_ {
+        let dentro = |ms: &i64| (self.da_ms..self.a_ms).contains(ms);
+        self.marcatori.iter().copied().filter(dentro)
+    }
+
+    /// Il fuso scritto nel manifest: quello della sessione, altrimenti quello del computer.
+    fn fuso_esportato(&self) -> Result<String, String> {
+        self.nome_fuso
+            .as_deref()
+            .or_else(|| self.fuso.iana_name())
+            .map(String::from)
+            .ok_or_else(|| {
+                "Il fuso orario del computer non ha un nome: non posso esportare.".into()
+            })
+    }
+
+    /// `AAAA-MM-GG_HHMMSS_EMG_export`, dall'ora locale dell'inizio con lo scarto.
+    fn nome_pacchetto(&self, scarto_ns: i64) -> String {
+        let inizio = self.punti.first().map_or(0, |p| p.ms) + scarto_ns / 1_000_000;
+        locale(&self.fuso, inizio)
+            .strftime("%Y-%m-%d_%H%M%S_EMG_export")
+            .to_string()
+    }
+
+    /// Ciò che va in `events.csv`: difetti, contrazioni confermate, marcatori e note.
+    fn eventi(&self) -> Result<Vec<esportazione::Evento>, String> {
+        if let Some(motivo) = self.annotazioni.guasto().or(self.decisioni.guasto()) {
+            return Err(format!(
+                "{motivo} Per esportare togli la spunta a contrazioni, difetti e note."
+            ));
+        }
+        let ns = |ms: i64| ms.saturating_mul(1_000_000);
+        let evento = |inizio_ns, tipo, fine_ns, valore: &str| esportazione::Evento {
+            inizio_ns,
+            tipo,
+            fine_ns,
+            valore: valore.into(),
+        };
+        let difetti = self.difetti.iter().map(|d| {
+            let nome = nome_difetto(d.tipo);
+            evento(ns(d.da_ms), "difetto", Some(ns(d.a_ms)), nome)
+        });
+        let contrazioni = self.decisioni.contrazioni(&self.proposte).into_iter();
+        let confermate = contrazioni
+            .filter(|(_, esito)| *esito == Some(Esito::Confermata))
+            .map(|(e, _)| {
+                // Il decimale del picco ha il punto; la virgola dopo il nome diventa poi ";".
+                let testo = self.dettaglio(e);
+                let parti: Vec<&str> = testo.splitn(2, ", ").collect();
+                let valore = match parti[..] {
+                    [nome, picco] => format!("{nome}, {}", picco.replace(',', ".")),
+                    _ => testo.clone(),
+                };
+                evento(ns(e.da_ms), "contrazione", Some(ns(e.a_ms)), &valore)
+            });
+        let marcatori = self
+            .marcatori_dentro()
+            .map(|ms| evento(ns(ms), "marcatore", None, PULSANTE));
+        let note = self
+            .annotazioni
+            .manuali()
+            .map(|r| evento(r.inizio_ns, "nota", r.fine_ns, &r.testo));
+        let tutti = difetti.chain(confermate).chain(marcatori).chain(note);
+        Ok(tutti.collect())
     }
 
     /// Le righe delle contrazioni con il loro numero.
@@ -804,17 +930,15 @@ impl Notte {
             contrazione: None,
             tipo: None,
         });
-        // Un marcatore fuori dalla notte (indice rovinato) non ha dove portare.
-        let dentro = |ms: &&i64| (self.da_ms..self.a_ms).contains(*ms);
-        let marcatori = self.marcatori.iter().filter(dentro).enumerate();
-        let marcatori = marcatori.map(|(i, &ms)| Voce {
+        let marcatori = self.marcatori_dentro().enumerate();
+        let marcatori = marcatori.map(|(i, ms)| Voce {
             genere: Genere::Marcatore,
             n: format!("M{}", i + 1),
             inizio: hms(&self.fuso, ms),
             inizio_ms: ms,
             fine: String::new(),
             durata: "-".into(),
-            dettaglio: "Pulsante dell'apparecchio".into(),
+            dettaglio: PULSANTE.into(),
             stato: "Marcatore",
             id: None,
             contrazione: None,
@@ -915,6 +1039,7 @@ impl Notte {
             unite,
             prova,
             regola,
+            scarto,
             testo,
         } = letta;
         let mut campioni: Vec<(i64, usize, Campione)> = Vec::new();
@@ -938,6 +1063,13 @@ impl Notte {
                     .filter_map(|e| Some(inizio + scarto_ms(&unita.campioni, e.campione)?)),
             );
         }
+        // Ancora in ordine di accensione: di ognuna il primo e l'ultimo istante.
+        let mut intervalli: Vec<(i64, i64)> = campioni
+            .chunk_by(|a, b| a.1 == b.1)
+            .filter_map(|c| Some((c.first()?.0, c.last()?.0)))
+            .collect();
+        intervalli.sort_unstable();
+        let sovrapposte = intervalli.windows(2).any(|due| due[1].0 <= due[0].1);
         campioni.sort_by_key(|c| c.0);
         marcatori.sort_unstable();
         let mut punti = Vec::with_capacity(campioni.len());
@@ -1006,10 +1138,12 @@ impl Notte {
             riposo,
             da_ms,
             a_ms,
+            sovrapposte,
             annotazioni: Annotazioni::leggi(&cartella),
             decisioni: Decisioni::leggi(&cartella),
             proposte: Vec::new(),
             regola,
+            scarto,
             cartella,
             aperta,
             nome_fuso: riconosciuto(&sessione.fuso).and(Some(sessione.fuso)),
@@ -1286,6 +1420,104 @@ impl Consultazione {
                 mv: p.mv,
                 normalizzato: notte.corretti[i].map(|c| f64::from(c) / notte.metodo.1),
             }))
+    }
+
+    /// `cartella` è quella in cui si salverebbe.
+    pub fn finestra_esporta(&self, cartella: &Path) -> Result<FinestraEsporta, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        let voci = notte.voci();
+        let numero = |genere| voci.voci.iter().filter(|v| v.genere == genere).count();
+        let conteggi = [
+            quanti(
+                voci.confermate,
+                "contrazione confermata",
+                "contrazioni confermate",
+            ),
+            quanti(numero(Genere::Difetto), "difetto", "difetti"),
+            quanti(numero(Genere::Marcatore), "marcatore", "marcatori"),
+            quanti(numero(Genere::Nota), "nota", "note"),
+        ];
+        let scarto_ns = notte.scarto.unwrap_or(0);
+        let nome = esportazione::nome_libero(cartella, &notte.nome_pacchetto(scarto_ns));
+        let fuso = match notte.nome_fuso {
+            Some(_) => None,
+            None => Some(format!(
+                "Il fuso orario della sessione non è riconosciuto: esporto con quello del computer, {}.",
+                notte.fuso_esportato()?
+            )),
+        };
+        Ok(FinestraEsporta {
+            normalizzato: (!notte.senza_riposo()).then(|| notte.nome_metodo().0),
+            voci: conteggi.join(", ") + ".",
+            da_rivedere: match voci.da_rivedere {
+                0 => None,
+                1 => Some("1 contrazione è ancora da rivedere e resta fuori.".into()),
+                n => Some(format!(
+                    "{n} contrazioni sono ancora da rivedere e restano fuori."
+                )),
+            },
+            scarto: testo_scarto(scarto_ns / 1_000_000_000),
+            nome,
+            fuso,
+            senza_eventi: notte.eventi().err(),
+            blocco: notte
+                .scarto
+                .err()
+                .or(notte.sovrapposte.then_some(esportazione::SOVRAPPOSTI)),
+        })
+    }
+
+    pub fn scarto(&self) -> Result<Shift, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        let ns = notte.scarto.unwrap_or(0);
+        let ora = |i: Option<&Punto>, dopo| {
+            let ms = i.map_or(0, |p| p.ms) + dopo + ns / 1_000_000;
+            hms(&notte.fuso, ms)
+        };
+        Ok(Shift {
+            secondi: ns / 1_000_000_000,
+            testo: testo_scarto(ns / 1_000_000_000),
+            inizio: ora(notte.punti.first(), 0),
+            fine: ora(notte.punti.last(), PERIODO_MS),
+            guasto: notte.scarto.err(),
+        })
+    }
+
+    /// Ricorda lo scarto di questa notte; zero lo toglie.
+    pub fn salva_scarto(&mut self, secondi: i64) -> Result<(), String> {
+        let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
+        notte.scritto = sessione::scrivi_scarto(&notte.cartella, &notte.scritto, secondi)?;
+        notte.scarto = Ok(secondi * 1_000_000_000);
+        Ok(())
+    }
+
+    /// Il pacchetto per Sleep Guardian, pronto da scrivere.
+    pub fn pacchetto(&self, scelte: Scelte) -> Result<Pacchetto, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        let scarto_ns = notte.scarto?;
+        if notte.sovrapposte {
+            return Err(esportazione::SOVRAPPOSTI.into());
+        }
+        let id = notte.cartella.file_name().unwrap_or_default();
+        let fuso = notte.fuso_esportato()?;
+        let contenuto = Contenuto {
+            eventi: scelte.eventi.then(|| notte.eventi()).transpose()?,
+            id: &id.to_string_lossy(),
+            fuso: &fuso,
+            punti: &notte.punti,
+            scarto_ns,
+            normalizzato: (scelte.normalizzato && !notte.senza_riposo()).then(|| {
+                let (metodo, unita) = notte.nome_metodo();
+                let divisore = notte.metodo.1;
+                let valore = |c: &Option<i16>| c.map(|c| f64::from(c) / divisore);
+                esportazione::Normalizzato {
+                    unita,
+                    metodo,
+                    valori: notte.corretti.iter().map(valore).collect(),
+                }
+            }),
+        };
+        esportazione::pacchetto(contenuto, notte.nome_pacchetto(scarto_ns))
     }
 
     /// `finestra` sono gli estremi chiesti, in qualsiasi ordine (`None`: la notte intera).
