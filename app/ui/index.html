@@ -338,10 +338,13 @@
       <p class="ap-avviso" id="esporta-fuso" hidden></p>
       <p class="ap-errore" id="esporta-blocco" role="alert" hidden></p>
       <div class="scelte-esporta">
-        <div class="scelta-esporta">
-          <input type="checkbox" checked disabled aria-labelledby="esporta-originale">
-          <span><strong id="esporta-originale">Segnale originale</strong><span class="ap-nota">Sempre incluso: EMG in mV a 100 Hz, compresi i tratti difettosi.</span></span>
-        </div>
+        <!-- Il fieldset resta spento anche quando `chiama()` riabilita le caselle. -->
+        <fieldset disabled>
+          <div class="scelta-esporta">
+            <input type="checkbox" checked aria-labelledby="esporta-originale">
+            <span><strong id="esporta-originale">Segnale originale</strong><span class="ap-nota">Sempre incluso: EMG in mV a 100 Hz, compresi i tratti difettosi.</span></span>
+          </div>
+        </fieldset>
         <label class="scelta-esporta">
           <input type="checkbox" id="esporta-normalizzato" checked>
           <span><strong>Segnale normalizzato</strong><span class="ap-nota" id="esporta-metodo"></span></span>

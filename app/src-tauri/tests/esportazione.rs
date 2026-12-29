@@ -392,6 +392,24 @@ fn tratti_che_si_sovrappongono_fermano_l_esportazione() {
     );
 }
 
+#[test]
+fn anche_un_solo_istante_in_comune_e_una_sovrapposizione() {
+    // Il secondo file comincia all'ora dell'ultimo campione del primo.
+    let (c, _) = aperta(
+        "esp_un_istante",
+        "Europe/Rome",
+        &[
+            (valori([1380; 100]), INIZIO),
+            (valori([1380; 100]), INIZIO + 990),
+        ],
+    );
+    let errore = c.pacchetto(SOLO).unwrap_err();
+    assert!(
+        errore.contains("controlla le ore delle accensioni"),
+        "{errore}"
+    );
+}
+
 /// Due serie di scatti (10 s e 40 s), un marcatore a 20 s e un distacco a 30 s.
 fn notte_con_eventi() -> String {
     let testo = valori((0..6000).map(|i| match i {

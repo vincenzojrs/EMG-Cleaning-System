@@ -156,3 +156,14 @@ fn export_and_shift_are_on_screen() {
     assert!(at("consultazione.js") < at("esportazione.js"));
     assert!(at("esportazione.js") < at("revisione.js"));
 }
+
+/// `chiama()` riabilita ogni pulsante, scelta e campo: solo un `fieldset disabled` tiene
+/// spenta la casella del segnale originale, che è sempre incluso.
+#[test]
+fn the_original_signal_cannot_be_unticked() {
+    let page = read("index.html");
+    let fieldset = page.split("<fieldset disabled").nth(1).expect("fieldset");
+    let fieldset = fieldset.split("</fieldset>").next().unwrap();
+    assert!(fieldset.contains("type=\"checkbox\" checked"), "{fieldset}");
+    assert!(fieldset.contains(">Segnale originale<"), "{fieldset}");
+}
