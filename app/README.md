@@ -43,12 +43,12 @@ I difetti e il riposo si ricalcolano a ogni apertura: la cartella di sessione e 
 
 | Difetto | Regola |
 |---|---|
-| Elettrodi staccati | 2500 mV o più, allargato di 1 s prima e dopo |
+| Elettrodi staccati | 2500 mV o più, allargato di 1 s prima e dopo, senza uscire dalla registrazione |
 | Saturazione | 5 mV o meno, oppure 3000 mV o più |
 | Salto isolato | un campione lontano più di 200 mV da entrambi i vicini, che tra loro differiscono meno di 50 mV; non dove è già staccato o saturo |
 | Campioni persi | i buchi trovati alla lettura, anche la pausa di un riavvio; un indice saltato senza tempo perso dura 10 ms |
 
-- Difetti dello stesso tipo sovrapposti o adiacenti si uniscono; tipi diversi possono sovrapporsi.
+- Difetti dello stesso tipo sovrapposti o adiacenti si uniscono; tipi diversi possono sovrapporsi. Più salti uniti (per esempio due valori alternati) restano "Salto isolato", con la durata vera al posto di "un campione".
 - Il riposo è il 10° percentile dei campioni buoni su 60 s, ogni secondo. Con meno di metà finestra (3000 campioni) vale il riposo valido più vicino; senza nessuna finestra valida (per esempio meno di 30 s buoni) non c'è.
 - La tabella numera i difetti D1, D2... in ordine di inizio; clic sul numero: il grafico va lì a 10 minuti. Sul grafico sono fasce grigie e il riposo è una linea tratteggiata, che compare solo in Revisione. La scala verticale comprende il riposo, anche in Consultazione.
 

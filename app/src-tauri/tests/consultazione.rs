@@ -960,7 +960,14 @@ fn una_sessione_tutta_staccata_si_apre() {
     let righe = c.difetti().unwrap();
     assert_eq!(righe.len(), 1);
     assert_eq!(righe[0].tipo, "Elettrodi staccati");
+    // Il margine non esce dalla registrazione: inizia e finisce con lei.
+    assert_eq!(
+        (righe[0].inizio.as_str(), righe[0].durata.as_str()),
+        ("18:59:30", "1 min")
+    );
+    assert_eq!(righe[0].inizio_ms, INIZIO);
     let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    assert_eq!(g.difetti[0].a_ms, Some(INIZIO + 60_000));
     assert!(g.riposo.is_empty() && !g.tratti.is_empty() && !g.scala.is_empty());
 }
 
@@ -988,4 +995,25 @@ fn i_difetti_non_toccano_i_file() {
     c.difetti().unwrap();
     c.grafico(Ampiezza::Notte, None, 1000).unwrap();
     assert_eq!(impronte(), prima);
+}
+
+#[test]
+fn i_salti_uniti_dicono_la_durata_vera() {
+    let durate = |nome, da: u32, a: u32| -> Vec<(String, String)> {
+        let testo = valori((0..12_000).map(|i| {
+            if (da..a).contains(&i) && i % 2 == 1 {
+                1700
+            } else {
+                1380
+            }
+        }));
+        let c = aperta(nome, &[un_file("EMG000.CSV", testo, INIZIO)]);
+        let righe = c.difetti().unwrap().into_iter();
+        righe.map(|r| (r.tipo, r.durata)).collect()
+    };
+    let salto = |durata: &str| [("Salto isolato".to_string(), durata.to_string())];
+    // 1380 e 1700 alternati per un minuto, per tre campioni e un campione solo.
+    assert_eq!(durate("cons_salti_minuto", 1000, 7000), salto("59 s"));
+    assert_eq!(durate("cons_salti_tre", 1001, 1004), salto("meno di 1 s"));
+    assert_eq!(durate("cons_salto_solo", 1001, 1002), salto("un campione"));
 }

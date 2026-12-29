@@ -466,6 +466,10 @@ impl Notte {
     }
 
     fn difetti(&self) -> Vec<RigaDifetto> {
+        let campioni = |d: &Difetto| {
+            self.punti.partition_point(|p| p.ms < d.a_ms)
+                - self.punti.partition_point(|p| p.ms < d.da_ms)
+        };
         let riga = |(i, d): (usize, &Difetto)| {
             let (tipo, lungo) = (d.tipo, d.a_ms - d.da_ms);
             RigaDifetto {
@@ -479,7 +483,8 @@ impl Notte {
                 .into(),
                 inizio: hms(&self.fuso, d.da_ms),
                 durata: match tipo {
-                    Tipo::Salto => "un campione".into(),
+                    // Più salti uniti hanno la loro durata.
+                    Tipo::Salto if campioni(d) == 1 => "un campione".into(),
                     _ if lungo < 1000 => "meno di 1 s".into(),
                     _ => durata(lungo),
                 },

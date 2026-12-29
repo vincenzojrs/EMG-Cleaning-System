@@ -78,13 +78,16 @@ pub fn trova(punti: &[Punto], buchi: &[(i64, i64)]) -> Vec<Difetto> {
             .filter(|q| q.tratto == p.tratto && q.ms > p.ms)
             .map_or(p.ms + PERIODO_MS, |q| q.ms)
     };
+    // Il margine non esce dalla registrazione.
+    let primo_ms = punti.first().map_or(0, |p| p.ms);
+    let ultimo_ms = punti.len().checked_sub(1).map_or(0, fine);
     let mut trovati = Vec::new();
     for (i, p) in punti.iter().enumerate() {
-        let mut segna = |tipo, margine| {
+        let mut segna = |tipo, margine: i64| {
             trovati.push(Difetto {
                 tipo,
-                da_ms: p.ms - margine,
-                a_ms: fine(i) + margine,
+                da_ms: (p.ms - margine).max(primo_ms),
+                a_ms: (fine(i) + margine).min(ultimo_ms),
             });
         };
         if p.mv >= STACCATI_MV {

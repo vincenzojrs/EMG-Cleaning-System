@@ -33,6 +33,20 @@ fn staccati_da_2500_con_un_secondo_di_margine() {
 }
 
 #[test]
+fn il_margine_non_esce_dalla_registrazione() {
+    // Staccati il primo e l'ultimo di 1000 campioni: 0..10_000 ms.
+    let mut mv = vec![1380; 1000];
+    (mv[0], mv[999]) = (2600, 2600);
+    assert_eq!(
+        trova(&punti(mv), &[]),
+        [
+            difetto(Tipo::Staccati, 0, 1010),
+            difetto(Tipo::Staccati, 8990, 10_000)
+        ]
+    );
+}
+
+#[test]
 fn una_stretta_a_2499_non_e_un_difetto() {
     assert_eq!(trova(&con(500, &[2499; 100]), &[]), []);
 }
@@ -113,6 +127,21 @@ fn lo_stesso_tipo_si_unisce() {
 
 /// Un secondo di campioni ogni 10 ms.
 const SECONDO: usize = 100;
+
+#[test]
+fn il_riposo_e_il_decimo_percentile_di_60_secondi_ogni_secondo() {
+    // 200 s in salita di 1 mV ogni 10 campioni, da 100 mV.
+    let p = punti((0..200 * SECONDO as i32).map(|i| 100 + (i / 10) as i16));
+    let r = riposo(&p, &[]);
+    // Al centro dei 100 s la finestra ha i campioni 7000..13000: il posto (6000-1)*10/100 = 599
+    // è il campione 7599. Un secondo dopo tutto si sposta di 100 campioni.
+    assert_eq!(
+        (r.a(100_000), r.a(100_999), r.a(101_000)),
+        (Some(859), Some(859), Some(869))
+    );
+    // All'inizio c'è solo mezza finestra, 0..3000: posto 299.
+    assert_eq!(r.a(0), Some(129));
+}
 
 #[test]
 fn il_riposo_segue_la_deriva() {
