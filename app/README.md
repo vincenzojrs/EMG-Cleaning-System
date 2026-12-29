@@ -1,6 +1,6 @@
 # App EMGPAP
 
-App Tauri 2 in sviluppo. Funzionano Importazione (si scelgono i file del logger e l'app crea una cartella per sessione), Consultazione (si riapre una sessione e si guardano il segnale originale e quello normalizzato) e, di Revisione, prova di massima stretta, difetti e note. Esportazione è ancora disattivata.
+App Tauri 2 in sviluppo. C'è una sola area, Consultazione: si importano i file del logger (l'app crea una cartella per sessione), si riapre una sessione, si guardano il segnale originale e quello normalizzato, si indica la prova di massima stretta e si scrivono note. L'esportazione non c'è ancora.
 
 ## Compilare e provare
 
@@ -18,26 +18,36 @@ cargo test --release --locked otto_ore -- --ignored --nocapture   # tempi su 8 o
 
 ## Importazione
 
-1. "Scegli i file...": i CSV `EMGnnn.CSV` della microSD. L'app li apre in sola lettura.
+L'app si apre sull'elenco delle sessioni. "Importa file EMG..." (nell'elenco e nell'elenco vuoto) mostra la proposta già fatta, altrimenti apre la scelta dei file; "Torna all'elenco" non perde la proposta.
+
+1. Si scelgono i CSV `EMGnnn.CSV` della microSD. L'app li apre in sola lettura.
 2. Controlla la proposta. "Sta in" sposta un file intero in un'altra registrazione, in una nuova o in "Non importare". I file che il lettore rifiuta sono elencati con il motivo; gli altri proseguono. Due file con lo stesso nome (anche con maiuscole diverse) non si accettano.
 3. L'ora vale per accensione e per il primo campione letto. "Scrivi l'ora" o "Correggi l'ora" la segnano come inserita a mano; resta finché l'accensione ha gli stessi file, e quando cade l'app avvisa di ricontrollarla. L'ora ricevuta dal logger viene da internet (`ora_ntp`) o, se l'accensione non ne ha, dal Mac (`ora_mac`): a video si legge quale. Confermarla senza cambiarla la lascia com'è. L'ora è quella del fuso del computer: se quella notte è esistita due volte l'app chiede quale. Rifiuta un'ora che non è esistita, che precede il 2000 o con cui la registrazione finirebbe dopo adesso. Con gli stessi limiti l'ora ricevuta non si propone: va scritta, e l'app lo dice.
-4. "Crea sessioni": al primo uso si sceglie la cartella di lavoro, che viene ricordata (`preferenze.json` nella cartella di configurazione) e si cambia con "Cambia cartella". La prima sessione si apre, resta in "Sessione aperta" fino a "Chiudi sessione" e si vede con "Apri in Consultazione".
+4. "Crea sessioni": al primo uso si sceglie la cartella di lavoro, che viene ricordata (`preferenze.json` nella cartella di configurazione) e si cambia con "Cambia cartella". La prima sessione si apre, resta in "Sessione aperta" fino a "Chiudi sessione" e si vede con "Apri la notte".
 
 "Crea sessioni" è fermo, con il motivo scritto, se manca un'ora, se due accensioni della stessa registrazione si sovrappongono o se una registrazione non ha campioni.
 
 ## Consultazione
 
-1. L'elenco mostra le sessioni della cartella di lavoro, la più recente in alto, con inizio, durata e normalizzazione. La durata si ricava dai primi e dagli ultimi 64 KB di ogni originale. Le cartelle nascoste ed estranee si ignorano; un `sessione.json` rovinato o di una versione più recente resta in elenco con il motivo, senza "Apri".
-2. "Apri" ricalcola le impronte degli originali: se uno manca o è cambiato la sessione non si apre, e resta aperta quella di prima. L'unione dei file è quella scritta in `sessione.json`.
-3. Si vede il segnale originale in mV: notte intera, 10 minuti o 10 secondi. Un'ampiezza più lunga della notte è spenta. Il punto su cui ingrandire si sceglie con un clic o con le frecce (Inizio e Fine per i bordi); se non si vede vale il centro. "Indietro" e "Avanti" spostano di mezza schermata.
+1. L'elenco mostra le sessioni della cartella di lavoro, la più recente in alto, con inizio, durata e normalizzazione ("% del massimo" o "Volte il riposo": dice solo se la prova è salvata, quindi "Non disponibile" si vede aprendo la notte). La durata si ricava dai primi e dagli ultimi 64 KB di ogni originale. Le cartelle nascoste ed estranee si ignorano; un `sessione.json` rovinato o di una versione più recente resta in elenco con il motivo, senza "Apri".
+2. "Apri" ricalcola le impronte degli originali: se uno manca o è cambiato la sessione non si apre, e resta aperta quella di prima. "Apri" sulla notte già aperta e già mostrata la rivede com'era, bozze comprese: le impronte non si ricontrollano finché non la chiudi. L'unione dei file è quella scritta in `sessione.json`.
+3. Si vede il segnale originale in mV e, sotto, quello normalizzato: notte intera, 10 minuti o 10 secondi. Un'ampiezza più lunga della notte è spenta. Il punto su cui ingrandire si sceglie con un clic sull'originale o con le frecce (Inizio e Fine per i bordi); se non si vede vale il centro. "Indietro" e "Avanti" spostano di mezza schermata.
 4. Manca il segnale dove salta un indice `campione`, passano più di 15 ms o cambia l'accensione: la linea si interrompe e un avviso dice quanti tratti sono nel tratto visibile e quanto durano. Nelle viste lunghe ogni colonna di pixel mostra minimo e massimo, e un buco tutto dentro una colonna non si vede: c'è solo nell'avviso.
 5. Gli orari sono nel fuso scritto nella sessione; se non è riconosciuto, in quello del computer. I triangoli sull'asse sono i marcatori del logger. Un marcatore fino a circa 80 secondi prima del primo campione o dopo l'ultimo (campioni persi) allarga la notte intera per mostrarlo, con l'ora calcolata; più lontano è un indice rovinato e non si vede.
 
-La Consultazione non scrive nulla nelle cartelle di sessione.
+Aprire e guardare non scrive nulla nelle cartelle di sessione.
+
+## La notte aperta
+
+In alto: la data, i messaggi (note non leggibili, prova non usabile, nessun riposo), durata, numero dei difetti, segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra) e i dati della sessione (ora di inizio e sua origine, fuso, originali, cartella). Sotto, le box "Normalizzazione" (metodo, riposo, deriva, prova di massimo) e "Difetti, note e marcatori", chiuse all'apertura, con nel titolo il metodo e il numero delle voci; poi i due grafici.
+
+La tabella di difetti, note e marcatori è in ordine di ora (alla stessa ora D, N, M), con i filtri Tutto, Difetti, Note e Marcatori. Il clic sull'ora porta i grafici lì, a 10 minuti. Difetti (fasce grigie), note e marcatori stanno su entrambi i grafici; sulla fascia degli elettrodi staccati c'è il nome.
+
+La scala dell'originale segue i campioni buoni in vista e il riposo: i difettosi escono dal bordo. Se in vista non c'è nessun campione buono, li comprende.
 
 ## Normalizzazione
 
-Sotto il grafico originale, in Consultazione e in Revisione, c'è il segnale normalizzato, con lo stesso asse del tempo, gli stessi marcatori e lo stesso punto scelto. Il metodo è sempre scritto nel titolo. Le regole (in `src/normalizza.rs`) sono provvisorie.
+Il segnale normalizzato ha lo stesso asse del tempo, gli stessi segni e lo stesso punto scelto dell'originale. Il metodo è sempre scritto nel titolo. Le regole (in `src/normalizza.rs`) sono provvisorie.
 
 | Cosa | Regola |
 |---|---|
@@ -47,13 +57,13 @@ Sotto il grafico originale, in Consultazione e in Revisione, c'è il segnale nor
 | Massimo | la media più alta su 500 ms (50 campioni buoni di fila, senza buchi) dentro i tratti scelti |
 | Tratto rifiutato | senza 500 ms buoni di fila, o con media massima non positiva; l'app scrive il motivo |
 
-- In Revisione, "Indica la prova" (o "Cambia i tratti"): un clic sul grafico originale per l'inizio e uno per la fine, in qualsiasi ordine (da tastiera: Invio sul punto scelto). "Usa questi tratti" salva, "Annulla" lascia tutto com'era, salvare senza tratti toglie la prova. Finché non si salva il grafico normalizzato non cambia.
+- Nella box "Normalizzazione", "Indica la prova" (o "Cambia i tratti"): un clic sul grafico originale per l'inizio e uno per la fine, in qualsiasi ordine (da tastiera: Invio sul punto scelto). "Usa questi tratti" salva, "Annulla" lascia tutto com'era, salvare senza tratti toglie la prova. Finché non si salva il grafico normalizzato non cambia.
 - Un tratto salvato che non ha più 500 ms buoni (soglie cambiate) si ignora; se nessuno vale il metodo torna "volte il riposo". La colonna "Normalizzazione" dell'elenco guarda solo se la prova è salvata.
-- Senza riposo (nessun minuto con 30 s buoni) il grafico normalizzato è vuoto e dice perché.
+- Senza riposo (nessun minuto con 30 s buoni) il grafico normalizzato è vuoto, ha per titolo "Non disponibile" e dice perché.
 
-## Revisione: difetti e riposo
+## Difetti e riposo
 
-Lavora sulla sessione aperta; senza, porta a Consultazione. Ci sono i grafici (gli stessi di Consultazione) con i riquadri "Difetti" e "Note": contrazioni e parametri non ci sono ancora.
+Contrazioni e parametri non ci sono ancora.
 
 I difetti e il riposo si ricalcolano a ogni apertura: la cartella di sessione e gli originali restano com'erano. Le soglie sono fisse (in `src/difetti.rs`) e provvisorie.
 
@@ -66,16 +76,16 @@ I difetti e il riposo si ricalcolano a ogni apertura: la cartella di sessione e 
 
 - Difetti dello stesso tipo sovrapposti o adiacenti si uniscono; tipi diversi possono sovrapporsi. Più salti uniti (per esempio due valori alternati) restano "Salto isolato", con la durata vera al posto di "un campione".
 - Il riposo è il 10° percentile dei campioni buoni su 60 s, ogni secondo. Con meno di metà finestra (3000 campioni) vale il riposo valido più vicino; senza nessuna finestra valida (per esempio meno di 30 s buoni) non c'è.
-- La tabella numera i difetti D1, D2... in ordine di inizio; clic sul numero: il grafico va lì a 10 minuti. Sul grafico sono fasce grigie e il riposo è una linea tratteggiata, che compare solo in Revisione. La scala verticale comprende il riposo solo in Revisione; in Consultazione segue i soli campioni.
+- La tabella numera i difetti D1, D2... in ordine di inizio. Il riposo è una linea tratteggiata sull'originale.
 
-## Revisione: le note
+## Le note
 
 1. "Aggiungi nota": l'ora di inizio è già quella del punto scelto sul grafico. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
 2. Le ore si scrivono come `hh:mm:ss`, nel fuso della sessione, e devono cadere nella notte; la fine viene dopo l'inizio. Se un'ora c'è stata due volte (cambio d'ora, registrazione oltre 24 h) l'app chiede "La prima volta" o "La seconda volta". Un'ora saltata dal cambio d'ora si rifiuta. Modificando una nota, un'ora lasciata com'era non fa domande e resta quella al millisecondo: in una nota scritta da un altro programma le frazioni sotto il millisecondo si perdono e `segment` si svuota.
-3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. Clic sulla riga: il grafico va su quel punto a 10 minuti.
+3. Sui grafici un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. "Aggiungi nota" sta accanto ai comandi dei grafici e il modulo sotto di loro.
 4. "Rimuovi" chiede conferma.
 
-Di tutta la cartella di sessione, la Revisione riscrive solo `annotations.csv` e il campo `prova_massimo` di `sessione.json`.
+Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv` e il campo `prova_massimo` di `sessione.json`.
 
 ## Cartella di sessione (versione 1)
 
@@ -137,11 +147,12 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Le note vanno su una sessione per volta e non si annulla una rimozione.
 - La normalizzazione non è provata su strette massime vere. I valori possono superare il 100 % se i tratti scelti non sono i più forti.
 - Sulla notte intera un difetto più stretto di una colonna di pixel non interrompe la linea del normalizzato.
-- Gli elettrodi staccati si vedono nell'originale (circa 2750 mV) e allargano la scala.
+- Con gli elettrodi staccati per tutta la vista la scala è quella del distacco (circa 2750 mV).
 - Le soglie dei difetti non sono state provate su strette massime vere.
 - Un distacco parziale sotto 2500 mV passa per segnale buono.
 - Una contrazione tonica più lunga di circa 50 s può alzare il riposo.
-- Con molti difetti la tabella è lunga (non ha pagine né filtri) e sulla notte intera le fasce si addensano.
+- Con molti difetti la tabella è lunga (ha i filtri ma non le pagine) e sulla notte intera le fasce si addensano.
+- "Note non leggibili" si vede aprendo la notte, non in elenco.
 - Con più di 64 KB di righe illeggibili in testa o in coda a un originale la durata in elenco può essere sbagliata.
 - La chiusura forzata durante la creazione può lasciare nella cartella di lavoro una cartella nascosta `.EMGPAP-....tmp`, che si può eliminare.
 - I file scelti stanno in memoria fino alla creazione.

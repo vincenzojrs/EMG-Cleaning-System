@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const GUASTO: &str =
     "annotations.csv non si può leggere: le note non si modificano e il file resta com'è.";
-const CAMBIATO: &str = "annotations.csv è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Riapri la sessione in Consultazione.";
+const CAMBIATO: &str = "annotations.csv è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Chiudi la sessione e riaprila.";
 const NON_SCRITTA: &str = "Non riesco a scrivere annotations.csv. La nota resta nel modulo: controlla spazio e permessi, poi riprova.";
 const NON_RIMOSSA: &str = "Non riesco a scrivere annotations.csv: la nota non è stata rimossa. Controlla spazio e permessi, poi riprova.";
 const SPARITA: &str = "Questa nota non c'è più.";

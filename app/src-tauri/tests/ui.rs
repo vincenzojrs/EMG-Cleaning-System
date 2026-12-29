@@ -64,3 +64,14 @@ fn no_html_built_from_text() {
         }
     }
 }
+
+/// Una sola area: il menu ha solo Consultazione e l'importazione parte dall'elenco.
+#[test]
+fn a_single_area_with_import_in_the_list() {
+    let page = read("index.html");
+    let nav = page.split("<nav").nth(1).unwrap();
+    let nav = nav.split("</nav>").next().unwrap();
+    assert_eq!(nav.matches("<button").count(), 1, "{nav}");
+    assert!(nav.contains(">Consultazione<"));
+    assert_eq!(page.matches(">Importa file EMG...<").count(), 2);
+}

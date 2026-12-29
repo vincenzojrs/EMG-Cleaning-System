@@ -12,10 +12,7 @@
   <aside>
     <p class="ap-nome">EMGPAP</p>
     <nav aria-label="Aree">
-      <button type="button" data-area="importazione" aria-current="page">Importazione</button>
-      <button type="button" data-area="consultazione">Consultazione</button>
-      <button type="button" data-area="revisione">Revisione</button>
-      <button type="button" disabled data-spento>Esportazione</button>
+      <button type="button" id="menu-consultazione" aria-current="page">Consultazione</button>
     </nav>
     <section class="ap-scheda" aria-labelledby="titolo-sessione">
       <h2 id="titolo-sessione">Sessione aperta</h2>
@@ -37,15 +34,10 @@
     <div class="ap-errore" id="errore" role="alert" hidden></div>
     <p class="ap-nota" id="attesa" role="status" hidden>Un momento: sto lavorando sui file.</p>
 
-    <div class="gruppo" id="area-importazione">
-      <section id="vuoto" aria-labelledby="titolo-vuoto">
-        <h1 class="ap-titolo" id="titolo-vuoto" tabindex="-1">Importazione</h1>
-        <div class="ap-scheda">
-          <p>Scegli i file della notte presi dalla scheda microSD dell'apparecchio. Si chiamano EMG seguito da tre cifre, per esempio EMG012.CSV.</p>
-          <p>Ti proponiamo noi come riunirli; prima di salvare controlli tu.</p>
-          <button type="button" class="ap-btn ap-btn--principale" data-scegli>Scegli i file...</button>
-        </div>
-      </section>
+    <div class="gruppo" id="area-importazione" hidden>
+      <div class="ap-comandi" id="imp-testa">
+        <button type="button" class="ap-btn" id="imp-torna">Torna all'elenco</button>
+      </div>
 
       <section id="proposta" aria-labelledby="titolo-proposta" hidden>
         <h1 class="ap-titolo" id="titolo-proposta" tabindex="-1">Controlla la proposta</h1>
@@ -98,16 +90,17 @@
           <p class="ap-nota">Il nome della cartella usa l'ora universale (UTC); nell'app vedi l'ora locale.</p>
         </div>
         <div class="ap-comandi">
-          <button type="button" class="ap-btn ap-btn--principale" id="apri-consultazione" hidden>Apri in Consultazione</button>
+          <button type="button" class="ap-btn ap-btn--principale" id="apri-consultazione" hidden>Apri la notte</button>
           <button type="button" class="ap-btn" data-scegli>Scegli altri file</button>
         </div>
       </section>
     </div>
 
-    <div class="gruppo" id="area-consultazione" hidden>
+    <div class="gruppo" id="area-consultazione">
       <section id="cons-elenco" aria-labelledby="titolo-cons-elenco" hidden>
         <h1 class="ap-titolo" id="titolo-cons-elenco" tabindex="-1">Consultazione</h1>
-        <p>Le sessioni salvate. Aprine una per vedere il segnale.</p>
+        <p>Le sessioni salvate. Aprine una per vedere il segnale, oppure importane una nuova.</p>
+        <button type="button" class="ap-btn ap-btn--principale" data-importa data-fuoco="importa elenco">Importa file EMG...</button>
         <div class="ap-scheda">
           <div class="scorre" id="tabella-sessioni"></div>
         </div>
@@ -116,19 +109,64 @@
       <section id="cons-vuoto" aria-labelledby="titolo-cons-vuoto" hidden>
         <h1 class="ap-titolo" id="titolo-cons-vuoto" tabindex="-1">Consultazione</h1>
         <div class="ap-scheda">
-          <p>Non ci sono ancora sessioni. Per crearne una importa i file della notte.</p>
-          <button type="button" class="ap-btn ap-btn--principale" data-area="importazione">Vai a Importazione</button>
+          <h2 class="ap-sezione">Non ci sono ancora sessioni</h2>
+          <p>Importa i file della notte dalla scheda microSD: si chiamano EMG e tre cifre, per esempio EMG012.CSV. L'app propone come riunirli e tu controlli prima di salvare.</p>
+          <button type="button" class="ap-btn ap-btn--principale" data-importa data-fuoco="importa vuoto">Importa file EMG...</button>
+          <p class="ap-nota">I file sulla scheda non si modificano mai.</p>
         </div>
       </section>
 
       <section id="cons-grafico-vista" aria-labelledby="titolo-cons-grafico" hidden>
         <button type="button" class="ap-btn" id="cons-torna">Torna all'elenco</button>
         <h1 class="ap-titolo" id="titolo-cons-grafico" tabindex="-1"></h1>
-        <p id="rev-di" hidden></p>
-        <div class="ap-comandi" id="prova-stato" hidden>
-          <p id="prova-testo"></p>
-          <button type="button" class="ap-btn" id="prova-apri"></button>
+        <p class="ap-avviso" id="note-guasto" role="status" hidden></p>
+        <p class="ap-avviso" id="norm-avviso" role="status" hidden></p>
+        <p class="ap-avviso" id="senza-riposo" role="status" hidden></p>
+        <div class="ap-scheda">
+          <dl class="dati">
+            <div><dt>Durata</dt><dd id="notte-durata"></dd></div>
+            <div><dt>Difetti</dt><dd id="notte-difetti"></dd></div>
+            <div><dt>Segnale non usabile</dt><dd id="notte-non-usabile"></dd></div>
+          </dl>
+          <dl class="dati">
+            <div><dt>Ora di inizio</dt><dd id="notte-inizio"></dd></div>
+            <div><dt>Origine dell'ora</dt><dd id="notte-origine"></dd></div>
+            <div><dt>Fuso orario</dt><dd id="notte-fuso"></dd></div>
+            <div><dt>File originali</dt><dd id="notte-originali"></dd></div>
+            <div><dt>Cartella</dt><dd id="notte-cartella"></dd></div>
+          </dl>
         </div>
+
+        <details class="ap-scheda">
+          <summary><h2 class="ap-sezione">Normalizzazione</h2> <span class="ap-nota" id="norm-riassunto"></span></summary>
+          <div class="gruppo">
+            <dl class="dati">
+              <div><dt>Metodo</dt><dd id="norm-metodo"></dd></div>
+              <div><dt>Riposo</dt><dd>10° percentile su 60 s</dd></div>
+              <div><dt>Deriva lenta</dt><dd>Tolta dal normalizzato</dd></div>
+            </dl>
+            <div class="ap-comandi" id="prova-stato">
+              <p id="prova-testo"></p>
+              <button type="button" class="ap-btn" id="prova-apri" hidden></button>
+            </div>
+          </div>
+        </details>
+
+        <details class="ap-scheda" id="voci">
+          <summary id="titolo-voci"><h2 class="ap-sezione">Difetti, note e marcatori</h2> <span class="ap-nota" id="voci-riassunto"></span></summary>
+          <div class="gruppo">
+            <div class="ap-selettore" role="group" aria-label="Voci mostrate">
+              <button type="button" data-filtro="tutto">Tutto</button>
+              <button type="button" data-filtro="difetto">Difetti</button>
+              <button type="button" data-filtro="nota">Note</button>
+              <button type="button" data-filtro="marcatore">Marcatori</button>
+            </div>
+            <p class="ap-nota" id="voci-nessuna" hidden>Non ci sono voci.</p>
+            <div class="scorre" id="tabella-voci"></div>
+            <p class="ap-nota">Un clic sull'ora porta i grafici su quel punto. I difetti sono trovati in automatico: non vanno confermati.</p>
+          </div>
+        </details>
+
         <p id="prova-aiuto" hidden>Scegli sul grafico originale inizio e fine di uno o più tratti in cui hai stretto più forte, vicino ai marcatori: un clic per l'inizio, uno per la fine (da tastiera: Invio sul punto scelto). Finché non li indichi, il normalizzato è in "volte il riposo".</p>
         <div class="ap-comandi">
           <div class="ap-selettore" role="group" aria-label="Ampiezza">
@@ -138,6 +176,7 @@
           </div>
           <button type="button" class="ap-btn" id="cons-indietro">&larr; Indietro</button>
           <button type="button" class="ap-btn" id="cons-avanti">Avanti &rarr;</button>
+          <span id="nota-comando"><button type="button" class="ap-btn" id="nota-aggiungi" hidden>Aggiungi nota</button></span>
         </div>
         <p id="cons-vedi"></p>
         <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
@@ -145,21 +184,22 @@
           <h2 class="ap-sezione">Segnale originale (mV, 100 Hz)</h2>
           <canvas id="cons-grafico" tabindex="0" role="slider" aria-valuemin="0"></canvas>
           <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
+          <p class="ap-nota" id="prova-legenda" hidden>Riquadri tratteggiati (P): tratti scelti per la prova.</p>
+          <p id="cons-punto"></p>
+          <p class="ap-nota" id="legenda"></p>
+          <p class="ap-nota">Clic sul grafico, oppure frecce, Inizio e Fine, per scegliere il punto su cui ingrandire.</p>
+        </div>
+        <div class="ap-scheda">
           <h2 class="ap-sezione" id="norm-titolo">Segnale normalizzato</h2>
-          <p class="ap-avviso" id="norm-avviso" role="status" hidden></p>
           <canvas id="norm-grafico" role="img"></canvas>
           <p class="ap-nota" id="norm-vuoto" hidden></p>
           <p class="ap-nota">Nei tratti difettosi il segnale normalizzato resta vuoto; quello originale si vede.</p>
-          <p class="ap-nota" id="prova-legenda" hidden>Riquadri tratteggiati (P): tratti scelti per la prova.</p>
-          <p id="cons-punto"></p>
-          <p class="ap-nota" id="rev-legenda" hidden></p>
-          <p class="ap-nota">Clic sul grafico, oppure frecce, Inizio e Fine, per scegliere il punto su cui ingrandire.</p>
         </div>
       </section>
 
       <section id="rev-prova" aria-labelledby="titolo-prova" hidden>
         <div class="ap-scheda">
-          <h2 class="ap-sezione" id="titolo-prova">Tratti scelti</h2>
+          <h2 class="ap-sezione" id="titolo-prova">Prova di massima stretta: tratti scelti</h2>
           <p class="ap-nota" id="prova-nessuno" hidden>Nessun tratto scelto: salvando si toglie la prova.</p>
           <p id="prova-primo" role="status"></p>
           <div class="scorre" id="tabella-tratti"></div>
@@ -171,47 +211,23 @@
         </div>
       </section>
 
-      <section id="rev-difetti" aria-labelledby="titolo-difetti" hidden>
-        <div class="ap-scheda">
-          <h2 class="ap-sezione" id="titolo-difetti">Difetti</h2>
-          <p class="ap-nota" id="difetti-nessuno" hidden>Non ci sono difetti.</p>
-          <div class="scorre" id="tabella-difetti"></div>
-        </div>
-      </section>
-
-      <section id="rev-note" aria-labelledby="titolo-note" hidden>
-        <div class="ap-scheda">
-          <h2 class="ap-sezione" id="titolo-note" tabindex="-1">Note</h2>
-          <p class="ap-avviso" id="note-guasto" role="status" hidden></p>
-          <p class="ap-nota" id="note-nessuna" hidden>Non ci sono note.</p>
-          <div class="scorre" id="tabella-note"></div>
-          <p class="ap-nota" id="note-aiuto" hidden>Clicca su una riga per vederla da vicino sul grafico. Sul grafico una nota su un istante è una linea tratteggiata, su un intervallo una fascia.</p>
-          <div class="ap-errore" id="nota-errore" role="alert" hidden></div>
-          <button type="button" class="ap-btn" id="nota-aggiungi" hidden>Aggiungi nota</button>
-          <form class="gruppo" id="nota-modulo" aria-label="Nota" novalidate hidden>
-            <div class="ap-comandi">
-              <label class="ap-campo">Ora di inizio <input type="time" step="1" id="nota-inizio"></label>
-              <label class="ap-campo">Ora di fine (facoltativa) <input type="time" step="1" id="nota-fine"></label>
-              <label class="ap-campo" id="campo-testo">Nota <input type="text" id="nota-testo" maxlength="200"></label>
-            </div>
-            <div class="ap-comandi" id="nota-doppia" hidden>
-              <button type="button" class="ap-btn" data-volta="prima">La prima volta</button>
-              <button type="button" class="ap-btn" data-volta="seconda">La seconda volta</button>
-            </div>
-            <div class="ap-comandi">
-              <button type="submit" class="ap-btn ap-btn--principale">Salva nota</button>
-              <button type="button" class="ap-btn" id="nota-annulla">Annulla</button>
-            </div>
-          </form>
-        </div>
-      </section>
-
-      <section id="rev-vuoto" aria-labelledby="titolo-rev-vuoto" hidden>
-        <h1 class="ap-titolo" id="titolo-rev-vuoto" tabindex="-1">Revisione</h1>
-        <div class="ap-scheda">
-          <p>Nessuna sessione aperta. Aprine una dall'elenco in Consultazione.</p>
-          <button type="button" class="ap-btn ap-btn--principale" data-area="consultazione">Vai a Consultazione</button>
-        </div>
+      <section id="rev-note" aria-label="Note" hidden>
+        <div class="ap-errore" id="nota-errore" role="alert" hidden></div>
+        <form class="ap-scheda" id="nota-modulo" aria-label="Nota" novalidate hidden>
+          <div class="ap-comandi">
+            <label class="ap-campo">Ora di inizio <input type="time" step="1" id="nota-inizio"></label>
+            <label class="ap-campo">Ora di fine (facoltativa) <input type="time" step="1" id="nota-fine"></label>
+            <label class="ap-campo" id="campo-testo">Nota <input type="text" id="nota-testo" maxlength="200"></label>
+          </div>
+          <div class="ap-comandi" id="nota-doppia" hidden>
+            <button type="button" class="ap-btn" data-volta="prima">La prima volta</button>
+            <button type="button" class="ap-btn" data-volta="seconda">La seconda volta</button>
+          </div>
+          <div class="ap-comandi">
+            <button type="submit" class="ap-btn ap-btn--principale">Salva nota</button>
+            <button type="button" class="ap-btn" id="nota-annulla">Annulla</button>
+          </div>
+        </form>
       </section>
     </div>
 

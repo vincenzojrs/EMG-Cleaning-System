@@ -153,7 +153,8 @@ function fatte() {
 function disegna() {
   if (inModifica && !(stato.fase === "proposta" && schermataOra())) inModifica = null;
   const nuova = inModifica ? "ora" : stato.fase;
-  for (const id of ["vuoto", "proposta", "ora", "fatto"]) $(id).hidden = id !== nuova;
+  for (const id of ["proposta", "ora", "fatto"]) $(id).hidden = id !== nuova;
+  $("imp-testa").hidden = nuova === "ora";
   if (nuova === "proposta") proposta();
   if (nuova === "fatto") fatte();
 
@@ -175,7 +176,8 @@ function disegna() {
   /* Cambiando schermata il fuoco va al titolo. */
   if (vista && vista !== nuova) {
     window.scrollTo(0, 0);
-    $(`titolo-${nuova}`).focus();
+    /* "vuoto" non ha una schermata: l'elenco lo mostra la Consultazione. */
+    $(`titolo-${nuova}`)?.focus();
   }
   vista = nuova;
 }
@@ -191,7 +193,7 @@ async function chiama(comando, argomenti) {
   if (occupato) return false;
   occupato = true;
   const fuoco = document.activeElement?.dataset.fuoco;
-  const controlli = document.querySelectorAll("button:not([data-spento]), select, input");
+  const controlli = document.querySelectorAll("button, select, input");
   for (const controllo of controlli) controllo.disabled = true;
   mostraErrore(null);
   $("attesa").hidden = comando === "stato";
@@ -245,5 +247,3 @@ $("indietro").addEventListener("click", () => {
 $("crea").addEventListener("click", () => chiama("crea"));
 $("cambia").addEventListener("click", () => chiama("cambia_cartella"));
 $("chiudi").addEventListener("click", () => chiama("chiudi_sessione"));
-
-chiama("stato");

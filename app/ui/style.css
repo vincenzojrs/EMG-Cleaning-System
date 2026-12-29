@@ -17,6 +17,13 @@ aside .ap-scheda .ap-btn { margin-top: var(--spazio-2); }
 main { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-4); width: 100%; min-width: 0; max-width: var(--larghezza-pagina); margin: 0 auto; padding: var(--spazio-5) var(--spazio-7) var(--spazio-7); }
 main p, main h2, main ul { margin: 0; }
 main section, .gruppo { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-4); width: 100%; min-width: 0; }
+main details.ap-scheda { width: 100%; min-width: 0; }
+summary { cursor: pointer; min-height: var(--spazio-7); }
+summary h2 { display: inline; }
+details > .gruppo { gap: var(--spazio-3); margin-top: var(--spazio-3); }
+.dati { display: flex; flex-wrap: wrap; gap: var(--spazio-3) var(--spazio-7); margin: 0; }
+.dati dt { font-size: 14px; color: var(--testo-secondario); }
+.dati dd { margin: 0; overflow-wrap: anywhere; }
 main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-3); width: 100%; min-width: 0; margin: 0; }
 /* Il margine interno lascia vedere il contorno del focus, che il riquadro scorrevole taglierebbe. */
 .scorre { width: 100%; overflow-x: auto; padding: var(--spazio-1); }
@@ -29,7 +36,6 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 #cons-grafico { cursor: crosshair; }
 .scorre .testo-nota { display: block; min-width: 160px; white-space: normal; overflow-wrap: anywhere; }
 .scorre .ap-tabella .ap-comandi { flex-wrap: nowrap; }
-.scorre tbody tr[data-vai] { cursor: pointer; }
 #campo-testo { flex: 1 1 240px; }
 dialog.ap-conferma:not([open]) { display: none; }
 dialog.ap-conferma { color: var(--testo); }
@@ -37,7 +43,7 @@ dialog.ap-conferma::backdrop { background: var(--velo); }
 /* Finestra stretta: il menu "Sta in" deve stare a schermo. */
 @media (max-width: 1040px) {
   main { padding-left: var(--spazio-5); padding-right: var(--spazio-5); }
-  main div.ap-scheda, main form.ap-scheda { padding: var(--spazio-4); }
+  main div.ap-scheda, main form.ap-scheda, main details.ap-scheda { padding: var(--spazio-4); }
   .scorre .ap-tabella { font-size: 14px; }
   .scorre .ap-tabella th, .scorre .ap-tabella td { padding-right: var(--spazio-1); }
   .scorre .ap-tabella th:last-child, .scorre .ap-tabella td:last-child { padding-right: 0; }

@@ -1,10 +1,10 @@
 "use strict";
 
-/* Elenco delle sessioni e grafico di quella aperta, lo stesso in Consultazione e in Revisione.
+/* Le schermate di Consultazione: elenco, importazione e i grafici della sessione aperta.
    I conti li fa Rust: qui si disegna.
    paint, timeAt e il ridisegno per larghezza e tema vengono da PolarPAP. */
 
-/* Ciò che la Revisione chiede al grafico. Lei vi mette `bozza`, i tratti della prova in
+/* Ciò che gli strumenti della notte chiedono al grafico. Loro vi mettono `bozza`, i tratti della prova in
    scelta (`null` se non si sta scegliendo), `primo`, l'inizio in attesa della fine, e
    `scelta`, chiamata con ogni punto scelto per la prova. */
 const vistaGrafico = {};
@@ -20,10 +20,11 @@ const vistaGrafico = {};
 
   const tela = $("cons-grafico");
   const normalizzata = $("norm-grafico");
-  let area = "importazione";
+  let inImporta = false;
   let inGrafico = false;
   let apertura = null; /* il numero della sessione aperta che la pagina mostra */
   let sessioni = null; /* l'ultimo elenco letto */
+  let caricata = null; /* l'apertura che i grafici e gli strumenti mostrano */
   let grafico = null;
   let ampiezza = "notte";
   let scelto = null; /* il punto scelto con clic o frecce */
@@ -31,106 +32,131 @@ const vistaGrafico = {};
   let richiestaElenco = 0;
   let larghezzaDisegnata = 0;
 
-  const bozza = () => (area === "revisione" ? (vistaGrafico.bozza?.() ?? null) : null);
+  const bozza = () => vistaGrafico.bozza?.() ?? null;
 
   function mostra() {
     const inProva = bozza() !== null;
-    const revisione = area === "revisione";
-    const conSessione = Boolean(stato?.aperta);
-    $("area-importazione").hidden = area !== "importazione";
-    $("area-consultazione").hidden = area === "importazione";
-    for (const nodo of document.querySelectorAll("nav [data-area]")) {
-      if (nodo.dataset.area === area) nodo.setAttribute("aria-current", "page");
-      else nodo.removeAttribute("aria-current");
-    }
+    const inNotte = !inImporta && inGrafico;
+    $("area-importazione").hidden = !inImporta;
+    $("area-consultazione").hidden = inImporta;
     const vuoto = sessioni && !sessioni.errore && sessioni.sessioni.length === 0;
-    $("cons-grafico-vista").hidden = revisione ? !conSessione : !inGrafico;
-    $("cons-elenco").hidden = revisione || inGrafico || !sessioni || vuoto;
-    $("cons-vuoto").hidden = revisione || inGrafico || !vuoto;
-    $("rev-difetti").hidden = !(revisione && conSessione) || inProva;
-    $("rev-note").hidden = !(revisione && conSessione) || inProva;
-    $("rev-prova").hidden = !inProva;
+    $("cons-grafico-vista").hidden = !inNotte;
+    $("cons-elenco").hidden = inGrafico || !sessioni || vuoto;
+    $("cons-vuoto").hidden = inGrafico || !vuoto;
+    /* Scegliendo la prova le note non si toccano. */
+    $("voci").hidden = inProva;
+    $("nota-comando").hidden = inProva;
+    $("rev-note").hidden = !inNotte || inProva;
+    $("rev-prova").hidden = !inNotte || !inProva;
     $("prova-aiuto").hidden = !inProva;
     /* Un testo nascosto si leggerebbe lo stesso: fuori dalla scelta il legame si toglie. */
     if (inProva) tela.setAttribute("aria-describedby", "prova-aiuto");
     else tela.removeAttribute("aria-describedby");
     $("prova-legenda").hidden = !inProva;
-    $("prova-stato").hidden = !(revisione && conSessione) || inProva;
-    $("rev-legenda").hidden = !revisione;
-    $("rev-vuoto").hidden = !(revisione && !conSessione);
-    $("cons-torna").hidden = revisione;
-    $("rev-di").hidden = !revisione;
-    if (conSessione) {
-      const titolo = inProva ? "Indica la prova di massima stretta" : "Revisione";
-      $("titolo-cons-grafico").textContent = revisione ? titolo : stato.aperta.titolo;
-      $("rev-di").textContent = `${stato.aperta.titolo}.`;
+    $("prova-stato").hidden = inProva;
+    if (stato?.aperta) {
+      $("titolo-cons-grafico").textContent = stato.aperta.titolo;
+      $("notte-durata").textContent = stato.aperta.durata;
     }
-    /* La cartella si vede secondo l'area: nel grafico no, nel modulo dell'ora neppure. */
-    $("destinazione").hidden = area === "importazione" ? vista === "ora" : revisione || inGrafico;
+    /* La cartella si vede nell'elenco e nell'importazione, non nel modulo dell'ora. */
+    $("destinazione").hidden = inImporta ? vista === "ora" : inGrafico;
   }
 
   function riga(s) {
     const nome = el("div", s.titolo);
     if (s.aperta) nome.append(" ", el("strong", "(aperta)"));
+    if (!s.motivo) nome.append(el("p", `Inizio ${s.inizio}`, "ap-nota"));
     if (s.ora_a_mano) nome.append(el("p", "ora inserita a mano", "ap-nota"));
     if (s.motivo) nome.append(el("p", s.motivo, "ap-nota"));
     let comando = "";
     if (!s.motivo) {
-      comando = pulsante("Apri", `apri ${s.nome}`, () => apri("apri", { nome: s.nome }));
+      comando = pulsante("Apri", `apri ${s.nome}`, () => {
+        /* La notte già a schermo si rivede com'era: ricaricarla butterebbe le bozze. */
+        if (s.aperta && caricata !== null && caricata === stato?.aperta?.apertura) rivedi();
+        else apri("apri", { nome: s.nome });
+      });
       comando.setAttribute("aria-label", `Apri ${s.titolo}, inizio ${s.inizio}`);
     }
-    return [nome, s.inizio, s.durata, s.normalizzazione, comando];
+    return [nome, s.durata, s.normalizzazione, comando];
   }
 
   /* Rilegge la cartella. `fuoco`: porta il fuoco al titolo della schermata che compare. */
   async function aggiornaElenco(fuoco) {
     const mia = ++richiestaElenco;
+    /* Le righe di prima non valgono più: finché non arrivano le nuove non si possono premere. */
+    sessioni = null;
+    mostra();
     let letto;
     try {
       letto = await invoke("elenco");
     } catch (e) {
-      mostraErrore(`Qualcosa non ha funzionato: ${e}`);
-      return;
+      /* L'elenco si mostra senza righe: "Importa" resta a portata. */
+      letto = { sessioni: [], errore: `Qualcosa non ha funzionato: ${e}` };
     }
     if (mia !== richiestaElenco) return;
     sessioni = letto;
     $("tabella-sessioni").replaceChildren(
-      tabella(["Sessione", "Inizio", "Durata", "Normalizzazione", "Apri"], sessioni.sessioni.map(riga)),
+      tabella(["Sessione", "Durata", "Normalizzazione", "Azioni"], sessioni.sessioni.map(riga)),
     );
     if (sessioni.errore) mostraErrore(sessioni.errore);
     mostra();
-    if (fuoco && area === "consultazione" && !inGrafico) {
+    if (fuoco && !inImporta && !inGrafico) {
       $(sessioni.sessioni.length || sessioni.errore ? "titolo-cons-elenco" : "titolo-cons-vuoto").focus();
     }
   }
 
   function tornaAllElenco() {
+    inImporta = false;
     inGrafico = false;
-    mostra();
+    mostraErrore(null);
     aggiornaElenco(true);
+  }
+
+  /* La proposta già fatta si rivede; altrimenti si scelgono i file. */
+  async function importa() {
+    if (stato?.fase === "proposta") mostraErrore(null);
+    else await chiama("scegli");
+    /* Scelta annullata o rifiutata: si resta nell'elenco. */
+    if (stato?.fase !== "proposta") return;
+    inImporta = true;
+    mostra();
+    window.scrollTo(0, 0);
+    $(`titolo-${vista}`).focus();
   }
 
   /* La sessione aperta è un'altra: si riparte dalla notte intera. */
   function azzera() {
     richiesta++;
+    caricata = null;
     grafico = null;
     scelto = null;
     ampiezza = "notte";
     $("cons-vedi").textContent = "";
     $("cons-punto").textContent = "";
     $("cons-buchi").hidden = true;
+    for (const id of ["norm-avviso", "senza-riposo"]) $(id).hidden = true;
+    $("norm-metodo").textContent = "";
+    $("norm-riassunto").textContent = "";
     document.dispatchEvent(new CustomEvent("sessione"));
   }
 
-  function mostraGrafico() {
-    area = "consultazione";
+  function rivedi() {
+    inImporta = false;
     inGrafico = true;
-    azzera();
     mostraErrore(null);
     mostra();
     window.scrollTo(0, 0);
     $("titolo-cons-grafico").focus();
+    /* Il tema può essere cambiato a grafici nascosti, e `dipingi` li salta. */
+    dipingi();
+  }
+
+  function mostraGrafico() {
+    azzera();
+    rivedi();
+    caricata = stato.aperta.apertura;
     carica(null);
+    document.dispatchEvent(new CustomEvent("notte"));
   }
 
   async function apri(comando, argomenti) {
@@ -215,28 +241,30 @@ const vistaGrafico = {};
       ? `${grafico.buchi} Restano vuoti: niente linea a zero e niente valori inventati.`
       : "";
     $("cons-nessuno").hidden = grafico.tratti.length > 0;
-    /* Il riposo manca se ci sono campioni e nessun punto della linea. */
     const riposo = grafico.riposo.length
-      ? " La linea tratteggiata orizzontale è il riposo stimato: il 10° percentile su 60 s dei soli campioni buoni."
-      : grafico.tratti.length
-        ? " Il riposo stimato manca: in nessun minuto ci sono almeno 30 s di segnale buono."
-        : "";
-    $("rev-legenda").textContent = `Le fasce grigie con i numeri D1, D2... sono i difetti del segnale.${riposo}`;
+      ? " La linea tratteggiata orizzontale sull'originale è il riposo stimato: il 10° percentile su 60 s dei soli campioni buoni."
+      : "";
+    $("legenda").textContent = `Su entrambi i grafici: fasce grigie D1, D2... per i difetti, N1, N2... per le note, triangoli sull'asse per i marcatori.${riposo} I campioni difettosi possono uscire dal bordo.`;
     const marcatori = grafico.marcatori.length;
-    const note = area === "revisione" && grafico.note.length ? ` Note in vista: ${grafico.note.map((n) => n.n).join(", ")}.` : "";
-    let difetti = "";
-    if (area === "revisione") {
-      if (grafico.difetti.length) difetti = ` Difetti in vista: ${grafico.difetti.map((d) => d.n).join(", ")}.`;
-      if (grafico.riposo.length) difetti += " La linea tratteggiata orizzontale è il riposo stimato.";
+    let segni = "";
+    if (grafico.difetti.length) {
+      segni += ` Difetti in vista: ${grafico.difetti.map(etichettaDifetto).join(", ")}.`;
     }
+    if (grafico.note.length && !bozza()) segni += ` Note in vista: ${grafico.note.map((n) => n.n).join(", ")}.`;
     tela.setAttribute(
       "aria-label",
-      `Segnale originale in mV. ${grafico.vedi} Marcatori in vista: ${marcatori}.${difetti}${note}`,
+      `Segnale originale in mV. ${grafico.vedi} Marcatori in vista: ${marcatori}.${segni}${
+        grafico.riposo.length ? " La linea tratteggiata orizzontale è il riposo stimato." : ""
+      }`,
     );
     const normalizzato = grafico.normalizzato;
     $("norm-titolo").textContent = normalizzato.titolo;
     $("norm-avviso").hidden = !normalizzato.avviso;
     $("norm-avviso").textContent = normalizzato.avviso ?? "";
+    $("senza-riposo").hidden = !normalizzato.vuoto;
+    $("senza-riposo").textContent = normalizzato.vuoto ?? "";
+    const metodo = normalizzato.metodo.replace("volte", "Volte");
+    $("norm-metodo").textContent = $("norm-riassunto").textContent = metodo;
     const vuoto =
       normalizzato.vuoto ??
       (grafico.tratti.length && !normalizzato.tratti.length
@@ -246,7 +274,7 @@ const vistaGrafico = {};
     $("norm-vuoto").textContent = vuoto ?? "";
     normalizzata.setAttribute(
       "aria-label",
-      `${normalizzato.titolo}, in ${normalizzato.unita}. ${grafico.vedi} Marcatori in vista: ${marcatori}.`,
+      `${normalizzato.titolo}${normalizzato.vuoto ? "" : `, in ${normalizzato.unita}`}. ${grafico.vedi} Marcatori in vista: ${marcatori}.${segni}`,
     );
     scriviPunto();
     dipingi();
@@ -254,18 +282,13 @@ const vistaGrafico = {};
     if (attivo?.disabled) tela.focus();
   }
 
-  /* I due grafici hanno lo stesso asse del tempo, marcatori e punto scelto. */
+  const etichettaDifetto = (d) => (d.nome ? `${d.n} ${d.nome}` : d.n);
+
+  /* I due grafici hanno lo stesso asse del tempo, difetti, note, marcatori e punto scelto. */
   function dipingi() {
     if (!grafico) return;
-    const revisione = area === "revisione";
     const { scala, tratti, unita } = grafico.normalizzato;
-    /* In Revisione c'è la linea del riposo: la scala la comprende. */
-    pittura(tela, {
-      scala: revisione ? grafico.scala_riposo : grafico.scala,
-      tratti: grafico.tratti,
-      etichetta: String,
-      originale: true,
-    });
+    pittura(tela, { scala: grafico.scala, tratti: grafico.tratti, etichetta: String, originale: true });
     pittura(normalizzata, { scala, tratti, etichetta: (v) => `${v} ${unita}`, originale: false });
   }
 
@@ -299,14 +322,13 @@ const vistaGrafico = {};
 
     g.fillStyle = colore("--superficie-quieta");
     g.fillRect(SINISTRA, ALTO, largo, ALTEZZA);
-    /* Difetti e note, solo in Revisione e sull'originale: le fasce stanno sotto griglia e
-       curva. Scegliendo la prova le note lasciano il posto ai tratti. */
-    const revisione = originale && area === "revisione";
+    /* Le fasce di difetti e note stanno sotto griglia e curva. Scegliendo la prova le note
+       lasciano il posto ai tratti. */
     const prova = bozza();
-    const note = revisione && !prova ? grafico.note : [];
+    const note = prova ? [] : grafico.note;
     const dentro = (ms) => Math.max(SINISTRA, Math.min(SINISTRA + largo, x(ms)));
     /* I difetti a tutta altezza; le note sopra, ma solo in alto. */
-    const difetti = revisione ? grafico.difetti : [];
+    const difetti = grafico.difetti;
     g.fillStyle = colore("--dato-passato");
     for (const d of difetti) {
       g.fillRect(dentro(d.da_ms), ALTO, Math.max(2, dentro(d.a_ms) - dentro(d.da_ms)), ALTEZZA);
@@ -335,7 +357,12 @@ const vistaGrafico = {};
       libero = qui + meta + 6;
     }
 
-    /* La curva: di ogni colonna il minimo e il massimo; i tratti restano separati. */
+    /* La curva: di ogni colonna il minimo e il massimo; i tratti restano separati. Ciò che
+       sta fuori scala esce dal bordo del riquadro. */
+    g.save();
+    g.beginPath();
+    g.rect(SINISTRA, ALTO, largo, ALTEZZA);
+    g.clip();
     g.strokeStyle = g.fillStyle = css.color;
     g.lineWidth = 1.2;
     g.lineJoin = "round";
@@ -353,8 +380,8 @@ const vistaGrafico = {};
       }
     }
 
-    /* Il riposo, solo in Revisione. La linea si interrompe dove ricomincia un tratto della curva. */
-    if (revisione) {
+    /* Il riposo, solo sull'originale. La linea si interrompe dove ricomincia un tratto della curva. */
+    if (originale) {
       const inizi = new Set(tratti.map((tratto) => tratto[0][0]));
       g.strokeStyle = colore("--testo");
       g.lineWidth = 1.5;
@@ -367,18 +394,23 @@ const vistaGrafico = {};
       g.stroke();
       g.setLineDash([]);
     }
+    g.restore();
 
     /* I numeri dei difetti, in basso per non coprire quelli delle note. */
     g.fillStyle = colore("--testo");
     g.textAlign = "left";
     g.textBaseline = "bottom";
-    let preso = 0;
+    /* Gli elettrodi staccati hanno il nome, su una riga loro: un numero vicino non lo copre. */
+    const preso = [0, 0];
     for (const d of difetti) {
-      const qui = dentro(d.da_ms) + 3;
+      const testo = etichettaDifetto(d);
+      const riga = d.nome ? 1 : 0;
+      const largoTesto = g.measureText(testo).width;
+      const qui = Math.min(dentro(d.da_ms) + 3, SINISTRA + largo - largoTesto);
       /* Numeri troppo vicini: resta il primo; tutti sono in tabella. */
-      if (qui < preso) continue;
-      g.fillText(d.n, qui, ALTO + ALTEZZA - 2);
-      preso = qui + g.measureText(d.n).width + 4;
+      if (qui < preso[riga]) continue;
+      g.fillText(testo, qui, ALTO + ALTEZZA - 2 - riga * 16);
+      preso[riga] = qui + largoTesto + 4;
     }
 
     /* I marcatori: triangoli sull'asse del tempo. */
@@ -480,49 +512,27 @@ const vistaGrafico = {};
   }
   $("cons-indietro").addEventListener("click", () => grafico && carica(grafico.indietro));
   $("cons-avanti").addEventListener("click", () => grafico && carica(grafico.avanti));
-  $("cons-torna").addEventListener("click", tornaAllElenco);
+  for (const id of ["cons-torna", "imp-torna", "menu-consultazione"]) {
+    $(id).addEventListener("click", tornaAllElenco);
+  }
+  for (const nodo of document.querySelectorAll("[data-importa]")) nodo.addEventListener("click", importa);
   /* La prima creata, anche se nel frattempo se n'è aperta un'altra. */
   $("apri-consultazione").addEventListener("click", () => apri("riapri_creata"));
 
-  for (const nodo of document.querySelectorAll("[data-area]")) {
-    nodo.addEventListener("click", () => {
-      area = nodo.dataset.area;
-      inGrafico = false;
-      mostraErrore(null);
-      mostra();
-      if (area === "consultazione") aggiornaElenco(true);
-      else if (area === "revisione") entraInRevisione();
-      else if (vista) $(`titolo-${vista}`).focus();
-    });
-  }
-
-  function entraInRevisione() {
-    window.scrollTo(0, 0);
-    if (!stato?.aperta) {
-      $("titolo-rev-vuoto").focus();
-      return;
-    }
-    $("titolo-cons-grafico").focus();
-    vistaGrafico.ricarica();
-    document.dispatchEvent(new CustomEvent("revisione"));
-  }
-
   /* I comandi dell'importazione possono cambiare la sessione aperta o la cartella. */
   document.addEventListener("comando", ({ detail }) => {
-    /* "Crea sessioni" annullato o fallito lascia la sessione di prima, e la bozza della nota. */
+    /* "Crea sessioni" annullato o fallito lascia la sessione di prima. */
     const adesso = stato?.aperta?.apertura ?? null;
     if (adesso !== apertura) azzera();
     apertura = adesso;
     if (detail === "chiudi_sessione") inGrafico = false;
+    /* Senza più niente da importare (sessione chiusa dopo "Crea sessioni") si torna all'elenco. */
+    if (inImporta && stato?.fase === "vuoto") inImporta = false;
     mostra();
-    if (area === "revisione") {
-      if (stato?.aperta) grafico && disegnaGrafico();
-      else if (detail === "chiudi_sessione") $("titolo-rev-vuoto").focus();
-    }
-    if (area !== "consultazione") return;
-    if (detail === "chiudi_sessione") aggiornaElenco(true);
-    else if (detail === "cambia_cartella") aggiornaElenco(false);
-    else if (inGrafico && grafico) disegnaGrafico();
+    if (inImporta) return;
+    if (inGrafico) grafico && disegnaGrafico();
+    else if (detail === "chiudi_sessione") aggiornaElenco(true);
+    else if (detail === "cambia_cartella" || detail === "stato") aggiornaElenco(false);
   });
 
   /* Nuovo disegno quando cambia la larghezza (anche al ritorno sulla vista) o il tema. */

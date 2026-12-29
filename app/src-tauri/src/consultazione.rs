@@ -80,10 +80,9 @@ pub struct Grafico {
     /// Il fuso in cui la pagina scrive l'ora del punto; assente vale quello del computer.
     pub fuso: Option<String>,
     pub tacche: Vec<Tacca>,
-    /// I valori dell'asse, in mV: il primo è il fondo, l'ultimo la cima.
+    /// I valori dell'asse, in mV: il primo è il fondo, l'ultimo la cima. Comprende il riposo
+    /// e i soli campioni buoni in vista; se non ce n'è nessuno, tutti.
     pub scala: Vec<i32>,
-    /// La stessa, allargata al riposo: per la Revisione, dove la linea si vede.
-    pub scala_riposo: Vec<i32>,
     /// Punti `[ms, minimo, massimo]`, un elenco per ogni tratto senza buchi.
     pub tratti: Vec<Vec<[f64; 3]>>,
     pub marcatori: Vec<i64>,
@@ -100,6 +99,7 @@ pub struct Grafico {
 pub struct Normalizzato {
     /// Il titolo con il metodo.
     pub titolo: String,
+    pub metodo: &'static str,
     /// "x" o "%", sull'asse.
     pub unita: &'static str,
     pub scala: Vec<i32>,
@@ -119,14 +119,50 @@ pub struct ProvaSalvata {
     pub guasto: Option<&'static str>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Genere {
+    Difetto,
+    Nota,
+    Marcatore,
+}
+
+/// Una riga della tabella di difetti, note e marcatori.
 #[derive(Debug, Serialize)]
-pub struct RigaDifetto {
-    /// "D1", "D2"... in ordine di inizio: lo stesso sul grafico.
+pub struct Voce {
+    pub genere: Genere,
+    /// "D1", "N1", "M1"...: ognuno in ordine di inizio.
     pub n: String,
-    pub tipo: String,
     pub inizio: String,
-    pub durata: String,
     pub inizio_ms: i64,
+    /// Solo delle note su un intervallo; altrimenti vuota.
+    pub fine: String,
+    pub durata: String,
+    pub dettaglio: String,
+    pub stato: &'static str,
+    /// Solo delle note: per modificarle e rimuoverle.
+    pub id: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Voci {
+    /// In ordine di ora; alla stessa ora difetti, note, marcatori.
+    pub voci: Vec<Voce>,
+    /// Perché le note non si possono leggere né modificare.
+    pub guasto: Option<&'static str>,
+}
+
+/// I dati della sessione aperta e i totali dei difetti.
+#[derive(Debug, Clone, Serialize)]
+pub struct Dati {
+    pub inizio: String,
+    pub origine: String,
+    pub fuso: String,
+    pub originali: Vec<String>,
+    pub cartella: String,
+    pub difetti: usize,
+    /// La durata dei difetti, contando una volta sola dove si sovrappongono.
+    pub non_usabile: String,
 }
 
 /// Le note manuali come le mostra la tabella.
@@ -181,6 +217,8 @@ pub struct Segno {
     pub n: String,
     pub da_ms: i64,
     pub a_ms: Option<i64>,
+    /// Ciò che si scrive sulla fascia: il nome degli elettrodi staccati.
+    pub nome: Option<&'static str>,
 }
 
 /// La sessione aperta, pronta da disegnare.
@@ -199,6 +237,9 @@ struct Notte {
     marcatori: Vec<i64>,
     annotazioni: Annotazioni,
     difetti: Vec<Difetto>,
+    /// Quali punti stanno fuori dai difetti.
+    buoni: Vec<bool>,
+    dati: Dati,
     riposo: Riposo,
     /// `mv - riposo`, uno per punto.
     corretti: Vec<Option<i16>>,
@@ -309,6 +350,51 @@ fn scala(valori: impl Iterator<Item = i32> + Clone) -> Vec<i32> {
     (fondo..=cima).map(|n| n * passo).collect()
 }
 
+fn nome_difetto(tipo: Tipo) -> &'static str {
+    match tipo {
+        Tipo::Staccati => "Elettrodi staccati",
+        Tipo::Saturazione => "Saturazione",
+        Tipo::Salto => "Salto isolato",
+        Tipo::Persi => "Campioni persi",
+    }
+}
+
+/// La durata di una voce.
+fn lunga(ms: i64) -> String {
+    match ms {
+        0 => "0 s".into(),
+        ..1000 => "meno di 1 s".into(),
+        _ => durata(ms),
+    }
+}
+
+/// `difetti` è in ordine di inizio.
+fn non_usabile(difetti: &[Difetto]) -> i64 {
+    let (mut totale, mut fino) = (0, i64::MIN);
+    for d in difetti {
+        totale += (d.a_ms - d.da_ms.max(fino)).max(0);
+        fino = fino.max(d.a_ms);
+    }
+    totale
+}
+
+/// Come si è saputa l'ora, per ogni accensione che ne ha una.
+fn origine(sessione: &Sessione) -> String {
+    let mut origini: Vec<&str> = Vec::new();
+    for accensione in &sessione.accensioni {
+        let testo = match accensione.origine {
+            Some(Origine::Ntp) => "Ricevuta da internet",
+            Some(Origine::Mac) => "Presa dall'ora del Mac",
+            Some(Origine::Mano) => "Inserita a mano",
+            None => continue,
+        };
+        if !origini.contains(&testo) {
+            origini.push(testo);
+        }
+    }
+    origini.join(", ")
+}
+
 fn testo_buchi(buchi: &[(i64, i64)], da: i64, a: i64) -> Option<String> {
     let (mut quanti, mut totale) = (0, 0);
     for &(inizio, fine) in buchi {
@@ -323,11 +409,8 @@ fn testo_buchi(buchi: &[(i64, i64)], da: i64, a: i64) -> Option<String> {
         1 => "1 tratto".into(),
         n => format!("{n} tratti"),
     };
-    let lungo = if totale < 1000 {
-        "meno di 1 s".into()
-    } else {
-        durata(totale)
-    };
+    // Un indice saltato senza tempo perso non dura "0 s".
+    let lungo = lunga(totale.max(1));
     Some(format!(
         "{tratti} senza campioni in quello che vedi, {lungo} in tutto."
     ))
@@ -425,8 +508,15 @@ impl Notte {
             .iter()
             .flatten()
             .flat_map(|p| [p[1].floor() as i32, p[2].ceil() as i32]);
+        // Senza riposo non c'è niente da normalizzare, con nessun metodo.
+        let (nome, titolo) = if self.senza_riposo() {
+            ("Non disponibile", "Non disponibile".into())
+        } else {
+            (nome, format!("metodo: {nome}"))
+        };
         Normalizzato {
-            titolo: format!("Segnale normalizzato - metodo: {nome}"),
+            titolo: format!("Segnale normalizzato - {titolo}"),
+            metodo: nome,
             unita,
             scala: scala(estremi),
             tratti,
@@ -557,6 +647,7 @@ impl Notte {
             n: n.n,
             da_ms: n.inizio_ms,
             a_ms: n.fine_ms,
+            nome: None,
         })
         .collect()
     }
@@ -569,37 +660,70 @@ impl Notte {
                 n: format!("D{}", i + 1),
                 da_ms: d.da_ms,
                 a_ms: Some(d.a_ms),
+                nome: (d.tipo == Tipo::Staccati).then(|| nome_difetto(d.tipo)),
             })
             .collect()
     }
 
-    fn difetti(&self) -> Vec<RigaDifetto> {
+    fn difetti(&self) -> impl Iterator<Item = Voce> + '_ {
         let campioni = |d: &Difetto| {
             self.punti.partition_point(|p| p.ms < d.a_ms)
                 - self.punti.partition_point(|p| p.ms < d.da_ms)
         };
-        let riga = |(i, d): (usize, &Difetto)| {
+        let riga = move |(i, d): (usize, &Difetto)| {
             let (tipo, lungo) = (d.tipo, d.a_ms - d.da_ms);
-            RigaDifetto {
+            Voce {
+                genere: Genere::Difetto,
                 n: format!("D{}", i + 1),
-                tipo: match tipo {
-                    Tipo::Staccati => "Elettrodi staccati",
-                    Tipo::Saturazione => "Saturazione",
-                    Tipo::Salto => "Salto isolato",
-                    Tipo::Persi => "Campioni persi",
-                }
-                .into(),
                 inizio: hms(&self.fuso, d.da_ms),
+                inizio_ms: d.da_ms,
+                fine: String::new(),
                 durata: match tipo {
                     // Più salti uniti hanno la loro durata.
                     Tipo::Salto if campioni(d) == 1 => "un campione".into(),
-                    _ if lungo < 1000 => "meno di 1 s".into(),
-                    _ => durata(lungo),
+                    _ => lunga(lungo),
                 },
-                inizio_ms: d.da_ms,
+                dettaglio: nome_difetto(tipo).into(),
+                stato: "Automatico",
+                id: None,
             }
         };
-        self.difetti.iter().enumerate().map(riga).collect()
+        self.difetti.iter().enumerate().map(riga)
+    }
+
+    fn voci(&self) -> Voci {
+        let Note { note, guasto } = self.note();
+        let note = note.into_iter().map(|n| Voce {
+            genere: Genere::Nota,
+            n: n.n,
+            inizio: n.inizio,
+            inizio_ms: n.inizio_ms,
+            durata: n
+                .fine_ms
+                .map_or("-".into(), |fine| lunga(fine - n.inizio_ms)),
+            fine: n.fine,
+            dettaglio: n.testo,
+            stato: "A mano",
+            id: Some(n.id),
+        });
+        // Un marcatore fuori dalla notte (indice rovinato) non ha dove portare.
+        let dentro = |ms: &&i64| (self.da_ms..self.a_ms).contains(*ms);
+        let marcatori = self.marcatori.iter().filter(dentro).enumerate();
+        let marcatori = marcatori.map(|(i, &ms)| Voce {
+            genere: Genere::Marcatore,
+            n: format!("M{}", i + 1),
+            inizio: hms(&self.fuso, ms),
+            inizio_ms: ms,
+            fine: String::new(),
+            durata: "-".into(),
+            dettaglio: "Pulsante dell'apparecchio".into(),
+            stato: "Marcatore",
+            id: None,
+        });
+        let mut voci: Vec<Voce> = self.difetti().chain(note).chain(marcatori).collect();
+        // Alla stessa ora mostrata resta l'ordine D, N, M.
+        voci.sort_by_key(|v| v.inizio_ms.div_euclid(1000));
+        Voci { voci, guasto }
     }
 
     fn note(&self) -> Note {
@@ -689,12 +813,31 @@ impl Notte {
         let difetti = difetti::trova(&punti, &buchi);
         let riposo = difetti::riposo(&punti, &difetti);
         let corretti = difetti::corretti(&punti, &difetti, &riposo);
+        let cartella_nome = cartella.file_name().unwrap_or_default();
+        let dati = Dati {
+            inizio: sessione.inizio_ms().map_or("-".into(), |ms| hms(&fuso, ms)),
+            origine: origine(&sessione),
+            fuso: match riconosciuto(&sessione.fuso) {
+                Some(_) => sessione.fuso.clone(),
+                None => format!(
+                    "{} (non riconosciuto: orari nel fuso del computer)",
+                    sessione.fuso
+                ),
+            },
+            originali: sessione.originali.iter().map(|o| o.nome.clone()).collect(),
+            cartella: cartella_nome.to_string_lossy().into(),
+            difetti: difetti.len(),
+            non_usabile: lunga(non_usabile(&difetti)),
+        };
+        let buoni = difetti::buoni(&punti, &difetti);
         let mut notte = Self {
             corretti,
             prova,
             metodo: (Metodo::Riposo, 1.0),
             scritto: testo,
             difetti,
+            buoni,
+            dati,
             riposo,
             da_ms,
             a_ms,
@@ -767,8 +910,8 @@ impl Consultazione {
                 let mut ora_a_mano = false;
                 let normalizzazione = match &voce.prova {
                     _ if motivo.is_some() => "-",
-                    Ok(tratti) if !tratti.is_empty() => "% del massimo volontario",
-                    _ => "volte il riposo",
+                    Ok(tratti) if !tratti.is_empty() => "% del massimo",
+                    _ => "Volte il riposo",
                 };
                 if let Ok(s) = &voce.sessione {
                     let fuso = self.fuso_di(s);
@@ -837,9 +980,14 @@ impl Consultazione {
         self.notte = None;
     }
 
-    pub fn difetti(&self) -> Result<Vec<RigaDifetto>, String> {
+    pub fn voci(&self) -> Result<Voci, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
-        Ok(notte.difetti())
+        Ok(notte.voci())
+    }
+
+    pub fn dati(&self) -> Result<Dati, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        Ok(notte.dati.clone())
     }
 
     pub fn note(&self) -> Result<Note, String> {
@@ -857,7 +1005,7 @@ impl Consultazione {
         testo: &str,
         quale_inizio: Option<Quale>,
         quale_fine: Option<Quale>,
-    ) -> Result<Note, Rifiuto> {
+    ) -> Result<Voci, Rifiuto> {
         let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
         if let Some(motivo) = notte.annotazioni.guasto() {
             return Err(motivo.into());
@@ -867,13 +1015,13 @@ impl Consultazione {
         let (da, a) = notte.ore(id, &inizio, &fine, quale_inizio, quale_fine)?;
         let ns = |ms: i64| ms.saturating_mul(1_000_000);
         notte.annotazioni.salva(id, ns(da), a.map(ns), testo)?;
-        Ok(notte.note())
+        Ok(notte.voci())
     }
 
-    pub fn rimuovi_nota(&mut self, id: u64) -> Result<Note, String> {
+    pub fn rimuovi_nota(&mut self, id: u64) -> Result<Voci, String> {
         let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
         notte.annotazioni.rimuovi(id)?;
-        Ok(notte.note())
+        Ok(notte.voci())
     }
 
     pub fn prova(&self) -> Result<ProvaSalvata, String> {
@@ -960,7 +1108,14 @@ impl Consultazione {
             .flatten()
             .filter_map(|p| Some([p[0], f64::from(notte.riposo.a(p[0] as i64)?)]))
             .collect();
-        let valori = punti.iter().map(|p| i32::from(p.mv));
+        // I campioni difettosi non fanno scala, salvo quando in vista non ce ne sono altri.
+        let buoni = &notte.buoni[primo..dopo];
+        let tutti = !buoni.contains(&true);
+        let valori = punti
+            .iter()
+            .zip(buoni)
+            .filter(move |(_, &buono)| buono || tutti)
+            .map(|(p, _)| i32::from(p.mv));
         Ok(Grafico {
             ampiezza,
             da_ms: da,
@@ -973,8 +1128,7 @@ impl Consultazione {
             buchi: testo_buchi(&notte.buchi, da, a),
             fuso: notte.nome_fuso.clone(),
             tacche: tacche(fuso, da, a),
-            scala: scala(valori.clone()),
-            scala_riposo: scala(valori.chain(riposo.iter().map(|p| p[1] as i32))),
+            scala: scala(valori.chain(riposo.iter().map(|p| p[1] as i32))),
             tratti,
             marcatori: notte
                 .marcatori
