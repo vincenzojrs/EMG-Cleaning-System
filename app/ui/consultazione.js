@@ -14,6 +14,7 @@ const vistaGrafico = {};
   const ALTO = 10;
   const ALTEZZA = 240;
   const ASSE = 46;
+  const NOTA_ALTA = 24; /* la fascia di una nota: solo in alto, sotto restano i difetti */
 
   const tela = $("cons-grafico");
   let area = "importazione";
@@ -253,7 +254,7 @@ const vistaGrafico = {};
     /* Difetti e note, solo in Revisione: le fasce stanno sotto griglia e curva. */
     const note = area === "revisione" ? grafico.note : [];
     const dentro = (ms) => Math.max(SINISTRA, Math.min(SINISTRA + largo, x(ms)));
-    /* I difetti: fasce grigie sotto quelle delle note, che così restano visibili. */
+    /* I difetti a tutta altezza; le note sopra, ma solo in alto. */
     const difetti = area === "revisione" ? grafico.difetti : [];
     g.fillStyle = colore("--dato-passato");
     for (const d of difetti) {
@@ -261,7 +262,7 @@ const vistaGrafico = {};
     }
     g.fillStyle = colore("--accento-tenue");
     for (const n of note) {
-      if (n.a_ms !== null) g.fillRect(dentro(n.da_ms), ALTO, Math.max(2, dentro(n.a_ms) - dentro(n.da_ms)), ALTEZZA);
+      if (n.a_ms !== null) g.fillRect(dentro(n.da_ms), ALTO, Math.max(2, dentro(n.a_ms) - dentro(n.da_ms)), NOTA_ALTA);
     }
     g.strokeStyle = colore("--bordo-comando");
     g.fillStyle = colore("--testo-secondario");
