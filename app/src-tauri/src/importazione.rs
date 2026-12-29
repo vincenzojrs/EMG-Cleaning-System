@@ -1,7 +1,7 @@
 //! I file scelti prima di diventare sessioni. Ogni metodo restituisce lo stato completo, già in
 //! italiano: la pagina disegna e basta. I file si aprono soltanto in lettura.
 
-use crate::logger::{leggi, proponi, ricomponi, FileLogger};
+use crate::logger::{durata_ms, leggi, proponi, ricomponi, FileLogger};
 use crate::sessione::{self, impronta, Esito, Origine};
 use jiff::civil::DateTime;
 use jiff::tz::{AmbiguousOffset, TimeZone};
@@ -149,12 +149,6 @@ impl Ricomposta {
     fn durata_ms(&self) -> i64 {
         durata_ms(&self.logger.campioni)
     }
-}
-
-fn durata_ms(campioni: &[crate::logger::Campione]) -> i64 {
-    campioni.first().zip(campioni.last()).map_or(0, |(p, u)| {
-        i64::from(u.tempo_ms) - i64::from(p.tempo_ms) + 10
-    })
 }
 
 fn durata(ms: i64) -> String {

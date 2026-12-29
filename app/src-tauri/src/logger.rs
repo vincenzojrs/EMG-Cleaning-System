@@ -319,7 +319,7 @@ fn avvio(f: &FileLogger) -> Option<(u32, u32)> {
     Some((e.campione, causa(e)?))
 }
 
-fn unisci(file: &[&FileLogger]) -> Accensione {
+pub fn unisci(file: &[&FileLogger]) -> Accensione {
     let mut tutti: Vec<Campione> = file
         .iter()
         .flat_map(|f| f.campioni.iter().copied())
@@ -423,6 +423,13 @@ fn unisci(file: &[&FileLogger]) -> Accensione {
         intervallo_diversi: intervallo,
         avvisi,
     }
+}
+
+/// Dal primo campione alla fine dell'ultimo.
+pub fn durata_ms(campioni: &[Campione]) -> i64 {
+    campioni.first().zip(campioni.last()).map_or(0, |(p, u)| {
+        i64::from(u.tempo_ms) - i64::from(p.tempo_ms) + PERIODO_MS
+    })
 }
 
 /// Ora del primo campione, sapendo che il campione `indice` è delle `ora_ms`. Se quel campione
