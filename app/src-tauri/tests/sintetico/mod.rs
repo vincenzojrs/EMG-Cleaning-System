@@ -94,3 +94,11 @@ pub fn notte(seme: u64) -> Vec<(String, String)> {
         .map(|(n, testo)| (format!("EMG{n:03}.CSV"), testo))
         .collect()
 }
+
+/// Cartella temporanea vuota, diversa per ogni test.
+pub fn cartella_di_prova(nome: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("emgpap-{}-{nome}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
