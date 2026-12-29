@@ -667,7 +667,7 @@ const vistaGrafico = {};
       const x = evento.clientX - tela.getBoundingClientRect().left - SINISTRA;
       return x >= 0 && x <= largo(tela);
     },
-    vai,
+    zoom: vai,
     sposta,
     fissa,
     libera: () => {

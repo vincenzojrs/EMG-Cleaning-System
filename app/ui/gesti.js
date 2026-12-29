@@ -25,7 +25,7 @@
         trascino.mosso = true;
         if (trascino.sposta) {
           const [da, a] = trascino.vista;
-          g.vai(da - ((evento.clientX - trascino.x) / g.largo(tela)) * (a - da), a - da, false);
+          g.zoom(da - ((evento.clientX - trascino.x) / g.largo(tela)) * (a - da), a - da, false);
         } else {
           trascino.a = g.istante(tela, evento, trascino.disegnato);
           g.seleziona([Math.min(trascino.da, trascino.a), Math.max(trascino.da, trascino.a)]);
@@ -41,7 +41,7 @@
       const [da, a] = [Math.min(fatto.da, fatto.a), Math.max(fatto.da, fatto.a)];
       if (!fatto.mosso) g.scegli(fatto.da);
       /* Con la nota o la prova aperta il tratto è loro; altrimenti ingrandisce. */
-      else if (!g.trascinato(da, a, fatto.disegnato.a_ms)) g.vai(da, a - da);
+      else if (!g.trascinato(da, a, fatto.disegnato.a_ms)) g.zoom(da, a - da);
     });
     tela.addEventListener("pointercancel", () => {
       trascino = null;
