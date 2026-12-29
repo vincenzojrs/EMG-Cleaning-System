@@ -27,7 +27,8 @@ pub struct FileLogger {
 
 const COLONNE: &str = "campione,tempo_ms,mV";
 const PERIODO_MS: i64 = 10;
-const TOLLERANZA_MS: i64 = 1000;
+/// Il logger riscrive al massimo un blocco di 2048 byte: non più di tante righe.
+const RIGHE_RISCRITTE: usize = 230;
 /// Due volte il buffer del logger (4096 campioni).
 const MARGINE_ORA: u32 = 2 * 4096;
 
@@ -224,22 +225,16 @@ fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
                 .iter()
                 .enumerate()
                 .filter(|(_, g)| avvio(file[g[0]]).is_some_and(|a| a.1 == causa));
+            // Causa e tempi non bastano: servono campioni ripetuti.
             if da == 0 {
-                // Errore nel primo blocco: anche il file nuovo riparte da zero.
-                candidati.find(|(_, g)| ripete(file, g, f)).map(|c| c.0)
+                // Errore nel primo blocco: anche il file nuovo riparte da zero, tutto uguale.
+                candidati
+                    .find(|(_, g)| prova(file, g, f) == Some(0))
+                    .map(|c| c.0)
             } else {
                 candidati
-                    // Se i campioni in comune sono per lo più diversi è un'altra accensione;
-                    // pochi diversi sono un file rovinato.
-                    .filter(|(_, g)| {
-                        let (uguali, diversi) = confronto(file, g, f);
-                        diversi <= uguali && coerente(file, g, f)
-                    })
-                    .min_by_key(|(_, g)| {
-                        let fine = g.iter().filter_map(|&j| file[j].campioni.last());
-                        let fine = fine.map(|c| c.campione).max().unwrap_or(0);
-                        (!ripete(file, g, f), fine.abs_diff(da))
-                    })
+                    .filter_map(|(n, g)| Some((n, prova(file, g, f)?)))
+                    .min_by_key(|&(_, diversi)| diversi > 0)
                     .map(|c| c.0)
             }
         });
@@ -252,50 +247,45 @@ fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
     gruppi
 }
 
-/// `f` ha campioni in comune con l'accensione, tutti identici.
-fn ripete(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> bool {
-    let (uguali, diversi) = confronto(file, gruppo, f);
-    uguali > 0 && diversi == 0
-}
-
-/// Quanti campioni di `f` con un indice già presente nell'accensione sono uguali e quanti no.
-fn confronto(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> (usize, usize) {
+/// Se i campioni ripetuti provano che `f` continua l'accensione, quanti di quelli in comune
+/// sono diversi. Pochi diversi sono un file rovinato, la maggioranza un'altra accensione.
+fn prova(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> Option<usize> {
+    let gruppo = || gruppo.iter().map(|&j| &file[j].campioni);
+    // La copia di un file è la stessa accensione, per quanto sia lunga.
+    if !f.campioni.is_empty() && gruppo().any(|altri| *altri == f.campioni) {
+        return Some(0);
+    }
+    let primo = gruppo()
+        .filter_map(|a| a.first())
+        .map(|c| c.campione)
+        .min()?;
+    let ultimo = gruppo()
+        .filter_map(|a| a.last())
+        .map(|c| c.campione)
+        .max()?;
+    let inizio = f.campioni.partition_point(|c| c.campione < primo);
     let (mut uguali, mut diversi) = (0, 0);
-    for &j in gruppo {
-        let altri = &file[j].campioni;
-        let fine = altri.last().map_or(0, |c| c.campione);
-        for c in f.campioni.iter().take_while(|c| c.campione <= fine) {
+    for c in f.campioni[inizio..]
+        .iter()
+        .take_while(|c| c.campione <= ultimo)
+    {
+        let mut uguale = None;
+        for altri in gruppo() {
             if let Ok(k) = altri.binary_search_by_key(&c.campione, |a| a.campione) {
-                if altri[k] == *c {
-                    uguali += 1;
-                } else {
-                    diversi += 1;
-                }
+                uguale = Some(uguale == Some(true) || altri[k] == *c);
             }
         }
+        match uguale {
+            Some(true) => uguali += 1,
+            Some(false) => diversi += 1,
+            None => {}
+        }
+        // Ci si ferma appena l'esito non può più cambiare.
+        if uguali + diversi > RIGHE_RISCRITTE || diversi > RIGHE_RISCRITTE / 2 {
+            return None;
+        }
     }
-    (uguali, diversi)
-}
-
-/// Il primo campione di `f` sta alla distanza di tempo giusta (10 ms per campione, entro 1 s)
-/// dal campione più vicino dell'accensione.
-fn coerente(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> bool {
-    let Some(primo) = f.campioni.first() else {
-        return false;
-    };
-    let vicino = gruppo
-        .iter()
-        .flat_map(|&j| {
-            let altri = &file[j].campioni;
-            let k = altri.partition_point(|c| c.campione < primo.campione);
-            altri[k.saturating_sub(1)..(k + 1).min(altri.len())].iter()
-        })
-        .min_by_key(|c| c.campione.abs_diff(primo.campione));
-    vicino.is_some_and(|v| {
-        let tempo = i64::from(primo.tempo_ms) - i64::from(v.tempo_ms);
-        let campioni = i64::from(primo.campione) - i64::from(v.campione);
-        (tempo - campioni * PERIODO_MS).abs() <= TOLLERANZA_MS
-    })
+    (uguali > 0 && diversi <= uguali).then_some(diversi)
 }
 
 /// Ordine dei nomi: la lunghezza prima, così EMG1000 viene dopo EMG999.
@@ -365,17 +355,14 @@ fn unisci(file: &[&FileLogger]) -> Accensione {
             ));
         }
     }
-    // I file sono in ordine di scrittura: senza un campione ripetuto l'unione è solo coerenza
-    // di causa e tempi.
-    let indici: Vec<usize> = (0..file.len()).collect();
-    for (i, f) in file.iter().enumerate().skip(1) {
-        if confronto(file, &indici[..i], f).0 == 0 {
-            avvisi.push(format!(
-                "{}: nessun campione ripetuto identico, l'unione è dedotta dai tempi e va \
-                 controllata.",
-                f.nome
-            ));
-        }
+    // Il primo file è quello con cui l'accensione comincia: se riparte da un campione
+    // maggiore di 0, quello che c'era prima non c'è o non è provato.
+    if let Some(f) = file.first().filter(|f| avvio(f).is_some_and(|a| a.0 > 0)) {
+        avvisi.push(format!(
+            "{}: l'inizio di questa accensione manca, o non è stato unito perché nessun \
+             campione ripetuto lo prova. Da controllare.",
+            f.nome
+        ));
     }
     if let Some((da, a)) = intervallo {
         avvisi.push(format!(

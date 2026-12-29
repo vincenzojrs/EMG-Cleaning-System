@@ -91,3 +91,17 @@ pub fn ricomponi(file: &[&FileLogger]) -> Vec<Accensione>    // anche dopo uno s
 - Provato solo con dati sintetici: il file vero lo provi tu alla fine, come deciso.
 - Se si riusano numeri vecchi, un riavvio con causa diversa da 1 può essere proposto con la notte sbagliata: si corregge spostando il file.
 - Per tornare indietro si annulla la PR: l'app non usa ancora questo modulo.
+
+## Modifica del 29/12/2026: la scelta 1 è sostituita
+
+In parole semplici: due file si uniscono solo se ripetono campioni che lo provano. Cause e tempi simili non bastano più.
+
+Il proprietario ha sostituito la scelta 1 con queste regole:
+
+1. Serve la stessa causa di avvio e almeno un campione identico in comune, con quelli diversi non in maggioranza. Non si sceglie più l'accensione che finisce più vicino.
+2. Con più di 230 campioni in comune non è un blocco riscritto e non si unisce, anche se `avvio` è 0. Fa eccezione la copia di un file, con campioni tutti uguali.
+3. Se un file con `avvio` maggiore di 0 resta il primo della sua accensione, un avviso dice che l'inizio manca o non è provato.
+
+La scelta 2 resta (con `avvio` 0 i campioni in comune devono essere tutti identici). La proposta delle registrazioni non cambia: causa 1 nuova, le altre la stessa notte.
+
+Conseguenza: se la scrittura fallita non lascia nessuna riga nel primo file, i due file non si uniscono.

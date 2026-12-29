@@ -176,11 +176,11 @@ fn buco_tra_i_file_e_nomi_in_ordine_inverso() {
     let primo = letto("EMG007.CSV", &file(1, 1, 0..300));
     let terzo = letto("EMG003.CSV", &file(1, 1, 60_000..60_300));
     let secondo = letto("EMG002.CSV", &file(1, 1, 30_000..30_300));
-    let a = una(&[&secondo, &terzo, &primo]);
-    assert_eq!(a.campioni.len(), 900);
-    assert_eq!(a.campioni[300].campione, 30_000);
-    assert!(a.campioni.windows(2).all(|c| c[0].campione < c[1].campione));
-    assert_eq!(a.doppioni_identici, 0);
+    // Nessun campione ripetuto: causa e tempi non bastano, restano tre accensioni.
+    let a = ricomponi(&[&secondo, &terzo, &primo]);
+    let inizi: Vec<u32> = a.iter().map(|a| a.campioni[0].campione).collect();
+    assert_eq!(inizi, [30_000, 60_000, 0]);
+    assert!(a.iter().all(|a| a.campioni.len() == 300));
 }
 
 #[test]
@@ -221,7 +221,7 @@ fn una_ripartenza_con_causa_o_tempi_diversi_non_si_unisce() {
         letto("EMG001.CSV", &testo)
     };
     assert_eq!(ricomponi(&[&primo, &tempi(1001)]).len(), 2);
-    assert_eq!(ricomponi(&[&primo, &tempi(1000)]).len(), 1);
+    assert_eq!(ricomponi(&[&primo, &tempi(1000)]).len(), 2);
 }
 
 #[test]
@@ -233,10 +233,11 @@ fn tra_due_accensioni_uguali_vale_quella_che_il_file_ripete() {
     let a = ricomponi(&[&prima, &dopo, &ripresa]);
     assert_eq!(a.len(), 2);
     assert_eq!((a[0].campioni.len(), a[0].doppioni_identici), (900, 50));
-    // Senza campioni in comune, vale l'accensione che finisce più vicino.
+    // Senza campioni in comune non si indovina: la ripresa resta a sé.
     let ripresa = letto("EMG002.CSV", &file(1, 5, 620..900));
     let a = ricomponi(&[&prima, &dopo, &ripresa]);
-    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (880, 560));
+    let lunghezze: Vec<usize> = a.iter().map(|a| a.campioni.len()).collect();
+    assert_eq!(lunghezze, [600, 560, 280]);
 }
 
 #[test]
@@ -412,7 +413,13 @@ fn evento_scritto_nel_file_prima_del_suo_campione() {
         "EMG000.CSV",
         &(file(1, 1, 0..300) + &evento("marcatore", 300, 0)),
     );
+    // Senza campioni ripetuti l'evento resta col suo indice nel file in cui è scritto.
     let secondo = letto("EMG001.CSV", &file(1, 1, 300..600));
+    let a = ricomponi(&[&primo, &secondo]);
+    assert_eq!(a.len(), 2);
+    assert_eq!(marcatori(&a[0]), [300]);
+    // Con un campione ripetuto l'evento si trova sul suo campione.
+    let secondo = letto("EMG001.CSV", &file(1, 1, 299..600));
     let a = una(&[&primo, &secondo]);
     assert_eq!(marcatori(&a), [300]);
     assert_eq!(a.campioni.len(), 600);
@@ -474,18 +481,22 @@ fn ripresa_con_campioni_in_maggioranza_diversi_non_si_unisce() {
     let seconda = letto("EMG001.CSV", &file(2, 1, 0..1000));
     let ripresa = letto("EMG002.CSV", &file(2, 1, 2000..3000));
     let a = ricomponi(&[&prima, &seconda, &ripresa]);
+    // Non ripete nulla della seconda notte: resta a sé.
+    let lunghezze: Vec<usize> = a.iter().map(|a| a.campioni.len()).collect();
+    assert_eq!(lunghezze, [2050, 1000, 1000]);
+    // Con un blocco ripetuto va alla seconda notte, non alla prima.
+    let ripresa = letto("EMG002.CSV", &file(2, 1, 950..3000));
+    let a = ricomponi(&[&prima, &seconda, &ripresa]);
     assert_eq!(a.len(), 2);
-    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (2050, 2000));
+    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (2050, 3000));
     assert_eq!(a[0].doppioni_diversi + a[1].doppioni_diversi, 0);
 }
 
 #[test]
-fn unione_senza_campioni_ripetuti_avvisa_che_e_dedotta() {
+fn senza_campioni_ripetuti_non_si_unisce() {
     let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
     let dopo_un_buco = letto("EMG001.CSV", &file(1, 1, 1000..1300));
-    let a = una(&[&primo, &dopo_un_buco]);
-    assert_eq!(a.avvisi.len(), 1, "{:?}", a.avvisi);
-    assert!(a.avvisi[0].contains("EMG001.CSV") && a.avvisi[0].contains("dedotta"));
+    assert_eq!(ricomponi(&[&primo, &dopo_un_buco]).len(), 2);
     // Con un campione ripetuto identico l'unione è provata.
     let ripresa = letto("EMG001.CSV", &file(1, 1, 299..600));
     assert!(una(&[&primo, &ripresa]).avvisi.is_empty());
@@ -512,7 +523,8 @@ fn un_file_senza_campioni_non_sposta_la_notte_del_riavvio() {
 #[test]
 fn ora_mac_lontano_dai_campioni_avvisa() {
     let avvisi = |campione: u32| {
-        let testo = file(1, 1, 10_000..10_300) + &evento("ora_mac", campione, ORA);
+        let testo =
+            intestazione(0, 1) + &righe(1, 10_000..10_300) + &evento("ora_mac", campione, ORA);
         una(&[&letto("EMG000.CSV", &testo)]).avvisi
     };
     // Il buffer del logger è di 4096 campioni: fino al doppio non si avvisa.
@@ -535,4 +547,77 @@ fn evento_con_il_commento_rovinato_contato() {
     // Le righe di intestazione, vere, non si contano.
     assert_eq!(letto.scartate, 1);
     assert_eq!(letto.campioni.len(), 3);
+}
+
+#[test]
+fn oltre_230_campioni_in_comune_non_e_una_riscrittura() {
+    let quante = |a: String, b: String| {
+        ricomponi(&[&letto("EMG000.CSV", &a), &letto("EMG001.CSV", &b)]).len()
+    };
+    // In 2048 byte non stanno più di 230 righe.
+    let primo = file(1, 1, 0..1000);
+    assert_eq!(quante(primo.clone(), file(1, 1, 770..1200)), 1);
+    assert_eq!(quante(primo, file(1, 1, 769..1200)), 2);
+    // Anche quando il file nuovo riparte da zero.
+    assert_eq!(quante(file(1, 1, 0..230), file(1, 1, 0..600)), 1);
+    assert_eq!(quante(file(1, 1, 0..231), file(1, 1, 0..600)), 2);
+}
+
+#[test]
+fn errori_ripetuti_nel_primo_blocco_contano_ogni_campione_una_volta() {
+    let file = [
+        letto("EMG000.CSV", &file(1, 1, 0..140)),
+        letto("EMG001.CSV", &file(1, 1, 0..150)),
+        letto("EMG002.CSV", &file(1, 1, 0..600)),
+    ];
+    let a = una(&[&file[0], &file[1], &file[2]]);
+    assert_eq!(a.campioni.len(), 600);
+}
+
+#[test]
+fn la_copia_di_un_file_si_unisce_anche_se_lunga() {
+    for inizio in [0, 5000] {
+        let primo = letto("EMG000.CSV", &file(1, 1, inizio..inizio + 1000));
+        let copia = letto("EMG001.CSV", &file(1, 1, inizio..inizio + 1000));
+        let a = una(&[&primo, &copia]);
+        assert_eq!((a.campioni.len(), a.doppioni_identici), (1000, 1000));
+    }
+}
+
+#[test]
+fn accensione_senza_inizio_avvisa() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let senza_prova = letto("EMG001.CSV", &file(1, 1, 1000..1300));
+    let a = ricomponi(&[&primo, &senza_prova]);
+    assert!(a[0].avvisi.is_empty());
+    assert_eq!(a[1].avvisi.len(), 1, "{:?}", a[1].avvisi);
+    let avviso = &a[1].avvisi[0];
+    assert!(
+        avviso.contains("EMG001.CSV") && avviso.contains("inizio") && avviso.contains("controll"),
+        "{avviso}"
+    );
+}
+
+/// Solo a mano, come sopra: la proposta con molti file.
+#[test]
+#[ignore]
+fn tempo_della_proposta_con_molti_file() {
+    let misura = |cosa: &str, file: Vec<FileLogger>, attese: usize| {
+        let inizio = std::time::Instant::now();
+        let gruppi = proponi(&file);
+        println!("{cosa}: proponi {:?}", inizio.elapsed());
+        assert_eq!(gruppi.len(), attese);
+    };
+    let molti = |quanti: u64, campioni: std::ops::Range<u32>| -> Vec<FileLogger> {
+        (0..quanti)
+            .map(|n| {
+                let testo = file(n + 1, 1, campioni.clone());
+                letto(&format!("EMG{n:03}.CSV"), &testo)
+            })
+            .collect()
+    };
+    misura("10 notti di 8 ore", molti(10, 0..2_880_000), 10);
+    misura("1000 file da zero", molti(1000, 0..300), 1000);
+    // Il caso peggiore: riprese sugli stessi indici, tutte da confrontare tra loro.
+    misura("1000 riprese", molti(1000, 1000..1300), 1000);
 }
