@@ -5,6 +5,7 @@ import io
 import math
 import os
 import random
+import re
 import tempfile
 import unittest
 
@@ -153,6 +154,84 @@ class Lettura(unittest.TestCase):
         self.assertEqual(r["finestre_valide"], 2)
 
 
+def finestre(*gruppi):
+    """gruppi di (quante, finestra): finestre di 1 s, ognuna una funzione dell'indice o un livello."""
+    return [f(i) if callable(f) else f for quante, f in gruppi for _ in range(quante) for i in range(HZ)]
+
+
+def alterna(a, b):
+    return lambda i: a if i % 2 else b
+
+
+def onda(semiperiodi):
+    """Sempre sopra 1000 mV: più semiperiodi, meno somiglianza tra vicini."""
+    return lambda i: 1150 if (i * semiperiodi // HZ) % 2 else 1050
+
+
+class Regole(unittest.TestCase):
+    def test_percentili_su_dati_noti(self):
+        r = riepiloga(csv(range(1001, 1201)))
+        self.assertEqual(r["percentili"], {5: 1010, 25: 1050, 50: 1100, 75: 1150, 95: 1190})
+
+    def test_salto_di_campione_con_intervallo_regolare(self):
+        righe = ["campione,tempo_ms,mV\n"]
+        righe += [riga(i + (i >= 150), 10 * i, RIPOSO) for i in range(300)]
+        r = riepiloga(righe)
+        self.assertEqual((r["pause"], r["finestre_valide"]), (1, 2))
+
+    def test_intervallo_oltre_15_ms(self):
+        for intervallo, pause in ((15, 0), (16, 1)):
+            with self.subTest(intervallo):
+                righe = ["campione,tempo_ms,mV\n"]
+                righe += [riga(i, 10 * i + (intervallo - 10) * (i >= 100), RIPOSO) for i in range(200)]
+                self.assertEqual(riepiloga(righe)["pause"], pause)
+
+    def test_riposo_per_blocchi_di_60_secondi(self):
+        r = riepiloga(csv(finestre((30, 1000), (25, 1100), (5, 1000), (30, 1400), (25, 1500), (5, 1400))))
+        self.assertEqual(r["finestre_attive"], 50)
+        self.assertEqual(r["asimmetria"], 1)
+
+    def test_dieci_finestre_attive_bastano_nove_no(self):
+        for attive, esito in ((9, "dati insufficienti"), (10, "inviluppo")):
+            with self.subTest(attive):
+                r = riepiloga(csv(finestre((40, 1000), (attive, 1100))))
+                self.assertEqual((r["finestre_attive"], r["esito"]), (attive, esito))
+
+    def test_attiva_oltre_tre_volte_lo_scostamento_mediano(self):
+        # A riposo lo scostamento è 4 mV: la soglia è 12, esclusa.
+        r = riepiloga(csv(finestre((40, alterna(996, 1004)), (10, 1013), (5, 1012), (5, 1011))))
+        self.assertEqual(r["finestre_attive"], 10)
+
+    def test_attiva_da_5_mv(self):
+        r = riepiloga(csv(finestre((40, 1000), (10, 1005), (10, 1004))))
+        self.assertEqual(r["finestre_attive"], 10)
+
+    def test_soglia_di_somiglianza_dell_inviluppo(self):
+        for semiperiodi, esito in ((16, "incerto"), (14, "inviluppo")):
+            with self.subTest(semiperiodi):
+                r = riepiloga(csv(finestre((40, 1000), (10, onda(semiperiodi)))))
+                self.assertEqual(r["asimmetria"], 1)
+                self.assertAlmostEqual(r["somiglianza"], 0.7, delta=0.04)
+                self.assertEqual(r["esito"], esito)
+
+    def test_soglia_di_asimmetria_del_grezzo(self):
+        for sopra, sotto, asimmetria, esito in ((125, 75, 0.25, "grezzo"), (135, 65, 0.35, "incerto"),
+                                                (75, 125, -0.25, "grezzo"), (65, 135, -0.35, "incerto")):
+            with self.subTest(asimmetria):
+                r = riepiloga(csv(finestre((40, 1000), (10, alterna(1000 + sopra, 1000 - sotto)))))
+                self.assertAlmostEqual(r["asimmetria"], asimmetria)
+                self.assertEqual(r["esito"], esito)
+
+    def test_riavvio_separa_i_blocchi_del_riposo(self):
+        prima = finestre((30, 1000), (10, 1100))
+        dopo = finestre((30, 1400), (10, 1500))
+        # La numerazione prosegue: a spezzare resta solo il tempo che torna indietro.
+        righe = csv(prima) + [riga(len(prima) + i, 6000 + 10 * i, v) for i, v in enumerate(dopo)]
+        r = riepiloga(righe)
+        self.assertEqual((r["pause"], r["durata_pause_s"]), (1, 0))
+        self.assertEqual(r["finestre_attive"], 20)
+
+
 class SenzaTratti(unittest.TestCase):
     def test_intestazione_valida_ma_nessuna_finestra(self):
         casi = {"un solo campione": [(0, 0)],
@@ -183,6 +262,17 @@ class Programma(unittest.TestCase):
                 self.assertEqual(f.readlines(), righe)
         self.assertEqual(codice, 0)
         self.assertIn("Esito: grezzo", uscita)
+        # Sono ammesse solo queste righe: anche un valore in mV stampato da solo farebbe fallire.
+        n, m = r"-?\d+\.\d\d", r"\d+"
+        ammesse = [rf"Percentile {p} \(mV\): {m}" for p in (5, 25, 50, 75, 95)] + [
+            f"Asimmetria: {n}", f"Somiglianza: {n}", rf"Frequenza reale \(Hz\): {n}",
+            rf"Pause: {m}, durata totale \(s\): {n}", f"Righe scartate: {m}",
+            f"Finestre valide: {m}, escluse: {m}, attive: {m}", "Esito: grezzo"]
+        stampate = uscita.splitlines()
+        self.assertEqual(len(stampate), len(ammesse))
+        for stampata, forma in zip(stampate, ammesse):
+            self.assertTrue(re.fullmatch(forma, stampata), "riga non ammessa")
+        self.assertEqual(errori, "")
         for vietato in ["nome-riservato", cartella, "1766268000000", "ora_mac"] + [r.strip() for r in righe[4:]]:
             self.assertNotIn(vietato, uscita + errori)
 
