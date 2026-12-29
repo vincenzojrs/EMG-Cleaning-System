@@ -2,8 +2,8 @@
 mod sintetico;
 
 use emgpap::sessione::{
-    apri, crea, elenco, fine_ms, impronta, scrivi_attivita, scrivi_prova, Accensione, Esito,
-    Originale, Origine, Regolazione, Salvata, Sessione,
+    apri, crea, elenco, fine_ms, impronta, scrivi_attivita, Accensione, Esito, Originale, Origine,
+    Regolazione, Salvata, Sessione,
 };
 use sintetico::{cartella_di_prova, file, guasto};
 use std::fs;
@@ -65,12 +65,7 @@ fn contenuto_esatto_della_cartella() {
     let dir = destinazione.join(&nome);
     assert_eq!(
         voci(&dir),
-        [
-            "annotations.csv",
-            "decisioni.json",
-            "originali",
-            "sessione.json"
-        ]
+        ["annotations.csv", "originali", "sessione.json"]
     );
     assert_eq!(voci(&dir.join("originali")), ["EMG012.CSV", "EMG013.CSV"]);
     for (nome, testo) in [("EMG012.CSV", "abc"), ("EMG013.CSV", "hello")] {
@@ -84,10 +79,6 @@ fn contenuto_esatto_della_cartella() {
     assert_eq!(
         letto("annotations.csv"),
         "start_unix_ns,type,end_unix_ns,value,quality,segment\n"
-    );
-    assert_eq!(
-        letto("decisioni.json"),
-        "{\"versione\":1,\"decisioni\":[]}\n"
     );
     let atteso = format!(
         r#"{{
@@ -443,82 +434,6 @@ fn json(testo: &str) -> serde_json::Value {
     serde_json::from_str(testo).unwrap()
 }
 
-#[test]
-fn la_prova_si_scrive_si_rilegge_e_si_toglie() {
-    let (destinazione, nome) = breve(&cartella_di_prova("prova"));
-    let file = destinazione.join(&nome).join("sessione.json");
-    // Un campo di una versione futura resta.
-    let mut prima = json(&fs::read_to_string(&file).unwrap());
-    prima["futuro"] = serde_json::json!({"a": [1, "due"]});
-    fs::write(&file, prima.to_string()).unwrap();
-    let letta = apri(&destinazione, &nome).unwrap();
-    assert_eq!(letta.prova, Ok(Vec::new()));
-
-    let dir = destinazione.join(&nome);
-    let scritto = scrivi_prova(&dir, &letta.testo, &TRATTI).unwrap();
-    assert_eq!(fs::read_to_string(&file).unwrap(), scritto);
-    let mut attesa = prima.clone();
-    attesa["prova_massimo"] = serde_json::json!([
-        {"inizio_unix_ns": "1768511700000000000", "fine_unix_ns": "1768511704000000000"},
-        {"inizio_unix_ns": "1768511730000000000", "fine_unix_ns": "1768511734500000000"},
-    ]);
-    assert_eq!(json(&scritto), attesa);
-    assert_eq!(
-        apri(&destinazione, &nome).unwrap().prova,
-        Ok(TRATTI.to_vec())
-    );
-    assert_eq!(elenco(&destinazione).unwrap()[0].prova, Ok(TRATTI.to_vec()));
-    assert_eq!(voci(&dir).len(), 4, "nessun file temporaneo");
-
-    // Senza tratti il campo si toglie.
-    let tolta = scrivi_prova(&dir, &scritto, &[]).unwrap();
-    assert_eq!(json(&tolta), prima);
-}
-
-#[test]
-fn sessione_json_cambiato_o_non_scrivibile_resta_com_e() {
-    let (sessioni, nome) = breve(&cartella_di_prova("prova_protetta"));
-    let dir = sessioni.join(&nome);
-    let file = dir.join("sessione.json");
-    let letto = apri(&sessioni, &nome).unwrap().testo;
-    fs::write(&file, format!("{letto} ")).unwrap();
-    let errore = scrivi_prova(&dir, &letto, &TRATTI).unwrap_err();
-    assert!(errore.contains("è cambiato sul disco"), "{errore}");
-    assert_eq!(fs::read_to_string(&file).unwrap(), format!("{letto} "));
-    fs::write(&file, &letto).unwrap();
-    // Al posto del file temporaneo c'è una cartella: non si scrive.
-    fs::create_dir(dir.join(".sessione.json.tmp")).unwrap();
-    let errore = scrivi_prova(&dir, &letto, &TRATTI).unwrap_err();
-    assert!(errore.starts_with("Non riesco a scrivere"), "{errore}");
-    assert_eq!(fs::read_to_string(&file).unwrap(), letto);
-}
-
-#[test]
-fn una_prova_illeggibile_non_ferma_l_apertura_e_non_si_sovrascrive() {
-    let (sessioni, nome) = breve(&cartella_di_prova("prova_rovinata"));
-    let dir = sessioni.join(&nome);
-    let file = dir.join("sessione.json");
-    let buono = json(&fs::read_to_string(&file).unwrap());
-    for rotta in [
-        serde_json::json!("x"),
-        serde_json::json!(null),
-        serde_json::json!([{"inizio_unix_ns": "1"}]),
-        serde_json::json!([{"inizio_unix_ns": 1, "fine_unix_ns": 2}]),
-        serde_json::json!([{"inizio_unix_ns": "a", "fine_unix_ns": "2"}]),
-    ] {
-        let mut json = buono.clone();
-        json["prova_massimo"] = rotta.clone();
-        fs::write(&file, json.to_string()).unwrap();
-        let letta = apri(&sessioni, &nome).unwrap();
-        assert!(letta.prova.is_err(), "{rotta}");
-        for tratti in [&TRATTI[..], &[]] {
-            let errore = scrivi_prova(&dir, &letta.testo, tratti).unwrap_err();
-            assert!(errore.contains("prova_massimo"), "{errore}");
-        }
-        assert_eq!(fs::read_to_string(&file).unwrap(), json.to_string());
-    }
-}
-
 /// Regolazione del pad e due tratti cancellati, come si salvano in una sessione.
 fn salvata() -> Salvata {
     Salvata {
@@ -554,6 +469,7 @@ fn le_attivita_si_scrivono_e_si_rileggono() {
         apri(&destinazione, &nome).unwrap().attivita,
         Ok(Some(salvata()))
     );
+    assert_eq!(voci(&dir).len(), 3, "nessun file temporaneo");
 }
 
 #[test]

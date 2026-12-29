@@ -224,3 +224,29 @@ fn una_stretta_accanto_a_un_bordo_si_vede_per_intero() {
         [attivita(0, 10_000, 120), attivita(60_000, 70_000, 120)]
     );
 }
+
+#[test]
+fn i_difetti_non_entrano_nel_riposo() {
+    // Dieci minuti staccati.
+    let mut mv = vec![1380; 1200 * SECONDO];
+    mv[300 * SECONDO..900 * SECONDO].fill(2750);
+    let p = punti(mv);
+    let r = riposo(&p, &difetti::trova(&p, &[]), &[]);
+    let in_secondi = [0, 298, 600, 902, 1199].map(|s| r[s * SECONDO]);
+    assert_eq!(
+        in_secondi,
+        [Some(1380), Some(1380), None, Some(1380), Some(1380)]
+    );
+}
+
+#[test]
+fn con_pochi_campioni_buoni_vale_il_riposo_piu_vicino() {
+    // 100 s a 1380, 100 s saturi in basso, 2 s buoni a 1500 e altri 100 s saturi.
+    let mut mv = vec![1380; 100 * SECONDO];
+    mv.extend(vec![3; 100 * SECONDO]);
+    mv.extend(vec![1500; 2 * SECONDO]);
+    mv.extend(vec![3; 100 * SECONDO]);
+    let p = punti(mv);
+    let r = riposo(&p, &difetti::trova(&p, &[]), &[]);
+    assert_eq!(r[201 * SECONDO], Some(1380));
+}

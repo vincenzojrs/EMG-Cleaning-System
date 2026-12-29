@@ -1,4 +1,4 @@
-//! Difetti del segnale, riposo che si sposta lentamente e valori corretti. Solo funzioni:
+//! Difetti del segnale e percentile mobile dei campioni buoni. Solo funzioni:
 //! il file originale resta com'è e tutto si ricalcola a ogni apertura.
 
 /// Da qui in su gli elettrodi sono staccati.
@@ -12,13 +12,8 @@ const SATURO_ALTO_MV: i16 = 3000;
 const SALTO_MV: i32 = 200;
 const VICINI_MV: i32 = 50;
 const PERIODO_MS: i64 = 10;
-/// Riposo: il 10° percentile dei campioni buoni in una finestra centrata, ogni secondo.
-const FINESTRA_MS: i64 = 60_000;
+/// Il percentile mobile dà un valore ogni secondo.
 const PASSO_MS: i64 = 1000;
-const PERCENTILE: usize = 10;
-/// Metà finestra: con meno campioni buoni il percentile non vale.
-const BUONI_MINIMI: usize = 3000;
-
 /// Un campione con la sua ora; `tratto` cambia a ogni buco.
 #[derive(Debug, Clone, Copy)]
 pub struct Punto {
@@ -144,21 +139,16 @@ pub fn con_persi(mut difetti: Vec<Difetto>, persi: &[(i64, i64)]) -> Vec<Difetto
 }
 
 /// Un valore ogni secondo dal primo campione; vuoto se nessuna finestra è valida.
-pub struct Riposo {
+pub(crate) struct Mobile {
     inizio_ms: i64,
     valori: Vec<i16>,
 }
 
-impl Riposo {
-    pub fn a(&self, ms: i64) -> Option<i16> {
+impl Mobile {
+    pub(crate) fn a(&self, ms: i64) -> Option<i16> {
         let secondo = usize::try_from((ms - self.inizio_ms) / PASSO_MS).unwrap_or(0);
         self.valori.get(secondo).or(self.valori.last()).copied()
     }
-}
-
-/// Dove la finestra ha meno di metà dei campioni vale il riposo valido più vicino.
-pub fn riposo(punti: &[Punto], difetti: &[Difetto]) -> Riposo {
-    mobile(punti, difetti, FINESTRA_MS, PERCENTILE, BUONI_MINIMI)
 }
 
 /// Il percentile dei campioni buoni in una finestra centrata, ogni secondo. Dove ce ne sono
@@ -169,7 +159,7 @@ pub(crate) fn mobile(
     finestra_ms: i64,
     percentile: usize,
     buoni_minimi: usize,
-) -> Riposo {
+) -> Mobile {
     let inizio_ms = punti.first().map_or(0, |p| p.ms);
     let ultimo_ms = punti.last().map_or(-PASSO_MS, |p| p.ms);
     let fuori = buoni(punti, difetti);
@@ -221,17 +211,8 @@ pub(crate) fn mobile(
             .min_by_key(|v| v.0.abs_diff(i))
             .map(|v| v.1)
     };
-    Riposo {
+    Mobile {
         inizio_ms,
         valori: (0..valori.len()).filter_map(vicino).collect(),
     }
-}
-
-/// Per ogni punto `mv - riposo`; `None` se difettoso o senza riposo.
-pub fn corretti(punti: &[Punto], difetti: &[Difetto], riposo: &Riposo) -> Vec<Option<i16>> {
-    punti
-        .iter()
-        .zip(buoni(punti, difetti))
-        .map(|(p, buono)| buono.then(|| riposo.a(p.ms)).flatten().map(|r| p.mv - r))
-        .collect()
 }

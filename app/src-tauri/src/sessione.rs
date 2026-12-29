@@ -1,7 +1,6 @@
 //! La cartella di sessione (formato persistente, versione 1). Gli originali si aprono in sola lettura.
 
 use crate::annotazioni::sostituisci;
-use crate::contrazioni::Regola;
 use crate::logger::{self, leggi, FileLogger};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -11,7 +10,6 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 pub(crate) const ANNOTAZIONI: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
-const DECISIONI: &str = "{\"versione\":1,\"decisioni\":[]}\n";
 
 /// Un file scelto: dove sta e com'era al momento della scelta.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -237,11 +235,7 @@ fn riempi(dir: &Path, sessione: &Sessione, json: &str) -> Result<(), String> {
     for o in &sessione.originali {
         copia(o, &originali)?;
     }
-    for (file, testo) in [
-        ("sessione.json", json),
-        ("annotations.csv", ANNOTAZIONI),
-        ("decisioni.json", DECISIONI),
-    ] {
+    for (file, testo) in [("sessione.json", json), ("annotations.csv", ANNOTAZIONI)] {
         scrivi(&dir.join(file), testo.as_bytes()).map_err(errore)?;
     }
     sincronizza(&originali).map_err(errore)?;
@@ -275,19 +269,7 @@ pub fn crea(cartella: &Path, sessione: &Sessione) -> Result<Esito, String> {
 
 const ROVINATA: &str = "sessione.json è rovinato o incompleto.";
 
-/// I tratti della prova di massima stretta, intervalli semiaperti in ms; oppure perché il
-/// campo c'è ma non si capisce.
-pub type Prova = Result<Vec<(i64, i64)>, &'static str>;
-
-const PROVA: &str = "prova_massimo";
-const PROVA_ILLEGGIBILE: &str =
-    "Il campo prova_massimo di sessione.json non si legge: non lo sovrascrivo.";
-const REGOLA: &str = "regola_contrazioni";
-const REGOLA_ILLEGGIBILE: &str = "Il campo regola_contrazioni di sessione.json non si legge: valgono i valori predefiniti e non lo sovrascrivo.";
-const REGOLA_NON_SCRITTA: &str =
-    "Non riesco a scrivere sessione.json: controlla spazio e permessi, poi riprova.";
 const CAMBIATA: &str = "sessione.json è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Chiudi la sessione e riaprila.";
-const PROVA_NON_SCRITTA: &str = "Non riesco a scrivere sessione.json. I tratti scelti restano a schermo: controlla spazio e permessi, poi riprova.";
 
 /// Lo scarto con l'orologio del PAP, in ns, da sommare ai tempi esportati; oppure perché il
 /// campo c'è ma non si capisce.
@@ -310,35 +292,6 @@ fn scarto(json: &serde_json::Value) -> Scarto {
         // Lo shift è a secondi interi: il resto non si potrebbe mostrare.
         .filter(|ns| ns % 1_000_000_000 == 0)
         .ok_or(SCARTO_ILLEGGIBILE)
-}
-
-fn prova(json: &serde_json::Value) -> Prova {
-    let Some(campo) = json.get(PROVA) else {
-        return Ok(Vec::new());
-    };
-    let ms = |ns: &serde_json::Value| Some(ns.as_str()?.parse::<i64>().ok()? / 1_000_000);
-    campo
-        .as_array()
-        .and_then(|tratti| {
-            tratti
-                .iter()
-                .map(|t| Some((ms(&t["inizio_unix_ns"])?, ms(&t["fine_unix_ns"])?)))
-                .collect()
-        })
-        .ok_or(PROVA_ILLEGGIBILE)
-}
-
-/// La regola di questa notte: senza il campo valgono i valori predefiniti.
-pub type RegolaLetta = Result<Regola, &'static str>;
-
-fn regola(json: &serde_json::Value) -> RegolaLetta {
-    let Some(campo) = json.get(REGOLA) else {
-        return Ok(Regola::default());
-    };
-    Regola::deserialize(campo)
-        .ok()
-        .filter(|r| r.controlla().is_ok())
-        .ok_or(REGOLA_ILLEGGIBILE)
 }
 
 /// I limiti del pad: soglia sopra il riposo e durata minima.
@@ -457,29 +410,6 @@ fn scrivi_campo(
     Ok(testo)
 }
 
-/// Riscrive solo `prova_massimo`. Restituisce il testo scritto.
-pub fn scrivi_prova(dir: &Path, letto: &str, tratti: &[(i64, i64)]) -> Result<String, String> {
-    let valore = (!tratti.is_empty()).then(|| {
-        tratti
-            .iter()
-            .map(|&(da, a)| serde_json::json!({"inizio_unix_ns": ns(da), "fine_unix_ns": ns(a)}))
-            .collect()
-    });
-    let leggibile = |json: &serde_json::Value| prova(json).map(drop);
-    scrivi_campo(dir, letto, (PROVA, valore), leggibile, PROVA_NON_SCRITTA)
-}
-
-/// Riscrive solo `regola_contrazioni`; i valori predefiniti non si scrivono.
-pub fn scrivi_regola(dir: &Path, letto: &str, nuova: &Regola) -> Result<String, String> {
-    nuova.controlla()?;
-    let valore = (*nuova != Regola::default())
-        .then(|| serde_json::to_value(nuova))
-        .transpose()
-        .map_err(|e| e.to_string())?;
-    let leggibile = |json: &serde_json::Value| regola(json).map(drop);
-    scrivi_campo(dir, letto, (REGOLA, valore), leggibile, REGOLA_NON_SCRITTA)
-}
-
 /// Riscrive solo `scarto_pap_ns`; lo scarto zero non si scrive.
 pub fn scrivi_scarto(dir: &Path, letto: &str, secondi: i64) -> Result<String, String> {
     if secondi.unsigned_abs() > SCARTO_MASSIMO_S as u64 {
@@ -521,8 +451,7 @@ fn leggi_json(dir: &Path) -> Result<Letta, String> {
     if json["versione"] != 1 {
         return Err(ROVINATA.into());
     }
-    let (prova, regola, scarto) = (prova(&json), regola(&json), scarto(&json));
-    let attivita = attivita(&json);
+    let (scarto, attivita) = (scarto(&json), attivita(&json));
     let scritta: Scritta = serde_json::from_value(json).map_err(|_| ROVINATA)?;
     let accensioni = scritta
         .accensioni
@@ -564,8 +493,6 @@ fn leggi_json(dir: &Path) -> Result<Letta, String> {
         Ok(Letta {
             sessione,
             unite: Vec::new(),
-            prova,
-            regola,
             scarto,
             attivita,
             testo,
@@ -646,7 +573,6 @@ pub struct Voce {
     pub sessione: Result<Sessione, String>,
     /// Fine dell'ultimo campione; assente se gli originali non si leggono.
     pub fine_ms: Option<i64>,
-    pub prova: Prova,
 }
 
 /// Nascoste (anche le temporanee) ed estranee non sono sessioni.
@@ -672,10 +598,7 @@ pub fn elenco(cartella: &Path) -> Result<Vec<Voce>, String> {
         if !e_sessione(&dir, &nome) {
             continue;
         }
-        let (sessione, prova) = match leggi_json(&dir) {
-            Ok(letta) => (Ok(letta.sessione), letta.prova),
-            Err(e) => (Err(e), Ok(Vec::new())),
-        };
+        let sessione = leggi_json(&dir).map(|letta| letta.sessione);
         let fine_ms = sessione
             .as_ref()
             .ok()
@@ -684,7 +607,6 @@ pub fn elenco(cartella: &Path) -> Result<Vec<Voce>, String> {
             nome,
             sessione,
             fine_ms,
-            prova,
         });
     }
     Ok(elenco)
@@ -695,8 +617,6 @@ pub fn elenco(cartella: &Path) -> Result<Vec<Voce>, String> {
 pub struct Letta {
     pub sessione: Sessione,
     pub unite: Vec<logger::Accensione>,
-    pub prova: Prova,
-    pub regola: RegolaLetta,
     pub scarto: Scarto,
     pub attivita: AttivitaLetta,
     /// `sessione.json` com'è stato letto.

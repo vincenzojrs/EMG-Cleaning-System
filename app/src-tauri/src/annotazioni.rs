@@ -44,7 +44,7 @@ pub struct Annotazioni {
     guasto: bool,
 }
 
-pub(crate) fn su_disco(file: &Path) -> io::Result<Option<Vec<u8>>> {
+fn su_disco(file: &Path) -> io::Result<Option<Vec<u8>>> {
     match fs::read(file) {
         Ok(contenuto) => Ok(Some(contenuto)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),

@@ -3,7 +3,6 @@
 mod sintetico;
 
 use emgpap::consultazione::{Consultazione, Genere};
-use emgpap::contrazioni::Esito as Parere;
 use emgpap::esportazione::{Annullamenti, Scelte};
 use emgpap::sessione::{crea, impronta, Accensione, Esito, Originale, Origine, Sessione};
 use jiff::tz::TimeZone;
@@ -17,14 +16,8 @@ use std::path::{Path, PathBuf};
 /// 15 gennaio 2026 alle 18:59:30 a Roma.
 const INIZIO: i64 = 1_768_499_970_000;
 
-const TUTTO: Scelte = Scelte {
-    normalizzato: true,
-    eventi: true,
-};
-const SOLO: Scelte = Scelte {
-    normalizzato: false,
-    eventi: false,
-};
+const TUTTO: Scelte = Scelte { eventi: true };
+const SOLO: Scelte = Scelte { eventi: false };
 
 /// Crea la sessione (un'accensione per file) e la apre.
 fn aperta(nome: &str, fuso: &str, gruppi: &[(String, i64)]) -> (Consultazione, PathBuf) {
@@ -193,83 +186,6 @@ fn un_tratto_nuovo_a_ogni_buco_e_quando_l_ora_si_scosta() {
     );
 }
 
-fn reali(byte: &[u8]) -> Vec<f32> {
-    byte.chunks(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-        .collect()
-}
-
-/// Un minuto di riposo a 1380 mV, con uno scatto di 1 s a 1400 e un distacco di 10 ms.
-fn con_uno_scatto() -> String {
-    valori((0..6000).map(|i| match i {
-        1000..1100 => 1400,
-        3000 => 2750,
-        i => 1380 + (i % 3) as i16 * 4,
-    }))
-}
-
-#[test]
-fn il_normalizzato_ha_il_metodo_nel_nome_e_nan_dove_manca() {
-    let (c, dir) = aperta("esp_norm", "Europe/Rome", &[(con_uno_scatto(), INIZIO)]);
-    let solo_originale = esporta(&c, &dir, SOLO).1;
-    assert_eq!(
-        manifest(&solo_originale)["channels"]
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
-    let (_, zip) = esporta(&c, &dir, TUTTO);
-    let m = manifest(&zip);
-    let canale = &m["channels"][1];
-    assert_eq!(canale["kind"], "regular");
-    assert_eq!(canale["dtype"], "float32");
-    assert_eq!(canale["unit"], "x");
-    assert_eq!(
-        canale["name"],
-        "EMG massetere normalizzato (volte il riposo)"
-    );
-    assert_eq!(canale["files"][0]["count"], 6000);
-    assert_eq!(
-        canale["files"][0]["sha256"],
-        impronta(&zip["normalizzato_001.bin"])
-    );
-    let letti = reali(&zip["normalizzato_001.bin"]);
-    assert_eq!(letti.len(), 6000);
-    // Il distacco, con 1 s per parte, è assenza e non zero.
-    assert!(letti[2900..3101].iter().all(|v| v.is_nan()));
-    assert_eq!(letti.iter().filter(|v| v.is_nan()).count(), 201);
-    // Riposo 1380, mediana dei corretti 4 mV: 20 mV sopra il riposo valgono 5.
-    assert_eq!(letti[1000], 5.0);
-    assert_eq!(letti[0], 0.0);
-}
-
-#[test]
-fn con_la_prova_il_normalizzato_e_in_percento() {
-    let (mut c, dir) = aperta("esp_prova", "Europe/Rome", &[(con_uno_scatto(), INIZIO)]);
-    c.salva_prova(&[(INIZIO + 10_000, INIZIO + 11_000)])
-        .unwrap();
-    let (_, zip) = esporta(&c, &dir, TUTTO);
-    let canale = &manifest(&zip)["channels"][1];
-    assert_eq!(canale["unit"], "%");
-    assert_eq!(
-        canale["name"],
-        "EMG massetere normalizzato (% del massimo volontario)"
-    );
-    assert_eq!(reali(&zip["normalizzato_001.bin"])[1000], 100.0);
-}
-
-#[test]
-fn senza_riposo_il_normalizzato_non_si_include() {
-    let (c, dir) = aperta(
-        "esp_senza_riposo",
-        "Europe/Rome",
-        &[(valori([1380; 100]), INIZIO)],
-    );
-    let (_, zip) = esporta(&c, &dir, TUTTO);
-    assert_eq!(manifest(&zip)["channels"].as_array().unwrap().len(), 1);
-}
-
 /// I nomi nella cartella, compresi i nascosti.
 fn elencati(dove: &Path) -> Vec<String> {
     let mut nomi: Vec<String> = fs::read_dir(dove)
@@ -421,13 +337,13 @@ fn notte_con_eventi() -> String {
     testo + &evento("marcatore", 2000, 0)
 }
 
-/// La notte con una contrazione confermata, una da rivedere e due note.
+/// La notte con due segnaposti, di cui uno cancellato, e due note.
 fn con_eventi(nome: &str) -> (Consultazione, PathBuf) {
     let (mut c, dir) = aperta(nome, "Europe/Rome", &[(notte_con_eventi(), INIZIO)]);
     let voci = c.voci().unwrap().voci;
-    let proposte: Vec<(i64, i64)> = voci.iter().filter_map(|v| v.contrazione).collect();
-    assert_eq!(proposte.len(), 2);
-    c.decidi(&proposte[..1], Some(Parere::Confermata)).unwrap();
+    let tratti: Vec<(i64, i64)> = voci.iter().filter_map(|v| v.tratto).collect();
+    assert_eq!(tratti.len(), 2);
+    c.cancella(tratti[1]).unwrap();
     let testo = "Sveglio, ho detto \"acqua\": 3,5";
     c.salva_nota(None, "18:59:45", "18:59:46", testo, None, None)
         .unwrap();
@@ -453,7 +369,7 @@ fn righe_eventi(zip: &Zip) -> Vec<String> {
 }
 
 #[test]
-fn gli_eventi_hanno_solo_le_confermate_e_nessuna_virgola_nel_valore() {
+fn gli_eventi_hanno_i_segnaposti_non_cancellati_e_nessuna_virgola_nel_valore() {
     let (c, dir) = con_eventi("esp_eventi");
     let annotazioni = fs::read(dir.join("annotations.csv")).unwrap();
     let (_, zip) = esporta(&c, &dir, TUTTO);
@@ -461,11 +377,7 @@ fn gli_eventi_hanno_solo_le_confermate_e_nessuna_virgola_nel_valore() {
         righe_eventi(&zip),
         [
             "start_unix_ns,type,end_unix_ns,value".to_string(),
-            format!(
-                "{},contrazione,{},Serie di scatti; picco 31.5 volte il riposo",
-                alle(10_000),
-                alle(12_500)
-            ),
+            format!("{},attivita,{},2.5 s; +122 mV", alle(10_000), alle(12_500)),
             format!(
                 "{},nota,{},Sveglio; ho detto 'acqua': 3;5",
                 alle(15_000),
@@ -490,6 +402,10 @@ fn gli_eventi_hanno_solo_le_confermate_e_nessuna_virgola_nel_valore() {
         })
     );
     assert_eq!(fs::read(dir.join("annotations.csv")).unwrap(), annotazioni);
+    // Solo il canale originale.
+    let canali = m["channels"].as_array().unwrap();
+    assert_eq!(canali.len(), 1);
+    assert_eq!(canali[0]["id"], "originale");
     let senza = esporta(&c, &dir, SOLO).1;
     assert!(!senza.contains_key("events.csv"));
 }
@@ -504,20 +420,38 @@ fn il_carattere_di_sostituzione_diventa_un_punto_di_domanda() {
 }
 
 #[test]
-fn note_o_decisioni_illeggibili_bloccano_solo_gli_eventi() {
-    for file in ["annotations.csv", "decisioni.json"] {
+fn note_o_attivita_illeggibili_bloccano_solo_gli_eventi() {
+    for (file, parola) in [
+        ("annotations.csv", "annotations.csv"),
+        ("sessione.json", "attivita"),
+    ] {
         let (mut c, dir) = aperta(
             &format!("esp_guasto_{file}"),
             "Europe/Rome",
             &[(valori([1380; 10]), INIZIO)],
         );
-        fs::write(dir.join(file), "rovinato").unwrap();
+        rovina(&dir, file);
         let nome = dir.file_name().unwrap().to_str().unwrap();
         c.apri(dir.parent().unwrap(), nome).unwrap();
         let errore = c.pacchetto(TUTTO).unwrap_err();
-        assert!(errore.contains(file), "{errore}");
+        assert!(errore.contains(parola), "{errore}");
         assert!(c.pacchetto(SOLO).is_ok());
     }
+}
+
+/// Le note illeggibili, oppure il solo campo `attivita`.
+fn rovina(dir: &Path, file: &str) {
+    let percorso = dir.join(file);
+    let testo = match file {
+        "sessione.json" => {
+            let testo = fs::read_to_string(&percorso).unwrap();
+            let mut json: Value = serde_json::from_str(&testo).unwrap();
+            json["attivita"] = "rovinato".into();
+            json.to_string()
+        }
+        _ => "rovinato".into(),
+    };
+    fs::write(percorso, testo).unwrap();
 }
 
 fn sessione_json(dir: &Path) -> Value {
@@ -548,13 +482,7 @@ fn lo_scarto_sposta_in_avanti_e_indietro_canali_eventi_e_nome() {
         assert_eq!(percorso.file_name().unwrap(), nome);
         let m = manifest(&zip);
         assert_eq!(m["applied_shift_ns"], ns.to_string());
-        for canale in 0..2 {
-            assert_eq!(
-                tratti(&m, canale)[0].0,
-                (alle(0) + ns).to_string(),
-                "canale {canale}"
-            );
-        }
+        assert_eq!(tratti(&m, 0)[0].0, (alle(0) + ns).to_string());
         let spostate: Vec<(i64, Option<i64>)> = righe_eventi(&base)[1..]
             .iter()
             .map(|riga| {
@@ -655,14 +583,9 @@ fn la_finestra_ha_conteggi_nome_e_avvisi() {
     let dove = dir.parent().unwrap().parent().unwrap().join("pacchetti");
     c.salva_scarto(150).unwrap();
     let f = c.finestra_esporta(&dove).unwrap();
-    assert_eq!(f.normalizzato, Some("volte il riposo"));
     assert_eq!(
         f.voci,
-        "1 contrazione confermata, 1 difetto, 1 marcatore, 2 note."
-    );
-    assert_eq!(
-        f.da_rivedere.as_deref(),
-        Some("1 contrazione è ancora da rivedere e resta fuori.")
+        "1 segnaposto di attività, 1 difetto, 1 marcatore, 2 note."
     );
     assert_eq!(f.scarto, "+2 min 30 s");
     assert_eq!(f.nome, "2026-01-15_190200_EMG_export.zip");
@@ -674,10 +597,10 @@ fn la_finestra_ha_conteggi_nome_e_avvisi() {
         c.finestra_esporta(&dove).unwrap().nome,
         "2026-01-15_190200_EMG_export_2.zip"
     );
-    fs::write(dir.join("decisioni.json"), "rovinato").unwrap();
+    rovina(&dir, "sessione.json");
     riapri(&mut c, &dir);
     let f = c.finestra_esporta(&dove).unwrap();
-    assert!(f.senza_eventi.unwrap().contains("decisioni.json"));
+    assert!(f.senza_eventi.unwrap().contains("attivita"));
 }
 
 #[test]
@@ -686,10 +609,9 @@ fn con_un_fuso_sconosciuto_vale_quello_del_computer_e_si_dice() {
     let (_, zip) = esporta(&c, &dir, SOLO);
     assert_eq!(manifest(&zip)["time_zone"], "Europe/Rome");
     let f = c.finestra_esporta(&dir).unwrap();
-    assert_eq!(f.normalizzato, None);
     assert_eq!(
         f.voci,
-        "0 contrazioni confermate, 0 difetti, 0 marcatori, 0 note."
+        "0 segnaposti di attività, 0 difetti, 0 marcatori, 0 note."
     );
     assert_eq!(
         f.fuso.as_deref(),
