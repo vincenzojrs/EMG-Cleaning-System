@@ -31,11 +31,37 @@ L'app si apre sull'elenco delle sessioni. "Importa file EMG..." (nell'elenco e n
 
 1. L'elenco mostra le sessioni della cartella di lavoro, la più recente in alto, con inizio, durata e normalizzazione ("% del massimo" o "Volte il riposo": dice solo se la prova è salvata, quindi "Non disponibile" si vede aprendo la notte). La durata si ricava dai primi e dagli ultimi 64 KB di ogni originale. Le cartelle nascoste ed estranee si ignorano; un `sessione.json` rovinato o di una versione più recente resta in elenco con il motivo, senza "Apri".
 2. "Apri" ricalcola le impronte degli originali: se uno manca o è cambiato la sessione non si apre, e resta aperta quella di prima. "Apri" sulla notte già aperta e già mostrata la rivede com'era, bozze comprese: le impronte non si ricontrollano finché non la chiudi. L'unione dei file è quella scritta in `sessione.json`.
-3. Si vede il segnale originale in mV e, sotto, quello normalizzato: notte intera, 10 minuti o 10 secondi. Un'ampiezza più lunga della notte è spenta. Il punto su cui ingrandire si sceglie con un clic sull'originale o con le frecce (Inizio e Fine per i bordi); se non si vede vale il centro. "Indietro" e "Avanti" spostano di mezza schermata.
+3. Si vede il segnale originale in mV e, sotto, quello normalizzato. Come si guardano è in "Zoom, cursore e durate".
 4. Manca il segnale dove salta un indice `campione`, passano più di 15 ms o cambia l'accensione: la linea si interrompe e un avviso dice quanti tratti sono nel tratto visibile e quanto durano. Nelle viste lunghe ogni colonna di pixel mostra minimo e massimo, e un buco tutto dentro una colonna non si vede: c'è solo nell'avviso.
 5. Gli orari sono nel fuso scritto nella sessione; se non è riconosciuto, in quello del computer. I triangoli sull'asse sono i marcatori del logger. Un marcatore fino a circa 80 secondi prima del primo campione o dopo l'ultimo (campioni persi) allarga la notte intera per mostrarlo, con l'ora calcolata; più lontano è un indice rovinato e non si vede.
 
 Aprire e guardare non scrive nulla nelle cartelle di sessione.
+
+## Zoom, cursore e durate
+
+Gesti e tasti sono quelli di PolarPAP e Sleep Guardian e valgono uguali sui due grafici.
+
+| Cosa | Regola |
+|---|---|
+| Durate | Notte intera, 1 ora, 10, 5 e 2 minuti, 30 e 10 secondi. Una durata più lunga della notte è spenta. Si centra sul punto, se si vede, altrimenti sul centro |
+| Trascinare | Ingrandisce sul tratto scelto, minimo 10 secondi. Parte dopo 5 px: prima vale come clic |
+| Maiusc e trascinare | Sposta la vista senza cambiare durata |
+| Vista ingrandita | "Dalle ... alle ..." (con i secondi sotto i 10 minuti), "Indietro" e "Avanti" (80 per cento della vista), "Annulla zoom" (ultimi 50 ingrandimenti; gli spostamenti non contano) |
+| Passaggio del mouse | Linea con ora e valore, su entrambi i grafici |
+| Clic | Fissa il punto: ora e valore restano. "Annota" apre la nota a quell'ora. Con la nota aperta scrive invece l'ora nella nota |
+| Doppio clic | Apre una nota in quel punto (non durante la prova di massimo; con una nota già aperta non la riapre né la azzera) |
+| Esc | Libera il punto, poi torna alla notte intera. Non agisce nei campi né con un dialogo aperto |
+| Frecce | Sinistra e destra spostano la vista. Non nei campi |
+| Maiusc e frecce, Invio | Spostano il punto di 1/100 della vista (almeno 1 s); Invio sul grafico lo fissa, al centro se non c'è |
+| Inizio, Fine | Sul grafico, portano il punto ai bordi |
+| Nota aperta | Un clic, o Invio sul grafico, scrive l'inizio e svuota la fine; trascinare compila inizio e fine. A secondi interi |
+| Prova di massimo aperta | Trascinare aggiunge un tratto; due clic o Invio restano |
+
+- Il valore è quello del campione più vicino all'ora del cursore, non della riga disegnata: nelle viste sopra i 30 secondi una colonna riunisce più campioni. In un buco, e nel normalizzato anche nei difetti, è "non disponibile".
+- Fino a 30 secondi nessun campione si unisce a un altro.
+- Un clic sull'ora in tabella mostra 10 minuti e fissa il punto lì.
+- Se il grafico non si ricarica resta la vista di prima e compare l'errore. Cambiando sessione si azzerano vista, punto e storia.
+- Una notte più corta di 10 secondi si vede solo intera.
 
 ## La notte aperta
 
@@ -47,7 +73,7 @@ La scala dell'originale segue i campioni buoni in vista e il riposo: i difettosi
 
 ## Normalizzazione
 
-Il segnale normalizzato ha lo stesso asse del tempo, gli stessi segni e lo stesso punto scelto dell'originale. Il metodo è sempre scritto nel titolo. Le regole (in `src/normalizza.rs`) sono provvisorie.
+Il segnale normalizzato ha lo stesso asse del tempo, gli stessi segni e lo stesso punto fissato dell'originale. Il metodo è sempre scritto nel titolo. Le regole (in `src/normalizza.rs`) sono provvisorie.
 
 | Cosa | Regola |
 |---|---|
@@ -57,7 +83,7 @@ Il segnale normalizzato ha lo stesso asse del tempo, gli stessi segni e lo stess
 | Massimo | la media più alta su 500 ms (50 campioni buoni di fila, senza buchi) dentro i tratti scelti |
 | Tratto rifiutato | senza 500 ms buoni di fila, o con media massima non positiva; l'app scrive il motivo |
 
-- Nella box "Normalizzazione", "Indica la prova" (o "Cambia i tratti"): un clic sul grafico originale per l'inizio e uno per la fine, in qualsiasi ordine (da tastiera: Invio sul punto scelto). "Usa questi tratti" salva, "Annulla" lascia tutto com'era, salvare senza tratti toglie la prova. Finché non si salva il grafico normalizzato non cambia.
+- Nella box "Normalizzazione", "Indica la prova" (o "Cambia i tratti"): su uno dei due grafici si trascina sul tratto, oppure un clic per l'inizio e uno per la fine, in qualsiasi ordine (da tastiera: Invio sul punto fissato). "Usa questi tratti" salva, "Annulla" lascia tutto com'era, salvare senza tratti toglie la prova. Finché non si salva il grafico normalizzato non cambia.
 - Un tratto salvato che non ha più 500 ms buoni (soglie cambiate) si ignora; se nessuno vale il metodo torna "volte il riposo". La colonna "Normalizzazione" dell'elenco guarda solo se la prova è salvata.
 - Senza riposo (nessun minuto con 30 s buoni) il grafico normalizzato è vuoto, ha per titolo "Non disponibile" e dice perché.
 
@@ -80,9 +106,9 @@ I difetti e il riposo si ricalcolano a ogni apertura: la cartella di sessione e 
 
 ## Le note
 
-1. "Aggiungi nota": l'ora di inizio è già quella del punto scelto sul grafico. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
+1. "Annota": l'ora di inizio è già quella del punto fissato sul grafico (senza punto, il centro della vista). Con il modulo aperto, un clic su un grafico scrive l'inizio e svuota la fine, trascinare compila inizio e fine; sui grafici si vede il tratto o l'istante scelto. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
 2. Le ore si scrivono come `hh:mm:ss`, nel fuso della sessione, e devono cadere nella notte; la fine viene dopo l'inizio. Se un'ora c'è stata due volte (cambio d'ora, registrazione oltre 24 h) l'app chiede "La prima volta" o "La seconda volta". Un'ora saltata dal cambio d'ora si rifiuta. Modificando una nota, un'ora lasciata com'era non fa domande e resta quella al millisecondo: in una nota scritta da un altro programma le frazioni sotto il millisecondo si perdono e `segment` si svuota.
-3. Sui grafici un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. "Aggiungi nota" sta accanto ai comandi dei grafici e il modulo sotto di loro.
+3. Sui grafici un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. "Annota" sta accanto alle durate e il modulo sotto di loro.
 4. "Rimuovi" chiede conferma.
 
 Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv` e il campo `prova_massimo` di `sessione.json`.
@@ -141,9 +167,11 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 
 - Provata solo con dati sintetici.
 - Chiudendo l'app prima di "Crea sessioni" la proposta si perde; i file sulla microSD no.
-- Non si cancellano né si rinominano sessioni; per guardare il segnale non si scrivono a mano le ore di un intervallo e non si ingrandisce trascinando.
+- Non si cancellano né si rinominano sessioni; per guardare il segnale non si scrivono a mano le ore di un intervallo.
 - Per passare una nota dalla prima alla seconda volta della stessa ora va rimossa e ricreata. Di un'ora esistita più di due volte (oltre 48 h) si scelgono solo le prime due.
 - Note troppo vicine sul grafico: si scrive il numero della prima; in tabella ci sono tutte.
+- Trascinando gli orari di una nota dentro un'ora esistita due volte, l'app chiede quale al salvataggio.
+- I gesti non hanno test automatici.
 - Le note vanno su una sessione per volta e non si annulla una rimozione.
 - La normalizzazione non è provata su strette massime vere. I valori possono superare il 100 % se i tratti scelti non sono i più forti.
 - Sulla notte intera un difetto più stretto di una colonna di pixel non interrompe la linea del normalizzato.

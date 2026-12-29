@@ -4,9 +4,10 @@
    I conti li fa Rust: qui si disegna.
    paint, timeAt e il ridisegno per larghezza e tema vengono da PolarPAP. */
 
-/* Ciò che gli strumenti della notte chiedono al grafico. Loro vi mettono `bozza`, i tratti della prova in
-   scelta (`null` se non si sta scegliendo), `primo`, l'inizio in attesa della fine, e
-   `scelta`, chiamata con ogni punto scelto per la prova. */
+/* Ciò che gli strumenti della notte e i gesti chiedono al grafico. Gli strumenti vi mettono
+   `bozza`, i tratti della prova in scelta (`null` se non si sta scegliendo), `primo`, l'inizio in
+   attesa della fine, `scelta`, chiamata con ogni punto scelto per la prova, `apriNota`, `trascinato`, che si prende un
+   clic o un trascinamento per la nota o la prova, e `trascinata`, ciò che è finito nella nota. */
 const vistaGrafico = {};
 
 (() => {
@@ -17,18 +18,33 @@ const vistaGrafico = {};
   const ALTEZZA = 240;
   const ASSE = 46;
   const NOTA_ALTA = 24; /* la fascia di una nota: solo in alto, sotto restano i difetti */
+  const MINIMA = 10_000; /* la vista più stretta */
+  const RIGA = 600_000; /* la vista a cui porta un'ora della tabella */
 
   const tela = $("cons-grafico");
   const normalizzata = $("norm-grafico");
+  const riquadro = $("cons-riquadro");
   let inImporta = false;
   let inGrafico = false;
   let apertura = null; /* il numero della sessione aperta che la pagina mostra */
   let sessioni = null; /* l'ultimo elenco letto */
   let caricata = null; /* l'apertura che i grafici e gli strumenti mostrano */
   let grafico = null;
-  let ampiezza = "notte";
-  let scelto = null; /* il punto scelto con clic o frecce */
-  let richiesta = 0; /* le risposte superate si scartano */
+  /* Gli estremi `[da, a]`: la notte intera, la vista chiesta e quelle di prima degli ingrandimenti. */
+  let notte = null;
+  let finestra = null;
+  let storia = [];
+  let mostrati = null; /* la vista e la storia di ciò che è disegnato: un errore le rimette */
+  let inCorso = false;
+  let daRifare = false;
+  let erroreZoom = false;
+  let scelto = null; /* il punto fissato con clic o tastiera */
+  let sopra = null; /* l'istante sotto il mouse */
+  let selezione = null; /* il tratto che si sta trascinando */
+  let letto = null; /* l'ultimo valore arrivato, con la sua domanda */
+  let chiedendo = false;
+  let ricalcoli = 0; /* cambia quando note o prova cambiano i valori */
+  let richiesta = 0; /* cambia con la sessione: le risposte di quella di prima si scartano */
   let richiestaElenco = 0;
   let larghezzaDisegnata = 0;
 
@@ -50,8 +66,8 @@ const vistaGrafico = {};
     $("rev-prova").hidden = !inNotte || !inProva;
     $("prova-aiuto").hidden = !inProva;
     /* Un testo nascosto si leggerebbe lo stesso: fuori dalla scelta il legame si toglie. */
-    if (inProva) tela.setAttribute("aria-describedby", "prova-aiuto");
-    else tela.removeAttribute("aria-describedby");
+    if (inProva) riquadro.setAttribute("aria-describedby", "prova-aiuto");
+    else riquadro.removeAttribute("aria-describedby");
     $("prova-legenda").hidden = !inProva;
     $("prova-stato").hidden = inProva;
     if (stato?.aperta) {
@@ -129,10 +145,15 @@ const vistaGrafico = {};
     richiesta++;
     caricata = null;
     grafico = null;
-    scelto = null;
-    ampiezza = "notte";
-    $("cons-vedi").textContent = "";
+    scelto = sopra = selezione = letto = null;
+    notte = finestra = mostrati = null;
+    storia = [];
+    daRifare = false;
+    mostraErroreZoom(null);
+    disegnaZoom();
+    $("cons-intervallo").textContent = "";
     $("cons-punto").textContent = "";
+    disegnaSopra();
     $("cons-buchi").hidden = true;
     for (const id of ["norm-avviso", "senza-riposo"]) $(id).hidden = true;
     $("norm-metodo").textContent = "";
@@ -155,7 +176,7 @@ const vistaGrafico = {};
     azzera();
     rivedi();
     caricata = stato.aperta.apertura;
-    carica(null);
+    carica();
     document.dispatchEvent(new CustomEvent("notte"));
   }
 
@@ -168,28 +189,103 @@ const vistaGrafico = {};
     return larghezza > 0 ? larghezza : 800;
   }
 
-  async function carica(centro) {
-    const mia = ++richiesta;
-    larghezzaDisegnata = tela.clientWidth;
-    let nuovo;
-    try {
-      nuovo = await invoke("grafico", { ampiezza, centroMs: centro, colonne: colonne() });
-    } catch (e) {
-      if (mia === richiesta) mostraErrore(String(e));
-      return;
-    }
-    if (mia !== richiesta) return;
-    grafico = nuovo;
-    ampiezza = grafico.ampiezza;
-    disegnaGrafico();
+  function mostraErroreZoom(testo) {
+    erroreZoom = testo !== null;
+    $("cons-errore-zoom").textContent = testo ?? "";
+    $("cons-errore-zoom").hidden = !erroreZoom;
   }
 
+  /* Una richiesta per volta; se intanto cambia la vista, poi l'ultima. */
+  async function carica() {
+    daRifare = true;
+    if (inCorso) return;
+    inCorso = true;
+    while (daRifare) {
+      daRifare = false;
+      const mia = richiesta;
+      const chiesta = { finestra, storia };
+      larghezzaDisegnata = tela.clientWidth;
+      let nuovo;
+      try {
+        nuovo = await invoke("grafico", { finestra: chiesta.finestra, colonne: colonne() });
+      } catch (e) {
+        if (mia !== richiesta || daRifare) continue;
+        /* Resta la vista di prima. */
+        if (mostrati) ({ finestra, storia } = mostrati);
+        mostraErroreZoom(String(e));
+        if (grafico) disegnaGrafico();
+        continue;
+      }
+      if (mia !== richiesta) continue;
+      grafico = nuovo;
+      const disegnata = [grafico.da_ms, grafico.a_ms];
+      notte ??= disegnata;
+      if (finestra === chiesta.finestra) finestra = disegnata;
+      mostrati = { finestra: disegnata, storia: chiesta.storia };
+      if (erroreZoom) mostraErroreZoom(null);
+      disegnaGrafico();
+    }
+    inCorso = false;
+  }
+
+  const intera = () => !finestra || finestra[1] - finestra[0] >= notte[1] - notte[0];
+
+  /* La vista lunga `larga` da `da`, dentro la notte. `ricorda`: è un ingrandimento, non uno spostamento. */
+  function vai(da, larga, ricorda = true) {
+    if (!finestra) return false;
+    const lunga = Math.min(notte[1] - notte[0], Math.max(MINIMA, Math.round(larga)));
+    const inizio = Math.max(notte[0], Math.min(notte[1] - lunga, Math.round(da)));
+    if (inizio === finestra[0] && inizio + lunga === finestra[1]) return false;
+    if (ricorda) storia = [...storia, finestra].slice(-50);
+    finestra = [inizio, inizio + lunga];
+    carica();
+    return true;
+  }
+
+  function annulla() {
+    if (!storia.length) return;
+    finestra = storia.at(-1);
+    storia = storia.slice(0, -1);
+    carica();
+  }
+
+  /* L'80 per cento dalla vista chiesta, non da quella disegnata: premendo in fretta nessun passo si perde. */
+  function sposta(verso) {
+    if (!finestra) return;
+    const lunga = finestra[1] - finestra[0];
+    vai(finestra[0] + (verso === "indietro" ? -0.8 : 0.8) * lunga, lunga, false);
+  }
+
+  const sceltaDurata = () => document.querySelector('[data-durata][aria-pressed="true"]')
+    ?? document.querySelector('[data-durata="notte"]');
+
+  /* Le durate e, sulla vista ingrandita, la riga dello zoom. */
+  function disegnaZoom() {
+    const attivo = document.activeElement;
+    const tutta = intera();
+    for (const nodo of document.querySelectorAll("[data-durata]")) {
+      const larga = Number(nodo.dataset.durata) || null; /* `null`: la notte intera */
+      nodo.setAttribute("aria-pressed", String(Boolean(finestra) && (tutta ? !larga : finestra[1] - finestra[0] === larga)));
+      nodo.disabled = !grafico || larga > grafico.notte_ms;
+    }
+    $("cons-zoom").hidden = tutta;
+    $("cons-indietro").disabled = !grafico?.indietro;
+    $("cons-avanti").disabled = !grafico?.avanti;
+    $("cons-annulla-zoom").disabled = !storia.length;
+    /* Un pulsante che sparisce o si spegne lascia il fuoco a quello accanto. */
+    if ($("cons-zoom").contains(attivo) && (tutta || attivo.disabled)) {
+      const altro = [$("cons-indietro"), $("cons-avanti")].find((nodo) => !nodo.disabled);
+      (!tutta && altro ? altro : sceltaDurata()).focus();
+    }
+  }
+
+  const durata = () => grafico.a_ms - grafico.da_ms;
   const mezzo = () => grafico.da_ms + Math.floor((grafico.a_ms - grafico.da_ms) / 2);
   const visibile = (ms) => ms !== null && ms >= grafico.da_ms && ms < grafico.a_ms;
-  /* Il punto scelto, se si vede; altrimenti il centro di ciò che si vede. */
+  /* Il punto fissato, se si vede; altrimenti il centro di ciò che si vede. */
   const punto = () => (visibile(scelto) ? scelto : mezzo());
 
-  function ora(ms, decimi = grafico.ampiezza === "secondi") {
+  function ora(ms, decimi = durata() <= 30_000) {
     const formato = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
     if (decimi) formato.fractionalSecondDigits = 1;
     try {
@@ -201,14 +297,16 @@ const vistaGrafico = {};
   }
 
   /* `hh:mm:ss`, come si scrive in una nota. */
-  vistaGrafico.orario = () => (grafico ? ora(punto(), false) : "");
+  vistaGrafico.orario = (ms) => (grafico ? ora(ms ?? scelto ?? mezzo(), false) : "");
   vistaGrafico.vai = (ms) => {
-    scelto = ms;
-    ampiezza = "minuti";
-    carica(ms);
+    fissa(ms, false);
+    if (!vai(ms - RIGA / 2, RIGA) && grafico) disegnaGrafico();
     tela.scrollIntoView({ block: "nearest" });
   };
-  vistaGrafico.ricarica = () => carica(grafico ? mezzo() : null);
+  vistaGrafico.ricarica = () => {
+    ricalcoli++;
+    carica();
+  };
   /* Con i decimi: un tratto di mezzo secondo non ha due ore uguali. */
   vistaGrafico.ora = (ms) => (grafico ? ora(ms, true) : "");
   vistaGrafico.aggiorna = () => {
@@ -216,26 +314,10 @@ const vistaGrafico = {};
     if (grafico) disegnaGrafico();
   };
 
-  function scriviPunto() {
-    const testo = `Punto: ${ora(punto())}`;
-    $("cons-punto").textContent = testo;
-    tela.setAttribute("aria-valuemax", String(grafico.a_ms - grafico.da_ms));
-    tela.setAttribute("aria-valuenow", String(punto() - grafico.da_ms));
-    tela.setAttribute("aria-valuetext", testo);
-  }
-
   function disegnaGrafico() {
     const attivo = document.activeElement;
-    for (const nodo of document.querySelectorAll("[data-ampiezza]")) {
-      nodo.setAttribute("aria-pressed", String(nodo.dataset.ampiezza === grafico.ampiezza));
-    }
-    document.querySelector('[data-ampiezza="notte"]').disabled = false;
-    document.querySelector('[data-ampiezza="minuti"]').disabled = !grafico.dieci_minuti;
-    document.querySelector('[data-ampiezza="secondi"]').disabled = !grafico.dieci_secondi;
-    $("cons-indietro").disabled = grafico.indietro === null;
-    $("cons-avanti").disabled = grafico.avanti === null;
-    const spostamento = grafico.ampiezza === "notte" ? "" : " Avanti e Indietro spostano di mezza schermata.";
-    $("cons-vedi").textContent = `${grafico.vedi} I triangoli sull'asse sono i marcatori del logger.${spostamento}`;
+    disegnaZoom();
+    $("cons-intervallo").textContent = grafico.vedi.replace("Stai vedendo: d", "D").replace(/\.$/, "");
     $("cons-buchi").hidden = !grafico.buchi;
     $("cons-buchi").textContent = grafico.buchi
       ? `${grafico.buchi} Restano vuoti: niente linea a zero e niente valori inventati.`
@@ -276,20 +358,20 @@ const vistaGrafico = {};
       "aria-label",
       `${normalizzato.titolo}${normalizzato.vuoto ? "" : `, in ${normalizzato.unita}`}. ${grafico.vedi} Marcatori in vista: ${marcatori}.${segni}`,
     );
-    scriviPunto();
     dipingi();
     /* Un pulsante appena spento perde il fuoco: passa al grafico. */
-    if (attivo?.disabled) tela.focus();
+    if (attivo?.disabled && document.activeElement === document.body) riquadro.focus();
   }
 
   const etichettaDifetto = (d) => (d.nome ? `${d.n} ${d.nome}` : d.n);
 
-  /* I due grafici hanno lo stesso asse del tempo, difetti, note, marcatori e punto scelto. */
+  /* I due grafici hanno lo stesso asse del tempo, difetti, note, marcatori e punto fissato. */
   function dipingi() {
     if (!grafico) return;
     const { scala, tratti, unita } = grafico.normalizzato;
     pittura(tela, { scala: grafico.scala, tratti: grafico.tratti, etichetta: String, originale: true });
     pittura(normalizzata, { scala, tratti, etichetta: (v) => `${v} ${unita}`, originale: false });
+    disegnaSopra();
   }
 
   function pittura(tela, { scala, tratti, etichetta, originale }) {
@@ -458,60 +540,181 @@ const vistaGrafico = {};
       if (visibile(primo)) linea(x(primo), ALTO, x(primo), ALTO + ALTEZZA);
       g.setLineDash([]);
     }
-
-    g.strokeStyle = colore("--accento-forte");
-    g.lineWidth = 2;
-    linea(x(punto()), ALTO, x(punto()), ALTO + ALTEZZA);
   }
 
-  function timeAt(evento) {
-    const riquadro = tela.getBoundingClientRect();
-    const quota = (evento.clientX - riquadro.left - SINISTRA) / (riquadro.width - SINISTRA - DESTRA);
-    return grafico.da_ms + Math.max(0, Math.min(1, quota)) * (grafico.a_ms - grafico.da_ms);
+  const largo = (tela) => tela.clientWidth - SINISTRA - DESTRA;
+
+  function timeAt(tela, evento, disegnato) {
+    const quota = (evento.clientX - tela.getBoundingClientRect().left - SINISTRA) / largo(tela);
+    return disegnato.da_ms + Math.max(0, Math.min(1, quota)) * (disegnato.a_ms - disegnato.da_ms);
   }
 
-  function scegli(ms) {
-    scelto = Math.max(grafico.da_ms, Math.min(grafico.a_ms - 1, Math.round(ms)));
-    scriviPunto();
-    dipingi();
-  }
-
-  tela.addEventListener("click", (evento) => {
-    if (!grafico) return;
-    scegli(timeAt(evento));
-    if (bozza()) vistaGrafico.scelta(punto());
+  /* Cursore, valore, ora e selezione sono elementi sopra i canvas: muovere il mouse non li ridisegna. */
+  const strati = [tela, normalizzata].map((tela) => {
+    const aggiungi = (nome) => {
+      const nodo = el("div", undefined, nome);
+      nodo.hidden = true;
+      nodo.setAttribute("aria-hidden", "true");
+      tela.parentElement.append(nodo);
+      return nodo;
+    };
+    return {
+      tela,
+      nota: aggiungi("bozza"),
+      zoom: aggiungi("ingrandisci"),
+      linea: aggiungi("cursore"),
+      valore: aggiungi("chip"),
+      orario: aggiungi("chip chip-ora"),
+    };
   });
-  tela.addEventListener("keydown", (evento) => {
-    if (!grafico) return;
-    if (evento.key === "Enter" && bozza()) {
-      evento.preventDefault();
-      if (!evento.repeat) vistaGrafico.scelta(punto());
-      return;
+
+  /* Il punto fissato vale più del mouse. */
+  const istante = () => scelto ?? sopra;
+
+  /* L'istante di cui si vede il valore, o `null`. */
+  function mostrato() {
+    const ms = istante();
+    return grafico && ms !== null && ms >= grafico.da_ms && ms <= grafico.a_ms ? Math.round(ms) : null;
+  }
+
+  const risposta = (ms) => letto?.ms === ms && letto.ricalcoli === ricalcoli && letto.sessione === richiesta;
+
+  /* Una sola richiesta in corso; poi si chiede l'ultimo istante. */
+  async function chiedi() {
+    const ms = mostrato();
+    if (chiedendo || ms === null || risposta(ms)) return;
+    chiedendo = true;
+    const domanda = { ms, ricalcoli, sessione: richiesta };
+    try {
+      letto = { ...domanda, valore: await invoke("valore", { ms }) };
+    } catch {
+      /* Senza risposta non si scrive nessun valore. */
+      letto = { ...domanda, valore: undefined };
     }
-    const passo = (grafico.a_ms - grafico.da_ms) / 100;
-    const dove = {
-      ArrowLeft: punto() - passo,
-      ArrowDown: punto() - passo,
-      ArrowRight: punto() + passo,
-      ArrowUp: punto() + passo,
-      Home: grafico.da_ms,
-      End: grafico.a_ms,
-    }[evento.key];
-    if (dove === undefined) return;
-    evento.preventDefault();
-    scegli(dove);
+    chiedendo = false;
+    disegnaSopra();
+  }
+
+  const numero = (v) => v.toLocaleString("it-IT", { maximumFractionDigits: 1, useGrouping: false });
+
+  /* I due valori da scrivere; `null` finché non sono arrivati. */
+  function valori(ms) {
+    if (!risposta(ms) || letto.valore === undefined) return null;
+    const { mv, normalizzato } = letto.valore ?? {};
+    return [
+      mv === undefined ? "non disponibile" : `${mv} mV`,
+      normalizzato === undefined || normalizzato === null
+        ? "non disponibile"
+        : `${numero(normalizzato)} ${grafico.normalizzato.unita}`,
+    ];
+  }
+
+  function scrivi(nodo, testo) {
+    if (nodo.textContent !== testo) nodo.textContent = testo;
+  }
+
+  /* Ciò che si legge senza vedere il cursore: solo per il punto fissato. */
+  function annuncia() {
+    const testo = $("cons-punto");
+    if (!grafico || scelto === null) return scrivi(testo, "");
+    if (mostrato() === null) return scrivi(testo, `Punto fissato alle ${ora(scelto)}, fuori dalla vista`);
+    const letti = valori(mostrato());
+    if (letti) scrivi(testo, `Punto alle ${ora(scelto)}: originale ${letti[0]}, normalizzato ${letti[1]}`);
+  }
+
+  function disegnaSopra() {
+    const ms = mostrato();
+    const letti = ms === null ? null : valori(ms);
+    const scritta = bozza() === null ? (vistaGrafico.trascinata?.() ?? null) : null;
+    strati.forEach(({ tela, nota, zoom, linea, valore, orario }, i) => {
+      const x = (t) => SINISTRA
+        + ((Math.max(grafico.da_ms, Math.min(grafico.a_ms, t)) - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * largo(tela);
+      for (const [fascia, tratto] of [[nota, scritta], [zoom, selezione]]) {
+        fascia.hidden = !grafico || !tratto || tratto[1] < grafico.da_ms || tratto[0] > grafico.a_ms;
+        if (fascia.hidden) continue;
+        const [da, a] = tratto.map(x);
+        Object.assign(fascia.style, { left: `${da}px`, width: `${a - da}px`, top: `${ALTO}px`, height: `${ALTEZZA}px` });
+      }
+      linea.hidden = orario.hidden = ms === null;
+      valore.hidden = !letti;
+      if (ms === null) return;
+      const qui = x(ms);
+      Object.assign(linea.style, { left: `${qui}px`, top: `${ALTO}px`, height: `${ALTEZZA}px` });
+      scrivi(orario, ora(ms));
+      scrivi(valore, letti?.[i] ?? "");
+      /* Centrate sulla linea, ma dentro il grafico: il valore in alto, l'ora in basso. */
+      for (const [chip, alto] of [[valore, ALTO + 2], [orario, ALTO + ALTEZZA + 1]]) {
+        chip.style.top = `${alto}px`;
+        const meta = chip.offsetWidth / 2;
+        chip.style.left = `${Math.max(0, Math.min(tela.clientWidth - 2 * meta, qui - meta))}px`;
+      }
+    });
+    annuncia();
+    chiedi();
+  }
+
+  /* Il punto resta dentro la vista, così si vede. */
+  function fissa(ms, ridisegna = true) {
+    if (!grafico) return;
+    scelto = ridisegna ? Math.max(grafico.da_ms, Math.min(grafico.a_ms - 1, Math.round(ms))) : ms;
+    disegnaSopra();
+  }
+
+  Object.assign(vistaGrafico, {
+    disegnato: () => grafico,
+    finestra: () => finestra,
+    punto: () => scelto,
+    istante: timeAt,
+    largo,
+    dentro: (tela, evento) => {
+      const x = evento.clientX - tela.getBoundingClientRect().left - SINISTRA;
+      return x >= 0 && x <= largo(tela);
+    },
+    zoom: vai,
+    sposta,
+    fissa,
+    libera: () => {
+      scelto = null;
+      disegnaSopra();
+    },
+    passa: (ms) => {
+      sopra = ms;
+      disegnaSopra();
+    },
+    seleziona: (tratto) => {
+      selezione = tratto;
+      disegnaSopra();
+    },
+    /* Il clic: scegliendo la prova ne fa un estremo; con la nota aperta ne scrive l'ora, senza
+       fissare il punto; altrimenti fissa il punto. */
+    scegli: (ms) => {
+      if (!grafico) return;
+      if (bozza()) {
+        fissa(ms);
+        vistaGrafico.scelta(scelto);
+      } else if (!vistaGrafico.trascinato?.(ms, null, grafico.a_ms)) {
+        fissa(ms);
+      }
+    },
+    /* Invio: come il clic sul punto fissato, o al centro se non c'è. */
+    invio: () => vistaGrafico.scegli(punto()),
+    /* Maiusc e frecce: 1/100 della vista, almeno 1 s, senza uscirne. */
+    passo: (verso) => fissa(punto() + verso * Math.max(1000, Math.round(durata() / 100))),
+    notteIntera: () => notte && vai(notte[0], Infinity),
   });
 
-  for (const nodo of document.querySelectorAll("[data-ampiezza]")) {
+  for (const nodo of document.querySelectorAll("[data-durata]")) {
     nodo.addEventListener("click", () => {
       if (!grafico) return;
-      const centro = punto();
-      ampiezza = nodo.dataset.ampiezza;
-      carica(centro);
+      const larga = Number(nodo.dataset.durata);
+      /* Si centra sul punto, se si vede, altrimenti sul centro. */
+      if (larga) vai(punto() - larga / 2, larga);
+      else vai(notte[0], Infinity);
     });
   }
-  $("cons-indietro").addEventListener("click", () => grafico && carica(grafico.indietro));
-  $("cons-avanti").addEventListener("click", () => grafico && carica(grafico.avanti));
+  $("cons-indietro").addEventListener("click", () => sposta("indietro"));
+  $("cons-avanti").addEventListener("click", () => sposta("avanti"));
+  $("cons-annulla-zoom").addEventListener("click", annulla);
   for (const id of ["cons-torna", "imp-torna", "menu-consultazione"]) {
     $(id).addEventListener("click", tornaAllElenco);
   }
@@ -538,7 +741,7 @@ const vistaGrafico = {};
   /* Nuovo disegno quando cambia la larghezza (anche al ritorno sulla vista) o il tema. */
   new ResizeObserver(() => {
     const larghezza = tela.clientWidth;
-    if (grafico && larghezza && larghezza !== larghezzaDisegnata) carica(mezzo());
+    if (grafico && larghezza && larghezza !== larghezzaDisegnata) carica();
   }).observe(tela);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", dipingi);
 })();
