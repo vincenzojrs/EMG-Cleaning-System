@@ -1,4 +1,5 @@
 pub mod annotazioni;
+pub mod attivita;
 pub mod cartella;
 pub mod consultazione;
 pub mod contrazioni;
