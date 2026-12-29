@@ -1,5 +1,7 @@
 # Wireframe EMGPAP
 
+**Superato in parte il 29/12/2026:** per aree, disposizione ed esportazione vale il [prototipo](../prototipo/README.md), con la sola area Consultazione. Questo disegno resta come storia; le scelte scritte qui valgono dove il prototipo non dice altro.
+
 Bozza in grigio, da aprire con doppio clic su `index.html` (serve un browser recente). La striscia in alto passa tra gli stati e non fa parte dell'app.
 
 ## Schermate

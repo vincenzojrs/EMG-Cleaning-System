@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>EMGPAP - Sessione che non si apre</title>
+<link rel="stylesheet" href="../../../app/ui/tokens.css">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<div class="app">
+<aside><p class="marchio">EMGPAP</p><nav aria-label="Aree"><a href="Elenco.html" aria-current="page">Consultazione</a></nav>
+<section class="card" aria-label="Sessione aperta"><h2>Sessione aperta</h2><p class="soft">Nessuna sessione aperta</p></section><div class="piede-app"><p class="soft">Non è per diagnosi.</p><p class="soft">Su Windows è solo compilata, non provata.</p></div></aside>
+<main><h1>Consultazione</h1><div>
+<section class="msg alert in-pagina" role="alert"><strong>La sessione del 15/01/2026 non si apre</strong><p>Il file EMG013.CSV è diverso da quando è stato importato. Per sicurezza non mostro dati che potrebbero essere cambiati.</p><p>Se hai ancora i file sulla scheda microSD, importali di nuovo.</p></section>
+<div class="testa">
+<section class="msg stato-pannello"><div class="dice"><p class="soft">Informazione</p><h2 id="cons-elenco-titolo">Sessioni</h2><p>Scegli una notte da rivedere ed esportare, oppure importane una nuova.</p></div><div class="comando"><dl><dt>In questa cartella</dt><dd class="big">5 sessioni</dd></dl><a class="btn main" href="Imp-Proposta.html">Importa file EMG...</a></div></section>
+<section class="card fianco larga"><div><h2>Cartella di lavoro</h2><p class="forte path">Documenti/EMGPAP</p><p class="soft">Qui l'app salva una cartella per ogni sessione.</p></div><button type="button">Cambia cartella</button></section></div>
+<section class="card"><h2 id="tab-sessioni">Sessioni</h2><div class="table-wrap">
+<table class="tabella-sessioni" aria-labelledby="tab-sessioni"><thead>
+<tr><th scope="col">Sessione</th><th scope="col">Durata</th><th scope="col">Contrazioni</th><th scope="col">Normalizzazione</th><th scope="col">Azioni</th></tr></thead><tbody>
+<tr><th scope="row"><strong class="riga-data">16/01/2026</strong>Inizio 06:40:00<br><span class="badge">Ora inserita a mano</span></th><td>20 min</td><td>-</td><td>Non disponibile</td><td><a class="btn" href="Notte-Staccata.html" aria-label="Apri la sessione del 16/01/2026">Apri</a></td></tr>
+<tr><th scope="row"><strong class="riga-data">15/01/2026</strong>Inizio 22:15:00</th><td>8 h 0 min</td><td>5 da rivedere</td><td>% del massimo</td><td><a class="btn" href="Notte.html" aria-label="Apri la sessione del 15/01/2026">Apri</a></td></tr>
+<tr><th scope="row"><strong class="riga-data">09/01/2026</strong>Inizio 23:00:00</th><td>7 h 30 min</td><td>3 confermate</td><td>Volte il riposo</td><td><a class="btn" href="Notte-Buchi.html" aria-label="Apri la sessione del 09/01/2026">Apri</a></td></tr>
+<tr><th scope="row"><strong class="riga-data">04/01/2026</strong>Inizio 23:30:00<br><span class="badge">Note non leggibili</span></th><td>6 h 45 min</td><td>4 confermate</td><td>% del massimo</td><td><a class="btn" href="Notte-NoteGuaste.html" aria-label="Apri la sessione del 04/01/2026">Apri</a></td></tr>
+<tr><th scope="row"><strong class="riga-data">02/01/2026</strong>Non si può leggere</th><td>-</td><td>-</td><td>-</td><td>-</td></tr></tbody></table></div><p class="soft">Sessione del 02/01/2026: il file sessione.json è rovinato, gli originali ci sono ancora.</p></section></div></main></div>
+</body>
+</html>

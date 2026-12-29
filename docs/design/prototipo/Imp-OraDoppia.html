@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>EMGPAP - Ora esistita due volte</title>
+<link rel="stylesheet" href="../../../app/ui/tokens.css">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<div class="app">
+<aside><p class="marchio">EMGPAP</p><nav aria-label="Aree"><a href="Elenco.html" aria-current="page">Consultazione</a></nav>
+<section class="card" aria-label="Sessione aperta"><h2>Sessione aperta</h2><p class="soft">Nessuna sessione aperta</p></section><div class="piede-app"><p class="soft">Non è per diagnosi.</p><p class="soft">Su Windows è solo compilata, non provata.</p></div></aside>
+<main><div class="cons-header"><h1>Importa i file della notte</h1><a class="btn" href="Elenco.html">Torna all'elenco</a></div><div>
+<div class="testa">
+<section class="msg stato-pannello"><div class="dice"><p class="soft">Proposta</p><h2 id="titolo">1 file, 1 registrazione</h2><p>Abbiamo riunito i file della stessa accensione. Controlla, sposta un file se serve, poi crea le sessioni.</p></div><div class="comando"><dl><dt>Verranno create</dt><dd class="big">1 sessione</dd></dl><button class="main" type="button" disabled="">Crea sessioni</button><button type="button">Scegli altri file</button></div><div class="esiti"><div class="msg warn"><strong>Scegli quale ora</strong><p>Indica quale delle due ore vale: senza, la sessione non si può creare.</p></div></div></section>
+<section class="card fianco larga"><div><h2>Cartella di lavoro</h2><p class="forte path">Documenti/EMGPAP</p><p class="soft">Copiamo qui gli originali, senza modificarli.</p></div><button type="button">Cambia cartella</button></section></div>
+<section class="card"><div class="reg-testa"><div><h2>Registrazione 1 - 25/10/2026 alle 02:30</h2><p>Inizio 25/10/2026, 02:30:00 <span class="badge">Ora inserita a mano</span></p></div></div><div class="msg warn"><strong>Quest'ora c'è stata due volte</strong><p>Quella notte l'orologio è tornato indietro di un'ora. Le 02:30:00 a cui è iniziata la registrazione erano la prima o la seconda volta?</p><form class="modulo-ora"><label>Data di inizio <input type="text" placeholder="gg/mm/aaaa" value="25/10/2026"></label><label>Ora di inizio <input type="text" placeholder="hh:mm:ss" value="02:30:00"></label></form><div class="row"><button type="button">La prima volta (ora legale)</button><button type="button">La seconda volta (ora solare)</button></div></div><div class="table-wrap">
+<table class="tabella-file"><thead>
+<tr><th scope="col">File</th><th scope="col">Orario</th><th scope="col">Durata</th><th scope="col">Campioni</th><th scope="col">Marcatori</th><th scope="col">Sta in</th></tr></thead><tbody>
+<tr><th scope="row"><strong>EMG014.CSV</strong></th><td>02:30:00 - 02:50:00</td><td>20 min</td><td>120.000</td><td>0</td><td><select aria-label="Sta in, EMG014.CSV"><option selected="">Registrazione 1</option><option>Registrazione 1</option><option>Registrazione 2</option><option>Nuova registrazione</option><option>Non importare</option></select></td></tr></tbody></table></div></section></div></main></div>
+</body>
+</html>
