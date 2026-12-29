@@ -1,0 +1,45 @@
+// L'interfaccia usa solo i colori di tokens.css e non carica nulla dalla rete.
+
+fn read(name: &str) -> String {
+    let path = format!("{}/../ui/{name}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"))
+}
+
+/// Il primo colore scritto a mano o indirizzo di rete trovato.
+fn forbidden(text: &str) -> Option<String> {
+    let text = text.to_lowercase();
+    for part in [
+        "http:", "https:", "//", "rgb(", "rgba(", "hsl(", "hsla(", "hwb(", "lab(", "lch(",
+        "color(",
+    ] {
+        if text.contains(part) {
+            return Some(part.into());
+        }
+    }
+    let hex = text.split('#').skip(1).find_map(|after| {
+        let word: String = after
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        (matches!(word.len(), 3 | 4 | 6 | 8) && word.chars().all(|c| c.is_ascii_hexdigit()))
+            .then(|| format!("#{word}"))
+    });
+    hex.or_else(|| {
+        text.split(|c: char| !c.is_ascii_alphabetic() && c != '-')
+            .find(|word| {
+                [
+                    "white", "black", "gray", "grey", "silver", "red", "green", "blue", "yellow",
+                    "orange", "purple",
+                ]
+                .contains(word)
+            })
+            .map(String::from)
+    })
+}
+
+#[test]
+fn no_hand_written_colours_and_no_network() {
+    for name in ["index.html", "style.css"] {
+        assert_eq!(forbidden(&read(name)), None, "{name}");
+    }
+}
