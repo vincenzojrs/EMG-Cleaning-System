@@ -504,3 +504,129 @@ fn otto_ore_in_consultazione() {
     );
     fs::remove_dir_all(prova).unwrap();
 }
+
+const INTESTAZIONE: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
+
+/// La riga di una nota a `secondi` dall'inizio della notte, come la scrive l'app.
+fn riga_nota(secondi: i64, fine: Option<i64>, testo: &str) -> String {
+    let ns = |s: i64| (INIZIO + s * 1000) * 1_000_000;
+    let fine = fine.map_or(String::new(), |s| ns(s).to_string());
+    let testo = testo.replace('"', "\"\"");
+    format!("{},manual,{fine},\"{testo}\",manual,\n", ns(secondi))
+}
+
+/// La sessione di 10 minuti aperta, con la sua cartella.
+fn con_le_note(nome: &str, contenuto: Option<&[u8]>) -> (Consultazione, PathBuf) {
+    let prova = cartella_di_prova(nome);
+    let sessioni = prova.join("sessioni");
+    let gruppi = [un_file("EMG000.CSV", file(1, 1, 0..60_000), INIZIO)];
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &gruppi);
+    let dir = sessioni.join(&nome);
+    if let Some(contenuto) = contenuto {
+        fs::write(dir.join("annotations.csv"), contenuto).unwrap();
+    }
+    let mut c = roma();
+    c.apri(&sessioni, &nome).unwrap();
+    (c, dir)
+}
+
+fn annotazioni(dir: &Path) -> String {
+    fs::read_to_string(dir.join("annotations.csv")).unwrap()
+}
+
+#[test]
+fn le_note_del_file_si_leggono_e_si_rimuovono() {
+    let altra = "1768499980000000000,noise,,,automatic,3\n";
+    let contenuto = INTESTAZIONE.to_string()
+        + &riga_nota(60, Some(90), "Sveglia, \"forse\" è così")
+        + altra
+        + &riga_nota(30, None, "Acqua");
+    let (mut c, dir) = con_le_note("note_leggi", Some(contenuto.as_bytes()));
+    let elenco = c.note().unwrap();
+    assert_eq!(elenco.guasto, None);
+    let viste: Vec<_> = elenco
+        .note
+        .iter()
+        .map(|n| {
+            (
+                n.n.as_str(),
+                n.inizio.as_str(),
+                n.fine.as_str(),
+                n.testo.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        viste,
+        [
+            ("N1", "19:00:00", "", "Acqua"),
+            ("N2", "19:00:30", "19:01:00", "Sveglia, \"forse\" è così"),
+        ]
+    );
+    let acqua = elenco.note[0].id;
+    let dopo = c.rimuovi_nota(acqua).unwrap();
+    assert_eq!(dopo.note.len(), 1);
+    // Le righe che non sono note restano identiche.
+    let sveglia = riga_nota(60, Some(90), "Sveglia, \"forse\" è così");
+    assert_eq!(
+        annotazioni(&dir),
+        INTESTAZIONE.to_string() + altra + &sveglia
+    );
+    assert_eq!(
+        c.rimuovi_nota(acqua).unwrap_err(),
+        "Questa nota non c'è più."
+    );
+}
+
+#[test]
+fn senza_il_file_non_ci_sono_note() {
+    let (mut c, dir) = con_le_note("note_senza", None);
+    fs::remove_file(dir.join("annotations.csv")).unwrap();
+    let nome = dir.file_name().unwrap().to_str().unwrap();
+    c.apri(dir.parent().unwrap(), nome).unwrap();
+    let elenco = c.note().unwrap();
+    assert!(elenco.note.is_empty() && elenco.guasto.is_none());
+}
+
+#[test]
+fn un_file_rovinato_non_si_sovrascrive() {
+    let nota = riga_nota(30, None, "Acqua");
+    for (n, rovinato) in [
+        String::new(),
+        "altra,intestazione\n".into(),
+        INTESTAZIONE.to_string() + &nota + "123,manual,,\"a metà",
+        INTESTAZIONE.to_string() + "x,manual,,\"a\",manual,\n",
+        INTESTAZIONE.to_string() + "1,manual,,\"a\"\n",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (c, dir) = con_le_note(&format!("note_rovinato_{n}"), Some(rovinato.as_bytes()));
+        let elenco = c.note().unwrap();
+        assert!(elenco.note.is_empty() && elenco.guasto.is_some(), "{n}");
+        assert_eq!(annotazioni(&dir), rovinato);
+    }
+}
+
+#[test]
+fn un_file_cambiato_da_fuori_o_non_scrivibile_resta_com_e() {
+    let contenuto = INTESTAZIONE.to_string() + &riga_nota(30, None, "Acqua");
+    let (mut c, dir) = con_le_note("note_cambiato", Some(contenuto.as_bytes()));
+    let id = c.note().unwrap().note[0].id;
+    // Il file temporaneo non si può creare: la scrittura fallisce.
+    let provvisorio = dir.join(".annotations.csv.tmp");
+    fs::create_dir(&provvisorio).unwrap();
+    let errore = c.rimuovi_nota(id).unwrap_err();
+    assert!(
+        errore.starts_with("Non riesco a scrivere annotations.csv"),
+        "{errore}"
+    );
+    assert_eq!(annotazioni(&dir), contenuto);
+    assert_eq!(c.note().unwrap().note.len(), 1);
+    fs::remove_dir(provvisorio).unwrap();
+    let fuori = contenuto.clone() + &riga_nota(40, None, "Da fuori");
+    fs::write(dir.join("annotations.csv"), &fuori).unwrap();
+    let errore = c.rimuovi_nota(id).unwrap_err();
+    assert!(errore.contains("è cambiato sul disco"), "{errore}");
+    assert_eq!(annotazioni(&dir), fuori);
+}

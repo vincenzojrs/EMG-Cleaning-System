@@ -1,5 +1,6 @@
 //! La sessione aperta e ciò che la pagina disegna di lei. I testi sono già in italiano.
 
+use crate::annotazioni::Annotazioni;
 use crate::importazione::{durata, titolo};
 use crate::logger::{scarto_ms, Campione, MARGINE_ORA};
 use crate::sessione::{self, Letta, Origine, Sessione};
@@ -77,6 +78,27 @@ pub struct Grafico {
     pub marcatori: Vec<i64>,
 }
 
+/// Le note manuali come le mostra la tabella.
+#[derive(Debug, Serialize)]
+pub struct Note {
+    pub note: Vec<Nota>,
+    /// Perché non si possono leggere né modificare.
+    pub guasto: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Nota {
+    pub id: u64,
+    /// "N1", "N2"... in ordine di inizio: lo stesso sul grafico.
+    pub n: String,
+    pub inizio: String,
+    /// Vuota per un istante.
+    pub fine: String,
+    pub testo: String,
+    pub inizio_ms: i64,
+    pub fine_ms: Option<i64>,
+}
+
 /// Un campione con la sua ora; `tratto` cambia a ogni buco.
 struct Punto {
     ms: i64,
@@ -98,6 +120,7 @@ struct Notte {
     a_ms: i64,
     buchi: Vec<(i64, i64)>,
     marcatori: Vec<i64>,
+    annotazioni: Annotazioni,
 }
 
 pub struct Consultazione {
@@ -222,7 +245,30 @@ fn testo_buchi(buchi: &[(i64, i64)], da: i64, a: i64) -> Option<String> {
     ))
 }
 
+fn ms(ns: i64) -> i64 {
+    ns.div_euclid(1_000_000)
+}
+
 impl Notte {
+    fn note(&self) -> Note {
+        let note = self.annotazioni.manuali().enumerate().map(|(i, r)| {
+            let (inizio_ms, fine_ms) = (ms(r.inizio_ns), r.fine_ns.map(ms));
+            Nota {
+                id: r.id,
+                n: format!("N{}", i + 1),
+                inizio: hms(&self.fuso, inizio_ms),
+                fine: fine_ms.map_or(String::new(), |f| hms(&self.fuso, f)),
+                testo: r.testo.clone(),
+                inizio_ms,
+                fine_ms,
+            }
+        });
+        Note {
+            note: note.collect(),
+            guasto: self.annotazioni.guasto(),
+        }
+    }
+
     fn new(cartella: PathBuf, letta: Letta, fuso: TimeZone) -> Result<Self, String> {
         let Letta { sessione, unite } = letta;
         let mut campioni: Vec<(i64, usize, Campione)> = Vec::new();
@@ -286,6 +332,7 @@ impl Notte {
         Ok(Self {
             da_ms,
             a_ms,
+            annotazioni: Annotazioni::leggi(&cartella),
             cartella,
             aperta,
             nome_fuso: riconosciuto(&sessione.fuso).and(Some(sessione.fuso)),
@@ -408,6 +455,17 @@ impl Consultazione {
 
     pub fn chiudi(&mut self) {
         self.notte = None;
+    }
+
+    pub fn note(&self) -> Result<Note, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        Ok(notte.note())
+    }
+
+    pub fn rimuovi_nota(&mut self, id: u64) -> Result<Note, String> {
+        let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
+        notte.annotazioni.rimuovi(id)?;
+        Ok(notte.note())
     }
 
     /// L'intervallo sta attorno a `centro_ms` e dentro la notte.
