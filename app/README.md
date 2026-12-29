@@ -194,8 +194,10 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 | `normalizzato_NNN.bin` | Canale `normalizzato`, a scelta: `float32`, unità `x` o `%`, il nome dice il metodo; NaN dove il segnale corretto manca, mai zero. Senza riposo stimato non si include |
 | `events.csv` | A scelta: `start_unix_ns,type,end_unix_ns,value`, con `difetto`, `contrazione` (solo confermate), `marcatore` e `nota` |
 
-- Un file per tratto. Un tratto nuovo a ogni buco (pausa oltre 15 ms, accensione, campioni persi) e quando l'ora di un campione si scosta di oltre 15 ms da `inizio + i * 10 ms`.
-- Se due tratti si sovrappongono nel tempo, o due accensioni hanno campioni nello stesso intervallo, l'esportazione si ferma e chiede di controllare le ore delle accensioni. Succede anche se i campioni di un tratto sono più fitti di uno ogni 10 ms per più di 15 ms in tutto: il formato non lo ammette.
+- Un file per tratto. Un tratto nuovo a ogni buco (pausa oltre 15 ms, accensione, campioni persi) e a ogni ritardo di oltre 15 ms rispetto a `inizio + i * 10 ms`; un anticipo (il recupero dopo un ritardo, un orologio veloce) non ne apre.
+- Un tratto non comincia nel file prima dell'ultimo campione nominale del precedente: se serve l'inizio si sposta in avanti. Gli eventi tengono l'ora vera.
+- Se l'ora di un campione nel file andrebbe avanti di oltre 1 secondo sulla vera, l'esportazione si ferma: i campioni sono più fitti di 100 al secondo.
+- Se due accensioni hanno campioni nello stesso intervallo, la finestra lo dice all'apertura e non si esporta.
 - In `value` le virgole diventano `;` (il decimale del picco di una contrazione ha il punto), le virgolette apici e gli a capo spazi. `annotations.csv` non cambia.
 - "Shift" (box nella notte aperta): l'orologio del PAP avanti vuol dire `+`, e tutti i tempi di canali ed eventi si spostano in avanti. Al massimo 24 ore.
 - Il nome è `AAAA-MM-GG_HHMMSS_EMG_export.zip`, con l'ora locale dell'inizio spostata; se esiste, `_2`, `_3`: non si sovrascrive mai. Si scrive un file temporaneo nella stessa cartella e poi prende il nome: annullando o con un errore non resta nulla a metà. Sui dischi senza collegamenti fisici (exFAT, rete) tra il controllo del nome e la rinomina un altro programma potrebbe creare lo stesso file.

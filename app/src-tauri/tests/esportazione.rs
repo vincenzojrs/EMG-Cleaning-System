@@ -390,15 +390,6 @@ fn tratti_che_si_sovrappongono_fermano_l_esportazione() {
     );
 }
 
-#[test]
-fn campioni_piu_fitti_di_100_hz_si_sovrappongono_nel_pacchetto() {
-    // Ogni campione dopo 8 ms: il tratto nuovo comincerebbe prima della fine nominale del
-    // precedente, e il formato non lo ammette.
-    let testo = campioni((0..100).map(|i| (i, 6000 + 8 * i, 1380)));
-    let (c, _) = aperta("esp_fitti", "Europe/Rome", &[(testo, INIZIO)]);
-    assert!(c.pacchetto(SOLO).is_err());
-}
-
 /// Due serie di scatti (10 s e 40 s), un marcatore a 20 s e un distacco a 30 s.
 fn notte_con_eventi() -> String {
     let testo = valori((0..6000).map(|i| match i {
@@ -675,4 +666,75 @@ fn con_un_fuso_sconosciuto_vale_quello_del_computer_e_si_dice() {
         f.fuso.as_deref(),
         Some("Il fuso orario della sessione non è riconosciuto: esporto con quello del computer, Europe/Rome.")
     );
+}
+
+/// I tratti del canale originale di una sola accensione con i tempi dati, da `INIZIO`.
+fn tratti_di(nome: &str, tempi: impl IntoIterator<Item = u32>) -> Vec<(String, u64)> {
+    let testo = campioni((0..).zip(tempi).map(|(i, t)| (i, 6000 + t, 1380)));
+    let (c, dir) = aperta(nome, "Europe/Rome", &[(testo, INIZIO)]);
+    tratti(&manifest(&esporta(&c, &dir, SOLO).1), 0)
+}
+
+fn a(ms: i64, campioni: u64) -> (String, u64) {
+    (alle(ms).to_string(), campioni)
+}
+
+#[test]
+fn un_ritardo_apre_un_tratto_e_il_recupero_no() {
+    for ritardo in [20, 100, 500] {
+        // Il decimo campione arriva tardi; i successivi a 1 ms finché non recuperano.
+        let mut prima = 90;
+        let tempi: Vec<u32> = (0..200)
+            .map(|i| {
+                let puntuale = 10 * i;
+                prima = match i {
+                    0..10 => puntuale,
+                    10 => puntuale + ritardo,
+                    _ => puntuale.max(prima + 1),
+                };
+                prima
+            })
+            .collect();
+        assert_eq!(
+            tratti_di("esp_ritardo", tempi),
+            [a(0, 10), a(100 + i64::from(ritardo), 190)],
+            "ritardo {ritardo}"
+        );
+    }
+}
+
+#[test]
+fn un_ritardo_graduale_apre_un_tratto_ogni_oltre_15_ms() {
+    assert_eq!(
+        tratti_di("esp_graduale", (0..20).map(|i| 12 * i)),
+        [a(0, 8), a(96, 8), a(192, 4)]
+    );
+}
+
+#[test]
+fn un_orologio_veloce_resta_in_un_tratto() {
+    // 1 ms in meno ogni 100 campioni.
+    let tempi = (0..6000).map(|i| 10 * i - i / 100);
+    assert_eq!(tratti_di("esp_veloce", tempi), [a(0, 6000)]);
+}
+
+#[test]
+fn un_tratto_non_comincia_prima_della_fine_nominale_del_precedente() {
+    // Campioni ogni 8 ms, poi una pausa: l'ultimo è reale a 1592 ms, nominale a 1990.
+    let tempi = (0..200)
+        .map(|i| 8 * i)
+        .chain((0..10).map(|i| 1700 + 10 * i));
+    assert_eq!(tratti_di("esp_spinto", tempi), [a(0, 200), a(1990, 10)]);
+}
+
+#[test]
+fn oltre_un_secondo_di_spostamento_non_si_esporta() {
+    // Ogni 8 ms si guadagnano 2 ms: 500 intervalli fanno 1 s, ancora ammesso.
+    let tempi = |n: u32| (0..n).map(|i| 8 * i);
+    assert_eq!(tratti_di("esp_al_limite", tempi(501)), [a(0, 501)]);
+    let testo = campioni((0..).zip(tempi(502)).map(|(i, t)| (i, 6000 + t, 1380)));
+    let (c, _) = aperta("esp_fitti", "Europe/Rome", &[(testo, INIZIO)]);
+    let errore = c.pacchetto(SOLO).unwrap_err();
+    assert!(errore.contains("più fitti di 100 al secondo"), "{errore}");
+    assert!(!errore.contains("accensioni"), "{errore}");
 }

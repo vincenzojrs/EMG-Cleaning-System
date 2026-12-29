@@ -11,8 +11,12 @@ Contratto: ADR 0004 di Sleep Guardian. ZIP senza sottocartelle, dipendenza `zip`
 - `manifest.json`: `format` `sleep-guardian-sensor`, `version` 1, `id` = nome della cartella di sessione, `source` EMGPAP con la versione, `time_zone`, `applied_shift_ns` come stringa, `channels`, `events` se inclusi. Ogni file ha l'impronta SHA-256.
 - Originale: canale `regular`, `int16` little-endian, mV, `rate` 100/1, tutti i campioni. Nessun `valid_range`.
 - Normalizzato (a scelta): `regular`, `float32`, unità `x` o `%`, il nome dice il metodo; NaN dove il segnale corretto manca, mai zero. Se manca il riposo stimato non si include, e la finestra lo dice.
-- Un file per tratto. Un tratto nuovo a ogni cambio di `tratto` (pausa oltre 15 ms, accensione, campioni persi) e quando l'ora reale di un campione si scosta di oltre 15 ms da `inizio + i * 10 ms`.
-- Tratti che si sovrappongono nel tempo (secondo la regola del validatore): l'esportazione si ferma con un messaggio che dice di controllare le ore delle accensioni.
+- Un file per tratto. Un tratto nuovo solo per cambio di `tratto` (pausa oltre 15 ms, accensione, campioni persi) o per un ritardo di oltre 15 ms rispetto a `inizio + i * 10 ms`, mai per un anticipo.
+- Inizio esportato di un tratto: il maggiore tra l'ora reale del primo campione e l'ultimo campione nominale del tratto precedente. Il ritardo si misura da quell'inizio.
+- Se l'ora esportata di un campione va avanti di oltre 1 secondo sulla vera, l'esportazione si ferma: i campioni sono più fitti di 100 al secondo.
+- Accensioni che si sovrappongono nel tempo: l'esportazione si ferma con un messaggio che dice di controllare le ore delle accensioni, visibile già all'apertura della finestra.
+
+Modifica approvata dal proprietario dopo la revisione indipendente: la regola precedente (scostamento in entrambi i versi) bloccava l'esportazione a ogni recupero di un ritardo.
 - `events.csv` (a scelta): colonne `start_unix_ns,type,end_unix_ns,value`. `type`: `difetto`, `contrazione` (solo confermate), `marcatore`, `nota`. `value` senza virgole, virgolette e a capo: la virgola diventa `;`, il decimale usa il punto. `annotations.csv` non cambia.
 - Scarto: sommato a tutti i tempi (canali ed eventi). + vuol dire orologio PAP avanti e tempi spostati in avanti.
 

@@ -11,15 +11,18 @@ use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
 const PERIODO_MS: i64 = 10;
-/// Oltre tanto tra l'ora di un campione e `inizio + i * 10 ms` comincia un tratto.
-const SCOSTAMENTO_MS: i64 = 15;
+/// Un campione in ritardo di oltre tanto su `inizio + i * 10 ms` apre un tratto.
+const RITARDO_MS: i64 = 15;
+/// Di quanto, al massimo, l'ora esportata di un campione può andare avanti sulla vera.
+const SPOSTAMENTO_MS: i64 = 1000;
 /// Tra un passo dell'avanzamento e il successivo si può annullare.
 const BLOCCO: usize = 64 * 1024;
 const SPAZIO: &str =
     "Lo spazio sul disco non basta. Libera spazio o scegli un'altra cartella, poi riprova.";
 const NON_SCRITTO: &str =
     "Non riesco a scrivere il pacchetto: controlla il disco e la cartella, poi riprova.";
-pub(crate) const SOVRAPPOSTI: &str = "Due tratti del segnale si sovrappongono nel tempo: controlla le ore delle accensioni. Non ho esportato nulla.";
+pub(crate) const SOVRAPPOSTI: &str = "Due accensioni si sovrappongono nel tempo: controlla le ore delle accensioni. Non posso esportare.";
+const FITTI: &str = "I campioni sono più fitti di 100 al secondo: nel file l'orario si sposterebbe di oltre 1 secondo. Non ho esportato nulla.";
 
 /// Che cosa aggiungere al segnale originale.
 #[derive(Debug, Clone, Copy)]
@@ -62,30 +65,39 @@ pub struct Pacchetto {
     file: Vec<(String, Vec<u8>)>,
 }
 
-/// Gli intervalli `[primo, dopo)` di `punti` che vanno in un file ciascuno.
-fn tratti(punti: &[Punto]) -> Result<Vec<(usize, usize)>, &'static str> {
-    let mut tratti: Vec<(usize, usize)> = Vec::new();
+/// Un file di un canale: i punti `[primo, dopo)`, a 100 Hz dall'ora `inizio_ms`.
+struct Tratto {
+    primo: usize,
+    dopo: usize,
+    inizio_ms: i64,
+}
+
+/// Un tratto nuovo a ogni buco e a ogni ritardo, mai per un anticipo: il formato non ammette
+/// che cominci prima dell'ultimo campione nominale del precedente.
+fn tratti(punti: &[Punto]) -> Result<Vec<Tratto>, &'static str> {
+    let mut tratti: Vec<Tratto> = Vec::new();
     for (i, p) in punti.iter().enumerate() {
-        let continua = tratti.last().is_some_and(|&(primo, _)| {
-            let inizio = punti[primo];
-            let atteso = inizio.ms + (i - primo) as i64 * PERIODO_MS;
-            p.tratto == inizio.tratto && (p.ms - atteso).abs() <= SCOSTAMENTO_MS
-        });
-        match tratti.last_mut() {
-            Some(ultimo) if continua => ultimo.1 = i + 1,
-            _ => tratti.push((i, i + 1)),
+        let atteso = |t: &Tratto| t.inizio_ms + (i - t.primo) as i64 * PERIODO_MS;
+        let continua = tratti
+            .last()
+            .is_some_and(|t| p.tratto == punti[t.primo].tratto && p.ms - atteso(t) <= RITARDO_MS);
+        if !continua {
+            // `atteso` meno un periodo è l'ultimo campione nominale del precedente.
+            let fine = tratti.last().map(|t| atteso(t) - PERIODO_MS);
+            tratti.push(Tratto {
+                primo: i,
+                dopo: i,
+                inizio_ms: fine.map_or(p.ms, |fine| p.ms.max(fine)),
+            });
+        }
+        if let Some(t) = tratti.last_mut() {
+            if atteso(t) - p.ms > SPOSTAMENTO_MS {
+                return Err(FITTI);
+            }
+            t.dopo = i + 1;
         }
     }
-    // La regola del validatore: un tratto non inizia prima dell'ultimo campione del precedente.
-    let sovrapposti = tratti.windows(2).any(|due| {
-        let ((primo, dopo), (poi, _)) = (due[0], due[1]);
-        punti[poi].ms - punti[primo].ms < (dopo - primo - 1) as i64 * PERIODO_MS
-    });
-    if sovrapposti {
-        Err(SOVRAPPOSTI)
-    } else {
-        Ok(tratti)
-    }
+    Ok(tratti)
 }
 
 fn ns(ms: i64, scarto_ns: i64) -> String {
@@ -96,21 +108,21 @@ fn ns(ms: i64, scarto_ns: i64) -> String {
 fn canale(
     file: &mut Vec<(String, Vec<u8>)>,
     [id, nome, unita, dtype]: [&str; 4],
-    (punti, scarto_ns): (&[Punto], i64),
-    tratti: &[(usize, usize)],
+    scarto_ns: i64,
+    tratti: &[Tratto],
     byte: impl Fn(usize) -> Vec<u8>,
 ) -> Value {
     let voci: Vec<Value> = tratti
         .iter()
         .enumerate()
-        .map(|(n, &(primo, dopo))| {
+        .map(|(n, t)| {
             let percorso = format!("{id}_{:03}.bin", n + 1);
-            let dati: Vec<u8> = (primo..dopo).flat_map(&byte).collect();
+            let dati: Vec<u8> = (t.primo..t.dopo).flat_map(&byte).collect();
             let voce = json!({
                 "path": percorso,
                 "sha256": impronta(&dati),
-                "start_unix_ns": ns(punti[primo].ms, scarto_ns),
-                "count": dopo - primo,
+                "start_unix_ns": ns(t.inizio_ms, scarto_ns),
+                "count": t.dopo - t.primo,
             });
             file.push((percorso, dati));
             voce
@@ -158,7 +170,7 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
     let originale = canale(
         &mut file,
         ["originale", "EMG massetere", "mV", "int16"],
-        (c.punti, c.scarto_ns),
+        c.scarto_ns,
         &tratti,
         |i| c.punti[i].mv.to_le_bytes().into(),
     );
@@ -168,7 +180,7 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
         canali.push(canale(
             &mut file,
             ["normalizzato", &nome, n.unita, "float32"],
-            (c.punti, c.scarto_ns),
+            c.scarto_ns,
             &tratti,
             // NaN è l'assenza del formato: mai zero.
             |i| {
