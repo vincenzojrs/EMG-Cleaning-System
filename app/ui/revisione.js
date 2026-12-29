@@ -41,11 +41,11 @@
     comandi();
   }
 
-  /* `nota` assente: una nuova, con l'ora del punto scelto sul grafico. */
-  function apriModulo(nota) {
+  /* `nota` assente: una nuova, all'ora `ms` o del punto fissato sul grafico. */
+  function apriModulo(nota, ms) {
     chiudiModulo();
     inModifica = nota?.id ?? null;
-    $("nota-inizio").value = nota ? nota.inizio : vistaGrafico.orario();
+    $("nota-inizio").value = nota ? nota.inizio : vistaGrafico.orario(ms);
     $("nota-fine").value = nota?.fine ?? "";
     $("nota-testo").value = nota?.dettaglio ?? "";
     modulo.hidden = false;
@@ -211,6 +211,11 @@
     });
   }
   $("nota-aggiungi").addEventListener("click", () => apriModulo());
+  /* Il doppio clic: non durante la prova, e ciò che si sta scrivendo resta. */
+  vistaGrafico.apriNota = (ms) => {
+    if (!elenco || elenco.guasto || !modulo.hidden || bozza !== null) return;
+    apriModulo(undefined, ms);
+  };
   $("nota-annulla").addEventListener("click", () => {
     chiudiModulo();
     $("nota-aggiungi").focus();
@@ -290,7 +295,7 @@
   $("prova-apri").addEventListener("click", () => {
     bozza = [...salvati];
     mostraBozza();
-    $("cons-grafico").focus();
+    $("cons-riquadro").focus();
   });
   /* La box si può essere chiusa durante la scelta: chiusa non prende il fuoco. */
   function tornaAllaProva() {

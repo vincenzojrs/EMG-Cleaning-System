@@ -6,6 +6,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="importazione.js" defer></script>
   <script src="consultazione.js" defer></script>
+  <script src="gesti.js" defer></script>
   <script src="revisione.js" defer></script>
 </head>
 <body class="ap">
@@ -187,19 +188,23 @@
           <button type="button" class="ap-btn" id="cons-annulla-zoom">Annulla zoom</button>
         </div>
         <p class="ap-errore" id="cons-errore-zoom" role="alert" hidden></p>
+        <p class="ap-nota">Trascina su un grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto, il doppio clic apre una nota. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto, Maiusc e frecce lo spostano, Inizio e Fine lo portano ai bordi. Esc libera il punto, poi torna alla notte intera.</p>
+        <p class="solo-lettori" id="cons-punto" role="status"></p>
         <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
         <div class="ap-scheda">
           <h2 class="ap-sezione">Segnale originale (mV, 100 Hz)</h2>
-          <canvas id="cons-grafico" tabindex="0" role="slider" aria-valuemin="0"></canvas>
+          <div class="chart" id="cons-riquadro" tabindex="0" role="group" aria-label="Grafico originale: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+            <canvas id="cons-grafico" role="img"></canvas>
+          </div>
           <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
           <p class="ap-nota" id="prova-legenda" hidden>Riquadri tratteggiati (P): tratti scelti per la prova.</p>
-          <p id="cons-punto"></p>
           <p class="ap-nota" id="legenda"></p>
-          <p class="ap-nota">Clic sul grafico, oppure frecce, Inizio e Fine, per scegliere il punto su cui ingrandire.</p>
         </div>
         <div class="ap-scheda">
           <h2 class="ap-sezione" id="norm-titolo">Segnale normalizzato</h2>
-          <canvas id="norm-grafico" role="img"></canvas>
+          <div class="chart" tabindex="0" role="group" aria-label="Grafico normalizzato: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+            <canvas id="norm-grafico" role="img"></canvas>
+          </div>
           <p class="ap-nota" id="norm-vuoto" hidden></p>
           <p class="ap-nota">Nei tratti difettosi il segnale normalizzato resta vuoto; quello originale si vede.</p>
         </div>

@@ -43,6 +43,7 @@ fn no_hand_written_colours_and_no_network() {
         "style.css",
         "importazione.js",
         "consultazione.js",
+        "gesti.js",
         "revisione.js",
     ] {
         assert_eq!(forbidden(&read(name)), None, "{name}");
@@ -52,7 +53,12 @@ fn no_hand_written_colours_and_no_network() {
 /// Nomi e motivi vengono dai file scelti: entrano nella pagina solo come testo.
 #[test]
 fn no_html_built_from_text() {
-    for name in ["importazione.js", "consultazione.js", "revisione.js"] {
+    for name in [
+        "importazione.js",
+        "consultazione.js",
+        "gesti.js",
+        "revisione.js",
+    ] {
         let script = read(name);
         for part in [
             "innerHTML",
@@ -74,4 +80,13 @@ fn a_single_area_with_import_in_the_list() {
     assert_eq!(nav.matches("<button").count(), 1, "{nav}");
     assert!(nav.contains(">Consultazione<"));
     assert_eq!(page.matches(">Importa file EMG...<").count(), 2);
+}
+
+/// La pagina carica gli script in ordine: `gesti.js` usa ciò che `consultazione.js` offre.
+#[test]
+fn gestures_are_loaded_between_charts_and_review() {
+    let page = read("index.html");
+    let at = |name| page.find(name).unwrap_or_else(|| panic!("{name}"));
+    assert!(at("consultazione.js") < at("gesti.js"));
+    assert!(at("gesti.js") < at("revisione.js"));
 }
