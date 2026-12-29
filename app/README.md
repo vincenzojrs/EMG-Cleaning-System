@@ -1,6 +1,6 @@
 # App EMGPAP
 
-App Tauri 2 in sviluppo. Funzionano Importazione (si scelgono i file del logger e l'app crea una cartella per sessione), Consultazione (si riapre una sessione e si guarda il segnale) e, di Revisione, le note. Esportazione è ancora disattivata.
+App Tauri 2 in sviluppo. Funzionano Importazione (si scelgono i file del logger e l'app crea una cartella per sessione), Consultazione (si riapre una sessione e si guarda il segnale) e, di Revisione, difetti e note. Esportazione è ancora disattivata.
 
 ## Compilare e provare
 
@@ -35,9 +35,24 @@ cargo test --release --locked otto_ore -- --ignored --nocapture   # tempi su 8 o
 
 La Consultazione non scrive nulla nelle cartelle di sessione.
 
-## Revisione: le note
+## Revisione: difetti e riposo
 
-Lavora sulla sessione aperta; senza, porta a Consultazione. Per ora c'è il grafico originale (lo stesso di Consultazione) con il riquadro "Note": contrazioni, difetti e parametri non ci sono ancora.
+Lavora sulla sessione aperta; senza, porta a Consultazione. C'è il grafico originale (lo stesso di Consultazione) con i riquadri "Difetti" e "Note": contrazioni e parametri non ci sono ancora.
+
+I difetti e il riposo si ricalcolano a ogni apertura: la cartella di sessione e gli originali restano com'erano. Le soglie sono fisse (in `src/difetti.rs`) e provvisorie.
+
+| Difetto | Regola |
+|---|---|
+| Elettrodi staccati | 2500 mV o più, allargato di 1 s prima e dopo, senza uscire dalla registrazione |
+| Saturazione | 5 mV o meno, oppure 3000 mV o più |
+| Salto isolato | un campione lontano più di 200 mV da entrambi i vicini, che tra loro differiscono meno di 50 mV; non dove è già staccato o saturo |
+| Campioni persi | i buchi trovati alla lettura, anche la pausa di un riavvio; un indice saltato senza tempo perso dura 10 ms |
+
+- Difetti dello stesso tipo sovrapposti o adiacenti si uniscono; tipi diversi possono sovrapporsi. Più salti uniti (per esempio due valori alternati) restano "Salto isolato", con la durata vera al posto di "un campione".
+- Il riposo è il 10° percentile dei campioni buoni su 60 s, ogni secondo. Con meno di metà finestra (3000 campioni) vale il riposo valido più vicino; senza nessuna finestra valida (per esempio meno di 30 s buoni) non c'è.
+- La tabella numera i difetti D1, D2... in ordine di inizio; clic sul numero: il grafico va lì a 10 minuti. Sul grafico sono fasce grigie e il riposo è una linea tratteggiata, che compare solo in Revisione. La scala verticale comprende il riposo solo in Revisione; in Consultazione segue i soli campioni.
+
+## Revisione: le note
 
 1. "Aggiungi nota": l'ora di inizio è già quella del punto scelto sul grafico. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
 2. Le ore si scrivono come `hh:mm:ss`, nel fuso della sessione, e devono cadere nella notte; la fine viene dopo l'inizio. Se un'ora c'è stata due volte (cambio d'ora, registrazione oltre 24 h) l'app chiede "La prima volta" o "La seconda volta". Un'ora saltata dal cambio d'ora si rifiuta. Modificando una nota, un'ora lasciata com'era non fa domande e resta quella al millisecondo: in una nota scritta da un altro programma le frazioni sotto il millisecondo si perdono e `segment` si svuota.
@@ -104,6 +119,10 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Le note vanno su una sessione per volta e non si annulla una rimozione.
 - Il segnale normalizzato non c'è ancora.
 - Gli elettrodi staccati si vedono nell'originale (circa 2750 mV) e allargano la scala.
+- Le soglie dei difetti non sono state provate su strette massime vere.
+- Un distacco parziale sotto 2500 mV passa per segnale buono.
+- Una contrazione tonica più lunga di circa 50 s può alzare il riposo.
+- Con molti difetti la tabella è lunga (non ha pagine né filtri) e sulla notte intera le fasce si addensano.
 - Con più di 64 KB di righe illeggibili in testa o in coda a un originale la durata in elenco può essere sbagliata.
 - La chiusura forzata durante la creazione può lasciare nella cartella di lavoro una cartella nascosta `.EMGPAP-....tmp`, che si può eliminare.
 - I file scelti stanno in memoria fino alla creazione.

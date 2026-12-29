@@ -860,3 +860,163 @@ fn ogni_apertura_riuscita_ha_un_numero_nuovo() {
     riapri(&mut c, &dir);
     assert_ne!(numero(&c), prima);
 }
+
+/// Due minuti a riposo con un salto a 20 s, gli elettrodi staccati da 60 a 90 s e il
+/// secondo da 100 a 101 s perso.
+fn con_difetti() -> Vec<Gruppo> {
+    let testo = valori((0..12_000).map(|i| match i {
+        2000 => 1700,
+        6000..9000 => 2750,
+        _ => 1380,
+    }));
+    let da = testo.find("\n10000,").unwrap() + 1;
+    let a = testo.find("\n10100,").unwrap() + 1;
+    let testo = testo[..da].to_string() + &testo[a..];
+    vec![un_file("EMG000.CSV", testo, INIZIO)]
+}
+
+#[test]
+fn la_tabella_dei_difetti_ha_tipo_ora_e_durata() {
+    let mut c = aperta("cons_difetti", &con_difetti());
+    let righe = c.difetti().unwrap();
+    let righe: Vec<_> = righe
+        .iter()
+        .map(|r| {
+            (
+                r.n.as_str(),
+                r.tipo.as_str(),
+                r.inizio.as_str(),
+                r.durata.as_str(),
+                r.inizio_ms - INIZIO,
+            )
+        })
+        .collect();
+    assert_eq!(
+        righe,
+        [
+            ("D1", "Salto isolato", "18:59:50", "un campione", 20_000),
+            ("D2", "Elettrodi staccati", "19:00:29", "32 s", 59_000),
+            ("D3", "Campioni persi", "19:01:10", "1 s", 100_000),
+        ]
+    );
+    c.chiudi();
+    assert!(c.difetti().is_err());
+    // Sotto il secondo, e la saturazione.
+    let testo = valori((0..3000).map(|i| if i == 1500 { 3 } else { 1380 }));
+    let c = aperta(
+        "cons_difetti_brevi",
+        &[un_file("EMG000.CSV", testo, INIZIO)],
+    );
+    let righe = c.difetti().unwrap();
+    let saturo = righe.iter().find(|r| r.tipo == "Saturazione").unwrap();
+    assert_eq!(saturo.durata, "meno di 1 s");
+}
+
+#[test]
+fn il_grafico_porta_i_difetti_in_vista_e_il_riposo() {
+    let c = aperta("cons_grafico_difetti", &con_difetti());
+    let in_vista = |g: &Grafico| -> Vec<(String, i64, Option<i64>)> {
+        g.difetti
+            .iter()
+            .map(|d| (d.n.clone(), d.da_ms - INIZIO, d.a_ms.map(|a| a - INIZIO)))
+            .collect()
+    };
+    let tutta = c.grafico(Ampiezza::Notte, None, 100).unwrap();
+    assert_eq!(
+        in_vista(&tutta),
+        [
+            ("D1".into(), 20_000, Some(20_010)),
+            ("D2".into(), 59_000, Some(91_000)),
+            ("D3".into(), 100_000, Some(101_000)),
+        ]
+    );
+    assert!(!tutta.riposo.is_empty() && tutta.riposo.len() <= 100);
+    assert!(tutta.riposo.iter().all(|p| p[1] == 1380.0));
+    // I punti del riposo stanno dove la curva ha campioni: i buchi restano buchi.
+    let ms: Vec<f64> = punti(&tutta).iter().map(|p| p[0]).collect();
+    assert_eq!(tutta.riposo.iter().map(|p| p[0]).collect::<Vec<_>>(), ms);
+    let dentro = c
+        .grafico(Ampiezza::Secondi, Some(INIZIO + 75_000), 1000)
+        .unwrap();
+    assert_eq!(in_vista(&dentro), [("D2".into(), 59_000, Some(91_000))]);
+    assert_eq!(dentro.riposo.len(), 1000);
+}
+
+#[test]
+fn la_scala_comprende_il_riposo_solo_in_revisione() {
+    let c = aperta("cons_scala_riposo", &con_difetti());
+    let g = c
+        .grafico(Ampiezza::Secondi, Some(INIZIO + 75_000), 1000)
+        .unwrap();
+    // Consultazione: solo i campioni, tutti a 2750.
+    assert_eq!(g.scala, [2749, 2750, 2751]);
+    // Revisione: anche il riposo a 1380.
+    assert!(g.scala_riposo[0] <= 1380 && g.scala_riposo[g.scala_riposo.len() - 1] >= 2750);
+}
+
+#[test]
+fn una_sessione_tutta_staccata_si_apre() {
+    let c = aperta(
+        "cons_staccata",
+        &[un_file("EMG000.CSV", valori([2750; 6000]), INIZIO)],
+    );
+    let righe = c.difetti().unwrap();
+    assert_eq!(righe.len(), 1);
+    assert_eq!(righe[0].tipo, "Elettrodi staccati");
+    // Il margine non esce dalla registrazione: inizia e finisce con lei.
+    assert_eq!(
+        (righe[0].inizio.as_str(), righe[0].durata.as_str()),
+        ("18:59:30", "1 min")
+    );
+    assert_eq!(righe[0].inizio_ms, INIZIO);
+    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    assert_eq!(g.difetti[0].a_ms, Some(INIZIO + 60_000));
+    assert!(g.riposo.is_empty() && !g.tratti.is_empty() && !g.scala.is_empty());
+}
+
+#[test]
+fn i_difetti_non_toccano_i_file() {
+    let prova = cartella_di_prova("cons_difetti_file");
+    let sessioni = prova.join("sessioni");
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_difetti());
+    let impronte = || -> Vec<(PathBuf, String)> {
+        let dir = sessioni.join(&nome);
+        let mut file: Vec<PathBuf> = [dir.clone(), dir.join("originali")]
+            .iter()
+            .flat_map(|d| fs::read_dir(d).unwrap())
+            .map(|f| f.unwrap().path())
+            .filter(|f| f.is_file())
+            .collect();
+        file.sort();
+        file.into_iter()
+            .map(|f| (f.clone(), impronta(&fs::read(f).unwrap())))
+            .collect()
+    };
+    let prima = impronte();
+    let mut c = roma();
+    c.apri(&sessioni, &nome).unwrap();
+    c.difetti().unwrap();
+    c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    assert_eq!(impronte(), prima);
+}
+
+#[test]
+fn i_salti_uniti_dicono_la_durata_vera() {
+    let durate = |nome, da: u32, a: u32| -> Vec<(String, String)> {
+        let testo = valori((0..12_000).map(|i| {
+            if (da..a).contains(&i) && i % 2 == 1 {
+                1700
+            } else {
+                1380
+            }
+        }));
+        let c = aperta(nome, &[un_file("EMG000.CSV", testo, INIZIO)]);
+        let righe = c.difetti().unwrap().into_iter();
+        righe.map(|r| (r.tipo, r.durata)).collect()
+    };
+    let salto = |durata: &str| [("Salto isolato".to_string(), durata.to_string())];
+    // 1380 e 1700 alternati per un minuto, per tre campioni e un campione solo.
+    assert_eq!(durate("cons_salti_minuto", 1000, 7000), salto("59 s"));
+    assert_eq!(durate("cons_salti_tre", 1001, 1004), salto("meno di 1 s"));
+    assert_eq!(durate("cons_salto_solo", 1001, 1002), salto("un campione"));
+}

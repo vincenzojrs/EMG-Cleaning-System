@@ -1,6 +1,7 @@
 //! La sessione aperta e ciò che la pagina disegna di lei. I testi sono già in italiano.
 
 use crate::annotazioni::Annotazioni;
+use crate::difetti::{self, Difetto, Punto, Riposo, Tipo};
 use crate::importazione::{durata, titolo, Quale};
 use crate::logger::{scarto_ms, Campione, MARGINE_ORA};
 use crate::sessione::{self, Letta, Origine, Sessione};
@@ -77,10 +78,26 @@ pub struct Grafico {
     pub tacche: Vec<Tacca>,
     /// I valori dell'asse, in mV: il primo è il fondo, l'ultimo la cima.
     pub scala: Vec<i32>,
+    /// La stessa, allargata al riposo: per la Revisione, dove la linea si vede.
+    pub scala_riposo: Vec<i32>,
     /// Punti `[ms, minimo, massimo]`, un elenco per ogni tratto senza buchi.
     pub tratti: Vec<Vec<[f64; 3]>>,
     pub marcatori: Vec<i64>,
     pub note: Vec<Segno>,
+    /// I difetti in vista, con il numero della tabella.
+    pub difetti: Vec<Segno>,
+    /// Punti `[ms, mV]` del riposo, dove la curva ha campioni.
+    pub riposo: Vec<[f64; 2]>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RigaDifetto {
+    /// "D1", "D2"... in ordine di inizio: lo stesso sul grafico.
+    pub n: String,
+    pub tipo: String,
+    pub inizio: String,
+    pub durata: String,
+    pub inizio_ms: i64,
 }
 
 /// Le note manuali come le mostra la tabella.
@@ -129,19 +146,12 @@ impl<T: Into<String>> From<T> for Rifiuto {
     }
 }
 
-/// Una nota sul grafico; senza `a_ms` è un istante.
+/// Una nota o un difetto sul grafico; senza `a_ms` è un istante.
 #[derive(Debug, Serialize)]
 pub struct Segno {
     pub n: String,
     pub da_ms: i64,
     pub a_ms: Option<i64>,
-}
-
-/// Un campione con la sua ora; `tratto` cambia a ogni buco.
-struct Punto {
-    ms: i64,
-    mv: i16,
-    tratto: u32,
 }
 
 /// La sessione aperta, pronta da disegnare.
@@ -159,6 +169,8 @@ struct Notte {
     buchi: Vec<(i64, i64)>,
     marcatori: Vec<i64>,
     annotazioni: Annotazioni,
+    difetti: Vec<Difetto>,
+    riposo: Riposo,
 }
 
 pub struct Consultazione {
@@ -236,15 +248,11 @@ fn curva(punti: &[Punto], da: i64, a: i64, colonne: i64) -> Vec<Vec<[f64; 3]>> {
 }
 
 /// Da tre a sei valori tondi attorno a ciò che si vede.
-fn scala(punti: &[Punto]) -> Vec<i32> {
-    let Some(minimo) = punti.iter().map(|p| i32::from(p.mv)).min() else {
+fn scala(valori: impl Iterator<Item = i32> + Clone) -> Vec<i32> {
+    let Some(minimo) = valori.clone().min() else {
         return Vec::new();
     };
-    let massimo = punti
-        .iter()
-        .map(|p| i32::from(p.mv))
-        .max()
-        .unwrap_or(minimo);
+    let massimo = valori.max().unwrap_or(minimo);
     // Con un solo valore la linea sta a metà.
     let (minimo, massimo) = if minimo == massimo {
         (minimo - 1, massimo + 1)
@@ -447,6 +455,47 @@ impl Notte {
         .collect()
     }
 
+    fn segni_difetti(&self, da: i64, a: i64) -> Vec<Segno> {
+        let numerati = self.difetti.iter().enumerate();
+        numerati
+            .filter(|(_, d)| d.da_ms < a && d.a_ms > da)
+            .map(|(i, d)| Segno {
+                n: format!("D{}", i + 1),
+                da_ms: d.da_ms,
+                a_ms: Some(d.a_ms),
+            })
+            .collect()
+    }
+
+    fn difetti(&self) -> Vec<RigaDifetto> {
+        let campioni = |d: &Difetto| {
+            self.punti.partition_point(|p| p.ms < d.a_ms)
+                - self.punti.partition_point(|p| p.ms < d.da_ms)
+        };
+        let riga = |(i, d): (usize, &Difetto)| {
+            let (tipo, lungo) = (d.tipo, d.a_ms - d.da_ms);
+            RigaDifetto {
+                n: format!("D{}", i + 1),
+                tipo: match tipo {
+                    Tipo::Staccati => "Elettrodi staccati",
+                    Tipo::Saturazione => "Saturazione",
+                    Tipo::Salto => "Salto isolato",
+                    Tipo::Persi => "Campioni persi",
+                }
+                .into(),
+                inizio: hms(&self.fuso, d.da_ms),
+                durata: match tipo {
+                    // Più salti uniti hanno la loro durata.
+                    Tipo::Salto if campioni(d) == 1 => "un campione".into(),
+                    _ if lungo < 1000 => "meno di 1 s".into(),
+                    _ => durata(lungo),
+                },
+                inizio_ms: d.da_ms,
+            }
+        };
+        self.difetti.iter().enumerate().map(riga).collect()
+    }
+
     fn note(&self) -> Note {
         let note = self.annotazioni.manuali().enumerate().map(|(i, r)| {
             let (inizio_ms, fine_ms) = (ms(r.inizio_ns), r.fine_ns.map(ms));
@@ -526,7 +575,11 @@ impl Notte {
             .filter(|ms| (primo - margine..=ultimo + margine).contains(ms));
         let da_ms = vicini.clone().fold(primo, i64::min);
         let a_ms = vicini.fold(ultimo, i64::max) + PERIODO_MS;
+        let difetti = difetti::trova(&punti, &buchi);
+        let riposo = difetti::riposo(&punti, &difetti);
         Ok(Self {
+            difetti,
+            riposo,
             da_ms,
             a_ms,
             annotazioni: Annotazioni::leggi(&cartella),
@@ -660,6 +713,11 @@ impl Consultazione {
         self.notte = None;
     }
 
+    pub fn difetti(&self) -> Result<Vec<RigaDifetto>, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        Ok(notte.difetti())
+    }
+
     pub fn note(&self) -> Result<Note, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         Ok(notte.note())
@@ -732,6 +790,13 @@ impl Consultazione {
             };
             locale(fuso, ms).strftime(formato).to_string()
         };
+        let tratti = curva(punti, da, a, colonne);
+        let riposo: Vec<[f64; 2]> = tratti
+            .iter()
+            .flatten()
+            .filter_map(|p| Some([p[0], f64::from(notte.riposo.a(p[0] as i64)?)]))
+            .collect();
+        let valori = punti.iter().map(|p| i32::from(p.mv));
         Ok(Grafico {
             ampiezza,
             da_ms: da,
@@ -744,8 +809,9 @@ impl Consultazione {
             buchi: testo_buchi(&notte.buchi, da, a),
             fuso: notte.nome_fuso.clone(),
             tacche: tacche(fuso, da, a),
-            scala: scala(punti),
-            tratti: curva(punti, da, a, colonne),
+            scala: scala(valori.clone()),
+            scala_riposo: scala(valori.chain(riposo.iter().map(|p| p[1] as i32))),
+            tratti,
             marcatori: notte
                 .marcatori
                 .iter()
@@ -753,6 +819,8 @@ impl Consultazione {
                 .filter(|&ms| ms >= da && ms < a)
                 .collect(),
             note: notte.segni(da, a),
+            difetti: notte.segni_difetti(da, a),
+            riposo,
         })
     }
 }

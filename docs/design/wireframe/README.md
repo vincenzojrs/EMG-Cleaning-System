@@ -131,6 +131,12 @@ Metodo sempre scritto; scarto in minuti e secondi con il segno (+ vuol dire orol
 7. Se un'ora c'è stata due volte l'app chiede "La prima volta" o "La seconda volta", per inizio e fine separatamente.
 8. "Rimuovi" apre una conferma.
 
+## Scelte di Revisione: difetti (EP-07)
+
+1. Il riquadro "Difetti" sta sopra "Note", con le colonne N., Difetto, Inizio, Durata. Clic sul numero: il grafico va su quel punto a 10 minuti.
+2. Sul grafico i difetti sono fasce grigie numerate D1, D2..., con il numero in basso per non coprire quelli delle note.
+3. In più rispetto al disegno: la linea tratteggiata del riposo stimato, spiegata sotto il grafico. Fasce e linea si disegnano solo in Revisione.
+
 ## Punti aperti
 
 - Ora di fine di marcatori e note che non l'hanno, nel file eventi (EP-11).

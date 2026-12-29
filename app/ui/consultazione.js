@@ -14,6 +14,7 @@ const vistaGrafico = {};
   const ALTO = 10;
   const ALTEZZA = 240;
   const ASSE = 46;
+  const NOTA_ALTA = 24; /* la fascia di una nota: solo in alto, sotto restano i difetti */
 
   const tela = $("cons-grafico");
   let area = "importazione";
@@ -40,7 +41,9 @@ const vistaGrafico = {};
     $("cons-grafico-vista").hidden = revisione ? !conSessione : !inGrafico;
     $("cons-elenco").hidden = revisione || inGrafico || !sessioni || vuoto;
     $("cons-vuoto").hidden = revisione || inGrafico || !vuoto;
+    $("rev-difetti").hidden = !(revisione && conSessione);
     $("rev-note").hidden = !(revisione && conSessione);
+    $("rev-legenda").hidden = !revisione;
     $("rev-vuoto").hidden = !(revisione && !conSessione);
     $("cons-torna").hidden = revisione;
     $("rev-di").hidden = !revisione;
@@ -192,11 +195,23 @@ const vistaGrafico = {};
       ? `${grafico.buchi} Restano vuoti: niente linea a zero e niente valori inventati.`
       : "";
     $("cons-nessuno").hidden = grafico.tratti.length > 0;
+    /* Il riposo manca se ci sono campioni e nessun punto della linea. */
+    const riposo = grafico.riposo.length
+      ? " La linea tratteggiata orizzontale è il riposo stimato: il 10° percentile su 60 s dei soli campioni buoni."
+      : grafico.tratti.length
+        ? " Il riposo stimato manca: in nessun minuto ci sono almeno 30 s di segnale buono."
+        : "";
+    $("rev-legenda").textContent = `Le fasce grigie con i numeri D1, D2... sono i difetti del segnale.${riposo}`;
     const marcatori = grafico.marcatori.length;
     const note = area === "revisione" && grafico.note.length ? ` Note in vista: ${grafico.note.map((n) => n.n).join(", ")}.` : "";
+    let difetti = "";
+    if (area === "revisione") {
+      if (grafico.difetti.length) difetti = ` Difetti in vista: ${grafico.difetti.map((d) => d.n).join(", ")}.`;
+      if (grafico.riposo.length) difetti += " La linea tratteggiata orizzontale è il riposo stimato.";
+    }
     tela.setAttribute(
       "aria-label",
-      `Segnale originale in mV. ${grafico.vedi} Marcatori in vista: ${marcatori}.${note}`,
+      `Segnale originale in mV. ${grafico.vedi} Marcatori in vista: ${marcatori}.${difetti}${note}`,
     );
     scriviPunto();
     dipingi();
@@ -222,8 +237,10 @@ const vistaGrafico = {};
 
     const largo = larghezza - SINISTRA - DESTRA;
     const x = (ms) => SINISTRA + ((ms - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * largo;
-    const basso = grafico.scala[0] ?? 0;
-    const alto = grafico.scala.at(-1) ?? 1;
+    /* In Revisione c'è la linea del riposo: la scala la comprende. */
+    const scala = area === "revisione" ? grafico.scala_riposo : grafico.scala;
+    const basso = scala[0] ?? 0;
+    const alto = scala.at(-1) ?? 1;
     const y = (v) => ALTO + ALTEZZA - 6 - ((v - basso) / (alto - basso)) * (ALTEZZA - 12);
     const linea = (x1, y1, x2, y2) => {
       g.beginPath();
@@ -234,19 +251,25 @@ const vistaGrafico = {};
 
     g.fillStyle = colore("--superficie-quieta");
     g.fillRect(SINISTRA, ALTO, largo, ALTEZZA);
-    /* Le note, solo in Revisione: la fascia sta sotto griglia e curva. */
+    /* Difetti e note, solo in Revisione: le fasce stanno sotto griglia e curva. */
     const note = area === "revisione" ? grafico.note : [];
     const dentro = (ms) => Math.max(SINISTRA, Math.min(SINISTRA + largo, x(ms)));
+    /* I difetti a tutta altezza; le note sopra, ma solo in alto. */
+    const difetti = area === "revisione" ? grafico.difetti : [];
+    g.fillStyle = colore("--dato-passato");
+    for (const d of difetti) {
+      g.fillRect(dentro(d.da_ms), ALTO, Math.max(2, dentro(d.a_ms) - dentro(d.da_ms)), ALTEZZA);
+    }
     g.fillStyle = colore("--accento-tenue");
     for (const n of note) {
-      if (n.a_ms !== null) g.fillRect(dentro(n.da_ms), ALTO, Math.max(2, dentro(n.a_ms) - dentro(n.da_ms)), ALTEZZA);
+      if (n.a_ms !== null) g.fillRect(dentro(n.da_ms), ALTO, Math.max(2, dentro(n.a_ms) - dentro(n.da_ms)), NOTA_ALTA);
     }
     g.strokeStyle = colore("--bordo-comando");
     g.fillStyle = colore("--testo-secondario");
     g.lineWidth = 1;
     g.textAlign = "right";
     g.textBaseline = "middle";
-    for (const v of grafico.scala) {
+    for (const v of scala) {
       linea(SINISTRA, y(v), SINISTRA + largo, y(v));
       g.fillText(String(v), SINISTRA - 6, y(v));
     }
@@ -277,6 +300,34 @@ const vistaGrafico = {};
       if (tratto.length === 1) {
         for (const v of [tratto[0][1], tratto[0][2]]) g.fillRect(x(tratto[0][0]) - 1.5, y(v) - 1.5, 3, 3);
       }
+    }
+
+    /* Il riposo, solo in Revisione. La linea si interrompe dove ricomincia un tratto della curva. */
+    if (area === "revisione") {
+      const inizi = new Set(grafico.tratti.map((tratto) => tratto[0][0]));
+      g.strokeStyle = colore("--testo");
+      g.lineWidth = 1.5;
+      g.setLineDash([6, 4]);
+      g.beginPath();
+      for (const [ms, mv] of grafico.riposo) {
+        if (inizi.has(ms)) g.moveTo(x(ms), y(mv));
+        else g.lineTo(x(ms), y(mv));
+      }
+      g.stroke();
+      g.setLineDash([]);
+    }
+
+    /* I numeri dei difetti, in basso per non coprire quelli delle note. */
+    g.fillStyle = colore("--testo");
+    g.textAlign = "left";
+    g.textBaseline = "bottom";
+    let preso = 0;
+    for (const d of difetti) {
+      const qui = dentro(d.da_ms) + 3;
+      /* Numeri troppo vicini: resta il primo; tutti sono in tabella. */
+      if (qui < preso) continue;
+      g.fillText(d.n, qui, ALTO + ALTEZZA - 2);
+      preso = qui + g.measureText(d.n).width + 4;
     }
 
     /* I marcatori: triangoli sull'asse del tempo. */
