@@ -621,3 +621,75 @@ fn tempo_della_proposta_con_molti_file() {
     // Il caso peggiore: riprese sugli stessi indici, tutte da confrontare tra loro.
     misura("1000 riprese", molti(1000, 1000..1300), 1000);
 }
+
+/// Quante accensioni dà una notte 0..300 (causa 1) con un secondo file.
+fn con_la_notte(secondo: String) -> usize {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    ricomponi(&[&primo, &letto("EMG001.CSV", &secondo)]).len()
+}
+
+#[test]
+fn campioni_ripetuti_con_causa_diversa_non_si_uniscono() {
+    assert_eq!(con_la_notte(file(1, 1, 250..600)), 1);
+    assert_eq!(con_la_notte(file(1, 5, 250..600)), 2);
+}
+
+#[test]
+fn campioni_ripetuti_per_lo_piu_diversi_non_si_uniscono() {
+    // Qualcuno coincide, meno di 230 in comune: decide solo la maggioranza.
+    assert!((250..300).any(|i| mv(1, i) == mv(2, i)));
+    assert_eq!(con_la_notte(file(2, 1, 250..600)), 2);
+}
+
+#[test]
+fn ripartendo_da_zero_i_campioni_in_comune_devono_essere_tutti_identici() {
+    assert_eq!(con_la_notte(file(1, 1, 0..200)), 1);
+    let diverso = file(1, 1, 0..200).replace(&riga(10, mv(1, 10)), &riga(10, 1000));
+    assert_eq!(con_la_notte(diverso), 2);
+}
+
+#[test]
+fn tra_due_accensioni_provate_vale_quella_con_piu_campioni_identici() {
+    // La prima notte coincide per caso nel solo campione 950, la seconda in 50.
+    let prima = file(1, 1, 0..951).replace(&riga(950, mv(1, 950)), &riga(950, mv(2, 950)));
+    let prima = letto("EMG000.CSV", &prima);
+    let seconda = letto("EMG001.CSV", &file(2, 1, 0..1000));
+    let ripresa = letto("EMG002.CSV", &file(2, 1, 950..1300));
+    let lunghezze =
+        |a: Vec<Accensione>| -> Vec<usize> { a.iter().map(|a| a.campioni.len()).collect() };
+    assert_eq!(
+        lunghezze(ricomponi(&[&prima, &seconda, &ripresa])),
+        [951, 1300]
+    );
+    // A pari campioni identici vale quella senza campioni diversi.
+    let rovinata = file(2, 1, 0..1000).replace(&riga(960, mv(2, 960)), &riga(960, 1000));
+    let intera = file(2, 1, 0..1000).replace(&riga(960, mv(2, 960)), "");
+    let a = ricomponi(&[
+        &letto(
+            "EMG000.CSV",
+            &rovinata.replace(&riga(5, mv(2, 5)), &riga(5, 1000)),
+        ),
+        &letto("EMG001.CSV", &intera),
+        &ripresa,
+    ]);
+    assert_eq!(lunghezze(a), [1000, 1300]);
+}
+
+#[test]
+fn copia_incompleta_di_un_file_avvisa_senza_unire() {
+    let avvisi = |altro: String| {
+        let intero = letto("EMG000.CSV", &file(1, 1, 0..1000));
+        let a = ricomponi(&[&intero, &letto("EMG001.CSV", &altro)]);
+        assert_eq!(a.len(), 2);
+        assert!(a[0].avvisi.is_empty(), "{:?}", a[0].avvisi);
+        a[1].avvisi.clone()
+    };
+    let copia = avvisi(file(1, 1, 0..500));
+    assert_eq!(copia.len(), 1, "{copia:?}");
+    assert!(copia[0].contains("EMG001.CSV") && copia[0].contains("copia incompleta"));
+    // Un'altra causa, un valore diverso o nessun campione: non è una copia.
+    assert!(avvisi(file(1, 5, 0..500)).is_empty());
+    let diverso = file(1, 1, 0..500).replace(&riga(400, mv(1, 400)), &riga(400, 1000));
+    assert!(avvisi(diverso).is_empty());
+    assert_eq!(avvisi(intestazione(0, 1)), ["EMG001.CSV: nessun campione."]);
+}
