@@ -269,7 +269,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 
 ## File copiati da Sleep Guardian
 
-`ui/tokens.css`, `ui/componenti.css` e `ui/fonts/` sono copie identiche di `app/tokens.css`, `app/componenti.css` e `app/fonts/` di [vincenzojrs/SleepGuardian](https://github.com/vincenzojrs/SleepGuardian), commit `83521bd87461920cc550ae6792fc077f6e6fb0d5`. Non si modificano qui: si cambiano là e si ricopiano. Il carattere ha la sua licenza in `ui/fonts/OFL.txt`.
+`ui/tokens.css`, `ui/componenti.css` e `ui/fonts/` sono copie identiche di `app/tokens.css`, `app/componenti.css` e `app/fonts/` di [vincenzojrs/SleepGuardian](https://github.com/vincenzojrs/SleepGuardian), commit `27859372336c950d39d480a377660dba29b76ac8` (SG-68). Non si modificano qui: si cambiano là e si ricopiano. Il carattere ha la sua licenza in `ui/fonts/OFL.txt`.
 
 ## Codice adattato da PolarPAP
 

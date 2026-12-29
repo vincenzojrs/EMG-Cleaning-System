@@ -13,7 +13,7 @@ const vistaGrafico = {};
 (() => {
   /* Margini del disegno attorno alla parte coi dati. */
   const SINISTRA = 56;
-  const DESTRA = 24;
+  const DESTRA = 28;
   const ALTO = 10;
   const ALTEZZA = 240;
   const ASSE = 46;
@@ -403,7 +403,7 @@ const vistaGrafico = {};
     tela.height = altezza * rapporto;
     g.scale(rapporto, rapporto);
     g.clearRect(0, 0, larghezza, altezza);
-    g.font = `13px ${css.fontFamily}`;
+    g.font = `12px ${css.fontFamily}`;
 
     const largo = larghezza - SINISTRA - DESTRA;
     const x = (ms) => SINISTRA + ((ms - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * largo;
