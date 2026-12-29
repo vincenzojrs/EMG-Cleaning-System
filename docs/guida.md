@@ -64,7 +64,9 @@ Correggi l'orario in un posto solo: se lo fai qui, in Sleep Guardian lascia lo s
 4. Premi "Collega 2 canali" (o "Collega 1 canale").
 5. In "Notti" apri la notte. I grafici sono nel gruppo "Sensori"; l'elenco di eventi e pause è nella scheda "Regolazioni", sotto "Sensori". Premendo una voce i grafici vanno lì.
 
-Se cambi qualcosa in EMGPAP, esporta di nuovo e collega il nuovo file: la registrazione si aggiorna, senza doppioni. Ciò che non includi nel nuovo file sparisce anche da Sleep Guardian.
+Se cambi note, contrazioni o shift, esporta di nuovo e collega il nuovo file: la registrazione si aggiorna, senza doppioni. Ciò che non includi nel nuovo file sparisce anche da Sleep Guardian.
+
+L'ora di inizio è diversa. Si corregge solo importando di nuovo i file: nasce un'altra sessione, senza le note e le decisioni della precedente, e Sleep Guardian la tiene come seconda registrazione. Togli la vecchia con "Nascondi", nella scheda "Regolazioni" sotto "Sensori". Se basta spostare tutti gli orari della stessa quantità, usa invece lo "Shift".
 
 ### Che cosa si vede là
 
@@ -74,7 +76,7 @@ Se cambi qualcosa in EMGPAP, esporta di nuovo e collega il nuovo file: la regist
 | Testo | Non si vede: né il testo delle note, né il tipo di difetto, né il dettaglio della contrazione |
 | Durata | Nell'elenco e passando sul grafico, per esempio "nota · 20 s" |
 | Sui grafici | Una linea tratteggiata all'inizio, con lo stesso simbolo per tutti; l'intervallo non è colorato |
-| Buchi | Il grafico resta vuoto e l'elenco dice "pausa di ..." |
+| Buchi | Righe oblique ("Nessun dato") e, in elenco, "pausa di ...". Nel normalizzato le righe oblique coprono anche i difetti |
 
 Per leggere il testo delle note riapri la sessione in EMGPAP.
 
@@ -82,12 +84,12 @@ Per leggere il testo delle note riapri la sessione in EMGPAP.
 
 | Problema | Che cosa fare |
 |---|---|
-| "Crea sessioni" è spento | Sotto c'è il motivo: di solito manca un'ora o due accensioni si sovrappongono |
+| "Crea sessioni" è spento | Sopra il pulsante c'è il motivo: di solito manca un'ora o due accensioni si sovrappongono |
 | Un file è in "File non letti" | Accanto c'è il motivo; gli altri proseguono |
-| La sessione non si apre | Un file in `originali/` manca o è cambiato: rimettilo com'era o importa di nuovo dalla microSD |
+| La sessione non si apre | Un file in `originali/` manca o è cambiato: ricopia in `originali/` quel file dalla microSD. Importarlo di nuovo non ripara la sessione |
 | "Esporta" è fermo per gli eventi | Note o decisioni non si leggono: togli la spunta a "Contrazioni, difetti e note" |
 | Il normalizzato è "Non disponibile" | Non c'è un minuto con almeno 30 s di segnale buono: controlla gli elettrodi |
-| In Sleep Guardian "Nessuna notte si sovrappone" | Manca la notte PAP, oppure l'ora della sessione o lo shift sono sbagliati |
+| In Sleep Guardian "Nessuna notte si sovrappone" | Manca la notte PAP, oppure l'ora della sessione o lo shift sono sbagliati. Se correggi l'ora reimportando e la vecchia registrazione era già collegata, toglila con "Nascondi" |
 
 ## Limiti
 
