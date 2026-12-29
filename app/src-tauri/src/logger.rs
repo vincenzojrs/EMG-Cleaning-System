@@ -85,7 +85,7 @@ pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> 
             } else if let Some(s) = sospetta {
                 if n > 1 || !segue(s, c) {
                     return Err(format!(
-                        "{nome}: i contatori tornano indietro a metà file (dopo il campione {}). \
+                        "{nome}: i contatori non sono coerenti a metà file (dopo il campione {}). \
                          File rifiutato per non perdere dati senza dirlo.",
                         file.campioni[n - 1].campione
                     ));
