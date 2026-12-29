@@ -116,6 +116,7 @@ fn the_contraction_rule_and_review_are_on_screen() {
         ">Ricalcola le proposte<",
         "è uno scatto",
         "stretta prolungata",
+        "né scatto né stretta",
         "Non è una diagnosi.",
         "id=\"rivedi-apri\"",
         "data-filtro=\"scartata\"",

@@ -187,6 +187,9 @@ fn decisione(scritta: &Value) -> Option<Decisione> {
     let s = Scritta::deserialize(scritta).ok()?;
     let ms = |ns: &str| i64::try_from(ns.parse::<i128>().ok()? / 1_000_000).ok();
     let (da_ms, a_ms) = (ms(&s.inizio_unix_ns)?, ms(&s.fine_unix_ns)?);
+    if a_ms <= da_ms {
+        return None;
+    }
     Some(Decisione {
         episodio: Episodio {
             da_ms,

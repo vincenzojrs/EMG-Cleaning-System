@@ -22,6 +22,9 @@
   let trascinata = null; /* il tratto `[da, a]` scelto sui grafici per la nota nel modulo */
   const scelte = new Set(); /* le contrazioni da rivedere spuntate, per `chiave` */
   let inRevisione = null; /* la contrazione nel riquadro di revisione; `null` se è chiuso */
+  let mostrata = null; /* la sua chiave, e da quando è a schermo */
+  let daQuando = 0;
+  const ASSESTA = 500; /* ms: un clic subito dopo il cambio era per la contrazione di prima */
   let regola = null; /* l'ultima regola letta */
 
   function errore(testo) {
@@ -94,8 +97,9 @@
     }
   }
 
-  /* Conferma (`"confermata"`), scarta (`"scartata"`) o annulla (`null`). */
-  async function decidi(voci, esito) {
+  /* Conferma (`"confermata"`), scarta (`"scartata"`) o annulla (`null`); un errore si porta a
+     schermo in `dove`, accanto a dove si è premuto. */
+  async function decidi(voci, esito, dove = "contr-errore") {
     if (occupato || !voci.length) return false;
     occupato = true;
     const mia = sessione;
@@ -104,7 +108,10 @@
     try {
       letto = await invoke("decidi", { intervalli: voci.map((v) => v.contrazione), esito });
     } catch (e) {
-      if (mia === sessione) erroreContrazioni(String(e));
+      if (mia === sessione) {
+        erroreContrazioni(String(e));
+        $(dove).scrollIntoView({ block: "nearest" });
+      }
     }
     occupato = false;
     if (mia !== sessione || !letto) return false;
@@ -165,15 +172,23 @@
   /* Il riquadro di revisione segue la tabella: se la sua contrazione è decisa passa oltre. */
   function mostraRevisione(inquadra = false) {
     const attesa = daRivedere();
+    if (attesa.length) $("rivedi-finito").textContent = "";
     if (inRevisione && !attesa.some((v) => chiave(v) === chiave(inRevisione))) {
       inRevisione = attesa.find((v) => v.inizio_ms > inRevisione.inizio_ms) ?? attesa[0] ?? null;
       inquadra = true;
       if (!inRevisione) $("rivedi-finito").textContent = "Non ci sono altre contrazioni da rivedere.";
     }
     $("rev-contrazioni").hidden = !inRevisione;
-    if (!inRevisione) return;
+    if (!inRevisione) {
+      mostrata = null;
+      return;
+    }
     inRevisione = attesa.find((v) => chiave(v) === chiave(inRevisione));
     const v = inRevisione;
+    if (chiave(v) !== mostrata) {
+      mostrata = chiave(v);
+      daQuando = performance.now();
+    }
     $("rivedi-titolo").textContent = `${v.n} - ${v.dettaglio.split(",")[0]}`;
     const picco = v.dettaglio.includes(", ") ? `, ${v.dettaglio.slice(v.dettaglio.indexOf(", ") + 2)}` : "";
     $("rivedi-testo").textContent = `${v.n}: dalle ${v.inizio}, durata ${v.durata}${picco}.`;
@@ -290,15 +305,19 @@
   $("gruppi-scarta").addEventListener("click", () => decidiInTabella(daRivedere().filter((v) => scelte.has(chiave(v))), "scartata"));
   $("rivedi-apri").addEventListener("click", () => {
     inRevisione = daRivedere()[0];
-    $("rivedi-finito").textContent = "";
     erroreContrazioni(null);
     mostraRevisione(true);
     $("rivedi-conferma").focus();
   });
   /* Il fuoco resta sul pulsante premuto; a revisione finita torna in cima. */
   for (const [id, esito] of [["rivedi-conferma", "confermata"], ["rivedi-scarta", "scartata"]]) {
-    $(id).addEventListener("click", async () => {
-      if (!(await decidi([inRevisione], esito))) return;
+    /* Doppio clic e Invio tenuto premuto deciderebbero anche la successiva, mai vista. */
+    $(id).addEventListener("keydown", (evento) => {
+      if (evento.repeat) evento.preventDefault();
+    });
+    $(id).addEventListener("click", async (evento) => {
+      if (evento.detail > 1 || performance.now() - daQuando < ASSESTA) return;
+      if (!(await decidi([inRevisione], esito, "rivedi-errore"))) return;
       if (!inRevisione) $("titolo-cons-grafico").focus();
     });
   }
@@ -350,8 +369,9 @@
       erroreRegola("Scrivi in ogni campo un numero, per esempio 0,25.");
       return;
     }
-    if (!Number.isInteger(nuova.scatti_minimi) || nuova.scatti_minimi < 1) {
-      erroreRegola("Gli scatti in una serie sono un numero intero, almeno 1.");
+    /* Il limite è quello del numero in Rust: oltre, l'errore arriverebbe in inglese. */
+    if (!Number.isInteger(nuova.scatti_minimi) || nuova.scatti_minimi < 1 || nuova.scatti_minimi > 4294967295) {
+      erroreRegola("Gli scatti in una serie sono un numero intero da 1 a 4294967295.");
       return;
     }
     occupato = true;

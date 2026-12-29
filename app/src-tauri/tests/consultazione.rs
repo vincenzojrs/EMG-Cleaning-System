@@ -1796,7 +1796,16 @@ fn una_decisione_che_non_si_scrive_non_cambia_nulla() {
 fn con_le_decisioni_rovinate_la_notte_si_apre_e_il_file_resta() {
     let (mut c, dir) = contratta("contr_rovinato");
     let file = dir.join("decisioni.json");
+    // La fine uguale all'inizio o prima.
+    let storta = |fine: u64| {
+        format!(
+            "{{\"versione\":1,\"decisioni\":[{{\"inizio_unix_ns\":\"2000000000\",\"fine_unix_ns\":\"{fine}\",\"tipo\":\"stretta\",\"esito\":\"scartata\",\"regola\":1}}]}}"
+        )
+    };
+    let (uguale, prima) = (storta(2_000_000_000), storta(1_000_000_000));
     for rovinato in [
+        uguale.as_str(),
+        prima.as_str(),
         "{",
         "{\"versione\":2,\"decisioni\":[]}",
         "{\"versione\":1,\"decisioni\":[{\"esito\":\"boh\"}]}",

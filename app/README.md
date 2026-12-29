@@ -113,6 +113,7 @@ Fonti del piano di EP-10:
 - Un episodio non attraversa difetti, buchi o punti senza riposo: lì si chiude. Stretta sola, serie (almeno 3 scatti) o mista (almeno uno scatto e una stretta).
 - "Regola delle contrazioni": i valori si cambiano e valgono per quella notte; le due soglie sono separate e si vede quella del metodo in uso. "Ricalcola le proposte" li salva.
 - Una proposta che si sovrappone a una decisione (confermata o scartata) non compare: le confermate restano con il loro intervallo, le scartate non ricompaiono, anche cambiando regola o metodo. "Annulla" toglie la decisione: torna da rivedere ciò che la regola di adesso propone.
+- Nella revisione un doppio clic, l'Invio tenuto premuto o un clic entro mezzo secondo dal cambio di contrazione non decidono.
 - Conferma e scarto dalla tabella, uno o a gruppi (tutte o per tipo), oppure con "Rivedi le N contrazioni": 30 secondi di segnale attorno (di più se l'episodio è lungo), poi la successiva da rivedere.
 - Sui due grafici: riquadro tratteggiato con "C1?" se da rivedere, pieno con "C1" se confermata; le scartate non si disegnano.
 - C1, C2... numerano in ordine di inizio tutte le righe, scartate comprese; il numero può cambiare quando cambiano le proposte.
@@ -174,7 +175,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 ```
 
 - `tipo` è `scatti`, `stretta` o `mista`; `esito` è `confermata` o `scartata`; `regola` è la versione della regola (1). Intervalli semiaperti. `da_rivedere` serve solo all'elenco. I campi sconosciuti restano.
-- Si scrive solo se il file è ancora quello letto, con file temporaneo e rinomina. Se non si legge (o viene da una versione più recente) la notte si apre, le proposte si vedono ma non si decidono, l'app lo dice e il file non si tocca.
+- Si scrive solo se il file è ancora quello letto, con file temporaneo e rinomina. Se non si legge (anche per una fine che non viene dopo l'inizio, o viene da una versione più recente) la notte si apre, le proposte si vedono ma non si decidono, l'app lo dice e il file non si tocca.
 - I marcatori restano negli originali, non si copiano in `annotations.csv`.
 - Chi riscrive `sessione.json` deve conservare i campi che non conosce.
 - La cartella si scrive accanto a quella finale con un nome nascosto e poi si rinomina. Ogni copia si confronta con l'impronta presa alla scelta, prima e dopo la scrittura.
