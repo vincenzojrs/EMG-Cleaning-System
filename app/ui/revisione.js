@@ -1,6 +1,7 @@
 "use strict";
 
-/* I difetti e le note della sessione aperta: tabelle, modulo e conferma. Le ore le controlla Rust. */
+/* La prova di massimo, i difetti e le note della sessione aperta: tabelle, moduli e conferma.
+   Ore e tratti li controlla Rust. */
 
 (() => {
   const modulo = $("nota-modulo");
@@ -12,6 +13,9 @@
   let chiesto = null; /* il campo di cui si chiede quale volta */
   let sessione = 0; /* le risposte per una sessione di prima si scartano */
   let occupato = false;
+  let salvati = []; /* i tratti della prova in sessione.json */
+  let bozza = null; /* i tratti in scelta; `null` se non si sta scegliendo */
+  let primo = null; /* l'inizio scelto, in attesa della fine */
 
   function errore(testo) {
     $("nota-errore").textContent = testo ?? "";
@@ -200,12 +204,128 @@
     $("nota-aggiungi").focus();
   });
 
+  function erroreProva(testo) {
+    $("prova-errore").textContent = testo ?? "";
+    $("prova-errore").hidden = !testo;
+    if (testo) $("prova-errore").scrollIntoView({ block: "nearest" });
+  }
+
+  function mostraBozza() {
+    const righe = (bozza ?? []).map(([da, a], i) => {
+      const togli = pulsante("Togli", `togli ${i}`, () => {
+        bozza.splice(i, 1);
+        erroreProva(null);
+        mostraBozza();
+        $("prova-salva").focus();
+      });
+      togli.setAttribute("aria-label", `Togli P${i + 1}`);
+      return [`P${i + 1}`, vistaGrafico.ora(da), vistaGrafico.ora(a), togli];
+    });
+    $("tabella-tratti").replaceChildren(...(righe.length ? [tabella(["N.", "Inizio", "Fine", ""], righe)] : []));
+    $("prova-nessuno").hidden = righe.length > 0;
+    $("prova-primo").hidden = primo === null;
+    $("prova-primo").textContent = primo === null ? "" : `Inizio scelto alle ${vistaGrafico.ora(primo)}: ora scegli la fine.`;
+    vistaGrafico.aggiorna();
+  }
+
+  function chiudiProva() {
+    bozza = null;
+    primo = null;
+    erroreProva(null);
+    mostraBozza();
+  }
+
+  function mostraProva(letto) {
+    salvati = letto.tratti;
+    $("prova-testo").textContent =
+      letto.guasto ?? `Prova di massima stretta ${salvati.length ? "indicata" : "non indicata"}.`;
+    $("prova-apri").textContent = salvati.length ? "Cambia i tratti" : "Indica la prova";
+    $("prova-apri").hidden = Boolean(letto.guasto);
+  }
+
+  async function caricaProva() {
+    const mia = sessione;
+    try {
+      const letto = await invoke("prova");
+      if (mia === sessione) mostraProva(letto);
+    } catch (e) {
+      if (mia === sessione) mostraErrore(String(e));
+    }
+  }
+
+  vistaGrafico.bozza = () => bozza;
+  vistaGrafico.primo = () => primo;
+  vistaGrafico.scelta = async (ms) => {
+    erroreProva(null);
+    if (primo === null) {
+      primo = ms;
+      mostraBozza();
+      return;
+    }
+    const uno = primo;
+    const mia = bozza;
+    primo = null;
+    try {
+      const tratto = await invoke("controlla_tratto", { uno, altro: ms });
+      /* Annullata o di un'altra sessione: la risposta si scarta. */
+      if (mia !== bozza) return;
+      bozza.push(tratto);
+      bozza.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    } catch (e) {
+      if (mia !== bozza) return;
+      erroreProva(String(e));
+    }
+    mostraBozza();
+  };
+
+  $("prova-apri").addEventListener("click", () => {
+    bozza = [...salvati];
+    mostraBozza();
+    $("cons-grafico").focus();
+  });
+  $("prova-annulla").addEventListener("click", () => {
+    chiudiProva();
+    $("prova-apri").focus();
+  });
+  $("prova-salva").addEventListener("click", async () => {
+    if (occupato) return;
+    occupato = true;
+    const mia = sessione;
+    const tratti = [...bozza];
+    erroreProva(null);
+    let rifiuto = null;
+    try {
+      await invoke("salva_prova", { tratti });
+    } catch (e) {
+      rifiuto = String(e);
+    }
+    occupato = false;
+    if (mia !== sessione) return;
+    /* I tratti scelti restano a schermo. */
+    if (rifiuto) {
+      erroreProva(rifiuto);
+      return;
+    }
+    mostraProva({ tratti, guasto: null });
+    chiudiProva();
+    vistaGrafico.ricarica();
+    $("prova-apri").focus();
+  });
+
   document.addEventListener("revisione", () => {
+    caricaProva();
     caricaDifetti();
     carica();
   });
   document.addEventListener("sessione", () => {
     sessione++;
+    salvati = [];
+    bozza = null;
+    primo = null;
+    erroreProva(null);
+    $("tabella-tratti").replaceChildren();
+    $("prova-testo").textContent = "";
+    $("prova-apri").hidden = true;
     note = null;
     if (conferma.open) conferma.close();
     $("tabella-note").replaceChildren();

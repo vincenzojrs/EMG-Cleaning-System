@@ -125,6 +125,11 @@
         <button type="button" class="ap-btn" id="cons-torna">Torna all'elenco</button>
         <h1 class="ap-titolo" id="titolo-cons-grafico" tabindex="-1"></h1>
         <p id="rev-di" hidden></p>
+        <div class="ap-comandi" id="prova-stato" hidden>
+          <p id="prova-testo"></p>
+          <button type="button" class="ap-btn" id="prova-apri"></button>
+        </div>
+        <p id="prova-aiuto" hidden>Scegli sul grafico originale inizio e fine di uno o più tratti in cui hai stretto più forte, vicino ai marcatori: un clic per l'inizio, uno per la fine (da tastiera: Invio sul punto scelto). Finché non li indichi, il normalizzato è in "volte il riposo".</p>
         <div class="ap-comandi">
           <div class="ap-selettore" role="group" aria-label="Ampiezza">
             <button type="button" data-ampiezza="notte">Notte intera</button>
@@ -140,9 +145,29 @@
           <h2 class="ap-sezione">Segnale originale (mV, 100 Hz)</h2>
           <canvas id="cons-grafico" tabindex="0" role="slider" aria-valuemin="0"></canvas>
           <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
+          <h2 class="ap-sezione" id="norm-titolo">Segnale normalizzato</h2>
+          <p class="ap-avviso" id="norm-avviso" role="status" hidden></p>
+          <canvas id="norm-grafico" role="img"></canvas>
+          <p class="ap-nota" id="norm-vuoto" hidden></p>
+          <p class="ap-nota">Nei tratti difettosi il segnale normalizzato resta vuoto; quello originale si vede.</p>
+          <p class="ap-nota" id="prova-legenda" hidden>Riquadri tratteggiati (P): tratti scelti per la prova.</p>
           <p id="cons-punto"></p>
           <p class="ap-nota" id="rev-legenda" hidden></p>
           <p class="ap-nota">Clic sul grafico, oppure frecce, Inizio e Fine, per scegliere il punto su cui ingrandire.</p>
+        </div>
+      </section>
+
+      <section id="rev-prova" aria-labelledby="titolo-prova" hidden>
+        <div class="ap-scheda">
+          <h2 class="ap-sezione" id="titolo-prova">Tratti scelti</h2>
+          <p class="ap-nota" id="prova-nessuno" hidden>Nessun tratto scelto: salvando si toglie la prova.</p>
+          <p id="prova-primo" role="status" hidden></p>
+          <div class="scorre" id="tabella-tratti"></div>
+          <div class="ap-errore" id="prova-errore" role="alert" hidden></div>
+          <div class="ap-comandi">
+            <button type="button" class="ap-btn ap-btn--principale" id="prova-salva">Usa questi tratti</button>
+            <button type="button" class="ap-btn" id="prova-annulla">Annulla</button>
+          </div>
         </div>
       </section>
 
