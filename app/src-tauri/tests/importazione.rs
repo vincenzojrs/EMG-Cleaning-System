@@ -573,8 +573,12 @@ fn un_ora_a_mano_persa_si_segnala_finche_non_si_controlla() {
     assert_eq!(i.sposta(NOTTE[2], Destinazione::Nuova).ore_perse, None);
     let avviso = "L'ora scritta a mano per EMG000.CSV, EMG001.CSV non vale più, perché i file \
                   di quell'accensione sono cambiati: controlla l'ora.";
+    // Un file in "Non importare" non si nomina.
     let s = i.sposta(NOTTE[1], Destinazione::Fuori);
-    assert_eq!(s.ore_perse.as_deref(), Some(avviso));
+    assert_eq!(
+        s.ore_perse,
+        Some(avviso.replace("EMG000.CSV, EMG001.CSV", "EMG000.CSV"))
+    );
     let s = i.sposta(NOTTE[1], Destinazione::In(0));
     assert_eq!(s.ore_perse.as_deref(), Some(avviso));
     let s = i.imposta_ora(NOTTE[0], "2026-01-15", "17:00:00", None);
@@ -599,4 +603,23 @@ fn una_copia_alterata_si_dice_e_non_si_apre() {
     );
     assert_eq!(s.fatte[0].file, "");
     assert!(s.aperta.is_none());
+}
+
+#[test]
+fn l_ora_del_mac_doppia_si_puo_correggere() {
+    // 2026-10-25T01:30:00.123Z: le 02:30 per la seconda volta.
+    for (quale, origine, ns) in [
+        (Quale::Prima, "mano", "1792888200000000000"),
+        (Quale::Seconda, "mac", "1792891800123000000"),
+    ] {
+        let (dir, mut i, _) = con_ora_del_mac("mac_doppia", 1_792_891_800_123);
+        let s = i.imposta_ora("EMG000.CSV", "2026-10-25", "02:30:00", None);
+        assert!(s.chiedi_quale);
+        let s = i.imposta_ora("EMG000.CSV", "2026-10-25", "02:30:00", Some(quale));
+        assert_eq!(s.errore, None);
+        let s = i.crea(&dir.join("sessioni"));
+        let j = json(&dir, &s.fatte[0].cartella);
+        assert_eq!(j["accensioni"][0]["origine_ora"], origine);
+        assert_eq!(j["inizio_unix_ns"], ns);
+    }
 }

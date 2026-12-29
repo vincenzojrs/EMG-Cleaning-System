@@ -332,18 +332,6 @@ impl Importazione {
         let Ok(scritta) = format!("{data}T{ora}").parse::<DateTime>() else {
             return self.con_errore("Data o ora non valide.".into());
         };
-        // Confermare l'ora del Mac così com'è non la fa diventare "a mano".
-        let mostrata = trovata
-            .inizio_ms
-            .filter(|_| trovata.origine == Some(Origine::Mac))
-            .and_then(|ms| self.locale(ms));
-        let secondi = "%Y-%m-%dT%H:%M:%S";
-        if mostrata.is_some_and(|z| {
-            z.strftime(secondi).to_string() == scritta.strftime(secondi).to_string()
-        }) {
-            self.controllata(&trovata.logger.file);
-            return self.stato();
-        }
         if scritta.year() < 2000 {
             return self
                 .con_errore("La data è troppo lontana nel passato: controlla l'anno.".into());
@@ -373,6 +361,14 @@ impl Importazione {
         let Ok(istante) = istante else {
             return self.con_errore("Data o ora non valide.".into());
         };
+        // Confermare l'ora del Mac così com'è non la fa diventare "a mano". Si confrontano gli
+        // istanti al secondo: nell'ora doppia lo stesso testo ne indica due.
+        if trovata.origine == Some(Origine::Mac)
+            && trovata.inizio_ms.map(|ms| ms.div_euclid(1000)) == Some(istante.as_second())
+        {
+            self.controllata(&trovata.logger.file);
+            return self.stato();
+        }
         if istante > (self.adesso)() {
             return self
                 .con_errore("Quest'ora non è ancora arrivata: controlla data e ora.".into());
@@ -391,13 +387,29 @@ impl Importazione {
 
     /// L'ora di un'accensione è stata controllata: l'avviso sull'ora persa non serve più.
     fn controllata(&mut self, file: &[String]) {
+        self.perse.retain(|f| !file.contains(f));
+    }
+
+    /// Le ore cadute da ricontrollare. Un file in "Non importare" non si nomina.
+    fn ore_perse(&self) -> Option<String> {
         let esclusi: Vec<&String> = self
             .esclusi
             .iter()
             .map(|&i| &self.file[i].log.nome)
             .collect();
-        self.perse
-            .retain(|f| !file.contains(f) && !esclusi.contains(&f));
+        let nomi: Vec<&str> = self
+            .perse
+            .iter()
+            .filter(|f| !esclusi.contains(f))
+            .map(String::as_str)
+            .collect();
+        (!nomi.is_empty()).then(|| {
+            format!(
+                "L'ora scritta a mano per {} non vale più, perché i file di quell'accensione \
+                 sono cambiati: controlla l'ora.",
+                nomi.join(", ")
+            )
+        })
     }
 
     /// Gli stessi limiti per l'ora del Mac e per quella scritta a mano.
@@ -767,13 +779,7 @@ impl Importazione {
             },
             errore: None,
             chiedi_quale: false,
-            ore_perse: (!self.perse.is_empty()).then(|| {
-                format!(
-                    "L'ora scritta a mano per {} non vale più, perché i file di quell'accensione \
-                     sono cambiati: controlla l'ora.",
-                    self.perse.iter().cloned().collect::<Vec<_>>().join(", ")
-                )
-            }),
+            ore_perse: self.ore_perse(),
             fatte: self.fatte.clone(),
             riassunto: format!(
                 "Abbiamo riunito i {} scelti in {}. È una proposta: decidi tu. Puoi spostare \
