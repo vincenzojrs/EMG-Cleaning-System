@@ -28,6 +28,8 @@ pub struct FileLogger {
 const COLONNE: &str = "campione,tempo_ms,mV";
 const PERIODO_MS: i64 = 10;
 const TOLLERANZA_MS: i64 = 1000;
+/// Due volte il buffer del logger (4096 campioni).
+const MARGINE_ORA: u32 = 2 * 4096;
 
 pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> {
     let mut file = FileLogger {
@@ -373,6 +375,19 @@ fn unisci(file: &[&FileLogger]) -> Accensione {
             "{diversi} campioni doppi hanno valori diversi (dal campione {da} al {a}): \
              vale il valore del file successivo."
         ));
+    }
+    if let Some((primo, ultimo)) = campioni.first().zip(campioni.last()) {
+        let vicini = primo.campione.saturating_sub(MARGINE_ORA)
+            ..=ultimo.campione.saturating_add(MARGINE_ORA);
+        for e in eventi.iter().filter(|e| e.tipo == "ora_mac") {
+            if !vicini.contains(&e.campione) {
+                avvisi.push(format!(
+                    "L'ora del Mac è riferita al campione {}, lontano da quelli letti: l'ora di \
+                     inizio va controllata.",
+                    e.campione
+                ));
+            }
+        }
     }
     // Ogni `ora_mac` dice quando è iniziata l'accensione: vale la prima per indice campione.
     let mut inizi = eventi

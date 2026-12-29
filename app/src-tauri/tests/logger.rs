@@ -512,3 +512,19 @@ fn un_file_senza_campioni_non_sposta_la_notte_del_riavvio() {
     ];
     assert_eq!(proposta(&file), [vec![0, 2], vec![1]]);
 }
+
+#[test]
+fn ora_mac_lontano_dai_campioni_avvisa() {
+    let avvisi = |campione: u32| {
+        let testo = file(1, 1, 10_000..10_300) + &evento("ora_mac", campione, ORA);
+        una(&[&letto("EMG000.CSV", &testo)]).avvisi
+    };
+    // Il buffer del logger è di 4096 campioni: fino al doppio non si avvisa.
+    assert!(avvisi(10_299 + 8192).is_empty());
+    assert!(avvisi(10_000 - 8192).is_empty());
+    for campione in [10_299 + 8193, 10_000 - 8193] {
+        let a = avvisi(campione);
+        assert_eq!(a.len(), 1, "{a:?}");
+        assert!(a[0].contains("ora del Mac") && a[0].contains(&campione.to_string()), "{a:?}");
+    }
+}
