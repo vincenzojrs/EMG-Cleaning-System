@@ -2,7 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use emgpap::cartella;
-use emgpap::consultazione::{Ampiezza, Consultazione, Elenco, Grafico};
+use emgpap::consultazione::{Ampiezza, Consultazione, Elenco, Grafico, Note, Rifiuto};
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
 use jiff::{tz::TimeZone, Timestamp};
 use std::path::PathBuf;
@@ -169,6 +169,30 @@ fn grafico(
     consultazione(&handle).grafico(ampiezza, centro_ms, colonne)
 }
 
+#[tauri::command(async)]
+fn note(handle: AppHandle) -> Result<Note, String> {
+    consultazione(&handle).note()
+}
+
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)] // i campi del modulo, uno per uno
+fn salva_nota(
+    handle: AppHandle,
+    id: Option<u64>,
+    inizio: String,
+    fine: String,
+    testo: String,
+    quale_inizio: Option<Quale>,
+    quale_fine: Option<Quale>,
+) -> Result<Note, Rifiuto> {
+    consultazione(&handle).salva_nota(id, &inizio, &fine, &testo, quale_inizio, quale_fine)
+}
+
+#[tauri::command(async)]
+fn rimuovi_nota(handle: AppHandle, id: u64) -> Result<Note, String> {
+    consultazione(&handle).rimuovi_nota(id)
+}
+
 fn main() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -188,7 +212,10 @@ fn main() {
             elenco,
             apri,
             riapri_creata,
-            grafico
+            grafico,
+            note,
+            salva_nota,
+            rimuovi_nota
         ]);
     // Il menu predefinito di macOS è in inglese e ha voci che qui non farebbero nulla.
     #[cfg(target_os = "macos")]

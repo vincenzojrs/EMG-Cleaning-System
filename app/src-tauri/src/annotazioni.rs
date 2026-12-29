@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const GUASTO: &str =
     "annotations.csv non si può leggere: le note non si modificano e il file resta com'è.";
 const CAMBIATO: &str = "annotations.csv è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Riapri la sessione in Consultazione.";
+const NON_SCRITTA: &str = "Non riesco a scrivere annotations.csv. La nota resta nel modulo: controlla spazio e permessi, poi riprova.";
 const NON_RIMOSSA: &str = "Non riesco a scrivere annotations.csv: la nota non è stata rimossa. Controlla spazio e permessi, poi riprova.";
 const SPARITA: &str = "Questa nota non c'è più.";
 
@@ -158,6 +159,44 @@ impl Annotazioni {
         self.letto = Some(contenuto.into_bytes());
         self.righe = righe;
         Ok(())
+    }
+
+    /// Crea (`id` è `None`) o modifica una nota. Il testo è già controllato.
+    pub fn salva(
+        &mut self,
+        id: Option<u64>,
+        inizio_ns: i64,
+        fine_ns: Option<i64>,
+        testo: &str,
+    ) -> Result<(), String> {
+        let mut righe = self.righe.clone();
+        let fine = fine_ns.map_or(String::new(), |ns| ns.to_string());
+        let nuova = Riga {
+            id: id.unwrap_or_else(nuovo_id),
+            inizio_ns,
+            fine_ns,
+            testo: testo.into(),
+            manuale: true,
+            // Il testo è sempre tra virgolette; `segment` è vuoto.
+            scritta: format!(
+                "{inizio_ns},manual,{fine},\"{}\",manual,",
+                testo.replace('"', "\"\"")
+            ),
+        };
+        match id {
+            Some(id) => {
+                let posizione = self.posizione(id)?;
+                righe[posizione] = nuova;
+            }
+            None => righe.push(nuova),
+        }
+        righe.sort_by_key(|r| r.inizio_ns);
+        self.scrivi(righe, NON_SCRITTA)
+    }
+
+    /// La nota `id` com'è ora, se c'è.
+    pub fn nota(&self, id: u64) -> Result<&Riga, String> {
+        Ok(&self.righe[self.posizione(id)?])
     }
 
     pub fn rimuovi(&mut self, id: u64) -> Result<(), String> {

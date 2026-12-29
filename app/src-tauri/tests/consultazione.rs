@@ -1,7 +1,8 @@
 // La consultazione, su cartelle temporanee create come quelle vere e dati sintetici.
 mod sintetico;
 
-use emgpap::consultazione::{Ampiezza, Consultazione, Grafico};
+use emgpap::consultazione::{Ampiezza, Campo, Consultazione, Grafico, Note, Rifiuto};
+use emgpap::importazione::Quale;
 use emgpap::sessione::{crea, impronta, Accensione, Esito, Originale, Origine, Sessione};
 use jiff::tz::TimeZone;
 use sintetico::*;
@@ -629,4 +630,218 @@ fn un_file_cambiato_da_fuori_o_non_scrivibile_resta_com_e() {
     let errore = c.rimuovi_nota(id).unwrap_err();
     assert!(errore.contains("è cambiato sul disco"), "{errore}");
     assert_eq!(annotazioni(&dir), fuori);
+}
+
+type Risposta = Result<Note, Rifiuto>;
+
+fn scrivi(
+    c: &mut Consultazione,
+    id: Option<u64>,
+    inizio: &str,
+    fine: &str,
+    testo: &str,
+) -> Risposta {
+    c.salva_nota(id, inizio, fine, testo, None, None)
+}
+
+fn ore(note: &Note) -> Vec<(&str, &str, &str)> {
+    note.note
+        .iter()
+        .map(|n| (n.inizio.as_str(), n.fine.as_str(), n.testo.as_str()))
+        .collect()
+}
+
+fn riapri(c: &mut Consultazione, dir: &Path) {
+    c.chiudi();
+    let nome = dir.file_name().unwrap().to_str().unwrap();
+    c.apri(dir.parent().unwrap(), nome).unwrap();
+}
+
+#[test]
+fn si_creano_e_si_modificano_note_in_ordine_di_ora() {
+    let (mut c, dir) = con_le_note("note_crea", None);
+    let impronte = || impronta(&fs::read(dir.join("originali/EMG000.CSV")).unwrap());
+    let prima = impronte();
+    scrivi(&mut c, None, "19:05:00", "", "Acqua").unwrap();
+    let due = scrivi(
+        &mut c,
+        None,
+        "19:01:00",
+        "19:02:30",
+        "  Sveglia, \"forse\": così  ",
+    )
+    .unwrap();
+    assert_eq!(
+        ore(&due),
+        [
+            ("19:01:00", "19:02:30", "Sveglia, \"forse\": così"),
+            ("19:05:00", "", "Acqua"),
+        ]
+    );
+    assert_eq!(
+        (due.note[0].n.as_str(), due.note[1].n.as_str()),
+        ("N1", "N2")
+    );
+    assert_eq!(
+        annotazioni(&dir),
+        INTESTAZIONE.to_string()
+            + &riga_nota(90, Some(180), "Sveglia, \"forse\": così")
+            + &riga_nota(330, None, "Acqua")
+    );
+    // Spostata in fondo: cambia il numero, non l'identificativo.
+    let id = due.note[0].id;
+    let dopo = scrivi(&mut c, Some(id), "19:06:00", "", "Sveglia").unwrap();
+    assert_eq!(
+        ore(&dopo),
+        [("19:05:00", "", "Acqua"), ("19:06:00", "", "Sveglia")]
+    );
+    assert_eq!(dopo.note[1].id, id);
+    riapri(&mut c, &dir);
+    assert_eq!(ore(&c.note().unwrap()), ore(&dopo));
+    assert_eq!(impronte(), prima);
+    // Gli identificativi di prima non valgono più.
+    assert_eq!(
+        scrivi(&mut c, Some(id), "19:06:00", "", "x")
+            .unwrap_err()
+            .testo,
+        "Questa nota non c'è più."
+    );
+}
+
+#[test]
+fn testi_e_ore_che_non_vanno_si_rifiutano() {
+    let (mut c, dir) = con_le_note("note_rifiuti", None);
+    let lungo = "è".repeat(201);
+    for (inizio, fine, testo, atteso) in [
+        ("19:05:00", "", "   ", "Scrivi il testo"),
+        ("19:05:00", "", "una\nriga", "una riga sola"),
+        ("19:05:00", "", &lungo, "200 caratteri"),
+        ("", "", "x", "hh:mm:ss"),
+        ("19:5:00", "", "x", "hh:mm:ss"),
+        ("19:05:00", "25:00:00", "x", "hh:mm:ss"),
+        ("18:59:29", "", "x", "non è nella notte"),
+        ("19:09:30", "", "x", "non è nella notte"),
+        ("19:05:00", "19:09:31", "x", "non è nella notte"),
+        ("19:05:00", "19:04:59", "x", "prima dell'inizio"),
+        ("19:05:00", "19:05:00", "x", "uguale all'inizio"),
+    ] {
+        let errore = scrivi(&mut c, None, inizio, fine, testo).unwrap_err();
+        assert!(errore.testo.contains(atteso), "{inizio} {fine}: {errore:?}");
+        assert_eq!(errore.chiedi, None);
+    }
+    assert_eq!(annotazioni(&dir), INTESTAZIONE);
+    // I bordi della notte valgono, anche senza i secondi.
+    let note = scrivi(&mut c, None, "18:59:30", "19:09:30", &"è".repeat(200)).unwrap();
+    assert_eq!(note.note[0].inizio_ms, INIZIO);
+    let note = scrivi(&mut c, None, "19:00", "", "senza secondi").unwrap();
+    assert_eq!(note.note[1].inizio, "19:00:00");
+}
+
+#[test]
+fn una_notte_a_cavallo_di_mezzanotte() {
+    // 23:59:00 a Roma, per dieci minuti.
+    let inizio = INIZIO + 17_970_000;
+    let mut c = aperta(
+        "note_mezzanotte",
+        &[un_file("EMG000.CSV", file(1, 1, 0..60_000), inizio)],
+    );
+    let note = scrivi(&mut c, None, "23:59:30", "00:01:00", "x").unwrap();
+    assert_eq!(
+        (note.note[0].inizio_ms, note.note[0].fine_ms),
+        (inizio + 30_000, Some(inizio + 120_000))
+    );
+}
+
+#[test]
+fn nell_ora_doppia_l_app_chiede_quale() {
+    let inizio = 1_792_889_970_000 - 3_600_000 + 60_000;
+    // Dalle 02:00:30 dell'ora legale, per 70 minuti: le 02:05 ci sono due volte.
+    let mut c = aperta(
+        "note_doppia",
+        &[un_file("EMG000.CSV", file(1, 1, 0..420_000), inizio)],
+    );
+    let chiesta = scrivi(&mut c, None, "02:05:00", "", "x").unwrap_err();
+    assert_eq!(chiesta.chiedi, Some(Campo::Inizio));
+    assert!(chiesta.testo.contains("due volte"), "{chiesta:?}");
+    let chiesta = c
+        .salva_nota(None, "02:05:00", "02:06:00", "x", Some(Quale::Prima), None)
+        .unwrap_err();
+    assert_eq!(chiesta.chiedi, Some(Campo::Fine));
+    let note = c
+        .salva_nota(
+            None,
+            "02:05:00",
+            "02:06:00",
+            "x",
+            Some(Quale::Prima),
+            Some(Quale::Seconda),
+        )
+        .unwrap();
+    let (primo, fine) = (note.note[0].inizio_ms, note.note[0].fine_ms.unwrap());
+    assert_eq!(fine - primo, 3_660_000);
+    // Dopo la seconda 02:05, la fine è una sola: non si chiede.
+    let note = c
+        .salva_nota(
+            None,
+            "02:05:00",
+            "02:06:00",
+            "y",
+            Some(Quale::Seconda),
+            None,
+        )
+        .unwrap();
+    assert_eq!(note.note[1].inizio_ms - primo, 3_600_000);
+    assert_eq!(note.note[1].fine_ms, Some(note.note[1].inizio_ms + 60_000));
+    // Modificando il solo testo le ore restano quelle, senza domande.
+    let id = note.note[1].id;
+    let dopo = scrivi(&mut c, Some(id), "02:05:00", "02:06:00", "z").unwrap();
+    assert_eq!(dopo.note[1].inizio_ms, note.note[1].inizio_ms);
+}
+
+#[test]
+fn un_ora_saltata_non_esiste() {
+    // 01:59:30 del 29 marzo 2026 a Roma: un minuto dopo sono le 03:00:30.
+    let inizio = 1_774_745_970_000;
+    let mut c = aperta(
+        "note_inesistente",
+        &[un_file("EMG000.CSV", file(1, 1, 0..60_000), inizio)],
+    );
+    let errore = scrivi(&mut c, None, "02:00:10", "", "x").unwrap_err();
+    assert!(errore.testo.contains("non esiste"), "{errore:?}");
+    let note = scrivi(&mut c, None, "01:59:40", "03:00:10", "x").unwrap();
+    assert_eq!(note.note[0].fine_ms, Some(inizio + 40_000));
+}
+
+#[test]
+fn il_grafico_porta_le_note_in_vista() {
+    let (mut c, dir) = con_le_note("note_grafico", None);
+    scrivi(&mut c, None, "19:00:00", "19:03:00", "a").unwrap();
+    scrivi(&mut c, None, "19:05:00", "", "b").unwrap();
+    let segni = |c: &Consultazione, ampiezza, centro| -> Vec<(String, i64, Option<i64>)> {
+        let g = c.grafico(ampiezza, centro, 1000).unwrap();
+        g.note
+            .into_iter()
+            .map(|s| (s.n, s.da_ms - INIZIO, s.a_ms.map(|a| a - INIZIO)))
+            .collect()
+    };
+    let tutte = [
+        ("N1".to_string(), 30_000, Some(210_000)),
+        ("N2".to_string(), 330_000, None),
+    ];
+    assert_eq!(segni(&c, Ampiezza::Notte, None), tutte);
+    // A metà dell'intervallo si vede solo lui.
+    assert_eq!(
+        segni(&c, Ampiezza::Secondi, Some(INIZIO + 100_000)),
+        tutte[..1]
+    );
+    assert_eq!(
+        segni(&c, Ampiezza::Secondi, Some(INIZIO + 330_000)),
+        tutte[1..]
+    );
+    assert!(segni(&c, Ampiezza::Secondi, Some(INIZIO + 400_000)).is_empty());
+    fs::write(dir.join("annotations.csv"), "rotto").unwrap();
+    riapri(&mut c, &dir);
+    assert!(segni(&c, Ampiezza::Notte, None).is_empty());
+    let errore = scrivi(&mut c, None, "19:00:00", "", "x").unwrap_err();
+    assert!(errore.testo.contains("non si può leggere"), "{errore:?}");
 }
