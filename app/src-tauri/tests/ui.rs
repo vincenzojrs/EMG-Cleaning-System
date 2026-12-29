@@ -9,7 +9,8 @@ fn read(name: &str) -> String {
 fn forbidden(text: &str) -> Option<String> {
     let text = text.to_lowercase();
     for part in [
-        "http:", "https:", "//", "rgb(", "rgba(", "hsl(", "hsla(", "hwb(", "lab(", "lch(", "color(",
+        "http:", "https:", "//", "rgb(", "rgba(", "hsl(", "hsla(", "hwb(", "lab(", "lch(",
+        "color(",
     ] {
         if text.contains(part) {
             return Some(part.into());
