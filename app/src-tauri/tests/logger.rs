@@ -1,0 +1,466 @@
+// Lettura e ricomposizione dei file del logger, solo su dati sintetici.
+mod sintetico;
+
+use emgpap::logger::{leggi, proponi, ricomponi, Accensione, FileLogger};
+use sintetico::*;
+
+fn letto(nome: &str, testo: &str) -> FileLogger {
+    leggi(nome, &mut testo.as_bytes()).unwrap()
+}
+
+#[test]
+fn campioni_ed_eventi_per_indice_anche_se_scritti_prima() {
+    let testo = intestazione(0, 1) + &evento("marcatore", 2, 0) + &righe(1, 0..3);
+    let file = letto("EMG000.CSV", &testo);
+    assert_eq!(file.nome, "EMG000.CSV");
+    assert_eq!(file.campioni.len(), 3);
+    let ultimo = file.campioni[2];
+    assert_eq!(
+        (ultimo.campione, ultimo.tempo_ms, ultimo.mv),
+        (2, 6020, mv(1, 2))
+    );
+    let tipi: Vec<_> = file
+        .eventi
+        .iter()
+        .map(|e| (e.tipo.as_str(), e.campione, e.valore.as_str()))
+        .collect();
+    assert_eq!(tipi, [("avvio", 0, "1"), ("marcatore", 2, "0")]);
+    assert_eq!(file.scartate, 0);
+}
+
+fn indici(campioni: &[emgpap::logger::Campione]) -> Vec<u32> {
+    campioni.iter().map(|c| c.campione).collect()
+}
+
+#[test]
+fn righe_illeggibili_scartate_e_contate() {
+    let mut testo = intestazione(0, 1).into_bytes();
+    for riga in [
+        "0,6000,1380\n",
+        "1,6010\n",            // campi mancanti
+        "2,6020,1380,7\n",     // un campo di troppo
+        "3,6030,40000\n",      // fuori scala
+        "-4,6040,1380\n",      // fuori scala
+        "5,9999999999,1380\n", // fuori scala
+        "# evento,ora_mac,5,domani\n",
+        "# evento,avvio,x,1\n",
+        "# evento,persi,5\n",
+        "# evento,nuovo_tipo,5,testo\n", // sconosciuto: si conserva
+    ] {
+        testo.extend_from_slice(riga.as_bytes());
+    }
+    testo.extend_from_slice(b"6,60\xff\xfe,1380\n7,6070,1381\r\n8,6080,13"); // non UTF-8, CRLF, troncata
+    let file = leggi("EMG000.CSV", &mut testo.as_slice()).unwrap();
+    assert_eq!(indici(&file.campioni), [0, 7]);
+    assert_eq!(file.scartate, 10);
+    assert_eq!(file.eventi.last().unwrap().tipo, "nuovo_tipo");
+}
+
+#[test]
+fn intestazione_diversa_rifiutata_e_sola_intestazione_valida() {
+    for testo in [
+        "",
+        "# commento\n",
+        "a,b,c\n0,6000,1380\n",
+        "campione,tempo_ms,mV,altro\n",
+    ] {
+        let errore = leggi("EMG001.CSV", &mut testo.as_bytes()).unwrap_err();
+        assert!(
+            errore.contains("EMG001.CSV") && errore.contains("campione,tempo_ms,mV"),
+            "{errore}"
+        );
+    }
+    let file = letto("EMG002.CSV", &intestazione(0, 1));
+    assert!(file.campioni.is_empty());
+    assert_eq!(file.scartate, 0);
+}
+
+#[test]
+fn riga_singola_con_contatore_sbagliato_scartata() {
+    let prima = intestazione(0, 1) + &righe(1, 0..3);
+    for sbagliata in [
+        "1,6010,1380\n",         // torna indietro
+        "900000,9006000,1380\n", // salta avanti
+        "3,100,1380\n",          // solo il tempo torna indietro
+        "3,400000000,1380\n",    // solo il tempo salta avanti
+    ] {
+        let file = letto("EMG000.CSV", &(prima.clone() + sbagliata + &righe(1, 3..6)));
+        assert_eq!(indici(&file.campioni), [0, 1, 2, 3, 4, 5], "{sbagliata}");
+        assert_eq!(file.scartate, 1, "{sbagliata}");
+    }
+    // La prima riga del file è quella sbagliata.
+    let testo = intestazione(0, 1) + "500,11000,1380\n" + &righe(1, 0..3);
+    let file = letto("EMG000.CSV", &testo);
+    assert_eq!(indici(&file.campioni), [0, 1, 2]);
+    assert_eq!(file.scartate, 1);
+}
+
+#[test]
+fn contatori_che_restano_indietro_fanno_rifiutare_il_file() {
+    for dopo in [0..3, 500..503] {
+        let testo = intestazione(0, 1) + &righe(1, 0..1000) + &righe(1, dopo);
+        let errore = leggi("EMG003.CSV", &mut testo.as_bytes()).unwrap_err();
+        assert!(
+            errore.contains("EMG003.CSV") && errore.contains("tornano indietro"),
+            "{errore}"
+        );
+    }
+}
+
+fn ricomposte(file: &[&FileLogger]) -> Vec<Accensione> {
+    ricomponi(file)
+}
+
+fn una(file: &[&FileLogger]) -> Accensione {
+    let mut a = ricomposte(file);
+    assert_eq!(a.len(), 1, "attesa una sola accensione");
+    a.remove(0)
+}
+
+fn marcatori(a: &Accensione) -> Vec<u32> {
+    a.eventi
+        .iter()
+        .filter(|e| e.tipo == "marcatore")
+        .map(|e| e.campione)
+        .collect()
+}
+
+#[test]
+fn microsd_ripartita_i_doppioni_identici_si_tolgono() {
+    let (primo, secondo) = guasto(1, 1, 0..1000, 500);
+    // L'evento sta nel blocco riscritto, quindi in tutti e due i file; l'ultimo è sul primo
+    // campione del file dopo, scritto prima del campione.
+    let blocco = letto("EMG001.CSV", &secondo).campioni[0].campione;
+    assert!((401..500).contains(&blocco), "{blocco}");
+    let doppio = evento("marcatore", 480, 0);
+    let primo = letto(
+        "EMG000.CSV",
+        &primo.replacen("\n480,", &format!("\n{doppio}480,"), 1),
+    );
+    let secondo = letto(
+        "EMG001.CSV",
+        &(secondo + &doppio + &evento("marcatore", blocco, 0)),
+    );
+    let a = una(&[&primo, &secondo]);
+    assert_eq!(indici(&a.campioni), (0..1000).collect::<Vec<_>>());
+    assert_eq!(a.doppioni_identici, (500 - blocco) as usize);
+    assert_eq!((a.doppioni_diversi, a.intervallo_diversi), (0, None));
+    assert_eq!(marcatori(&a), [blocco, 480]);
+    assert_eq!(a.causa, Some(1));
+    assert_eq!(
+        a.avvisi,
+        ["EMG000.CSV: 1 riga illeggibile o tagliata a metà, scartata."]
+    );
+}
+
+#[test]
+fn doppioni_diversi_vale_il_file_successivo() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let cambiato = file(1, 1, 200..400)
+        .replace(&riga(210, mv(1, 210)), &riga(210, 1000))
+        .replace(&riga(220, mv(1, 220)), &riga(220, 1001));
+    let secondo = letto("EMG001.CSV", &cambiato);
+    // L'ordine con cui si passano i file non conta.
+    let a = una(&[&secondo, &primo]);
+    assert_eq!(a.campioni.len(), 400);
+    assert_eq!((a.campioni[210].mv, a.campioni[220].mv), (1000, 1001));
+    assert_eq!((a.doppioni_identici, a.doppioni_diversi), (98, 2));
+    assert_eq!(a.intervallo_diversi, Some((210, 220)));
+    assert_eq!(a.avvisi.len(), 1);
+    assert!(
+        a.avvisi[0].contains("valori diversi") && a.avvisi[0].contains("210"),
+        "{}",
+        a.avvisi[0]
+    );
+}
+
+#[test]
+fn buco_tra_i_file_e_nomi_in_ordine_inverso() {
+    // Il secondo file ha il nome più basso: il logger ha riusato un numero libero.
+    let primo = letto("EMG007.CSV", &file(1, 1, 0..300));
+    let terzo = letto("EMG003.CSV", &file(1, 1, 60_000..60_300));
+    let secondo = letto("EMG002.CSV", &file(1, 1, 30_000..30_300));
+    let a = una(&[&secondo, &terzo, &primo]);
+    assert_eq!(a.campioni.len(), 900);
+    assert_eq!(a.campioni[300].campione, 30_000);
+    assert!(a.campioni.windows(2).all(|c| c[0].campione < c[1].campione));
+    assert_eq!(a.doppioni_identici, 0);
+}
+
+#[test]
+fn errore_nel_primo_blocco() {
+    let (primo, secondo) = guasto(1, 1, 0..1000, 50);
+    let primo = letto("EMG000.CSV", &primo);
+    let secondo = letto("EMG001.CSV", &secondo);
+    assert_eq!(secondo.campioni[0].campione, 0);
+    let a = una(&[&primo, &secondo]);
+    assert_eq!(
+        (a.campioni.len(), a.doppioni_identici, a.doppioni_diversi),
+        (1000, 50, 0)
+    );
+}
+
+#[test]
+fn contatori_da_zero_con_valori_diversi_sono_un_riavvio() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let secondo = letto("EMG001.CSV", &file(2, 1, 0..300));
+    let a = ricomposte(&[&primo, &secondo]);
+    assert_eq!(a.len(), 2);
+    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (300, 300));
+    assert_eq!(a[1].campioni[0].mv, mv(2, 0));
+    assert_eq!(a[0].doppioni_diversi + a[1].doppioni_diversi, 0);
+}
+
+#[test]
+fn una_ripartenza_con_causa_o_tempi_diversi_non_si_unisce() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let altra_causa = letto("EMG001.CSV", &file(1, 5, 1000..1300));
+    assert_eq!(ricomposte(&[&primo, &altra_causa]).len(), 2);
+    // Stessa causa, ma il tempo non segue il campione (oltre 1 s di scarto).
+    let tempi = |ritardo: u32| {
+        let mut testo = intestazione(1000, 1);
+        for i in 1000..1300 {
+            testo += &format!("{i},{},{}\n", tempo(i) + ritardo, mv(1, i));
+        }
+        letto("EMG001.CSV", &testo)
+    };
+    assert_eq!(ricomposte(&[&primo, &tempi(1001)]).len(), 2);
+    assert_eq!(ricomposte(&[&primo, &tempi(1000)]).len(), 1);
+}
+
+#[test]
+fn tra_due_accensioni_uguali_vale_quella_che_il_file_ripete() {
+    // Due accensioni con la stessa causa hanno tempi compatibili: decidono i campioni ripetuti.
+    let prima = letto("EMG000.CSV", &file(1, 5, 0..600));
+    let dopo = letto("EMG001.CSV", &file(2, 5, 0..560));
+    let ripresa = letto("EMG002.CSV", &file(1, 5, 550..900));
+    let a = ricomposte(&[&prima, &dopo, &ripresa]);
+    assert_eq!(a.len(), 2);
+    assert_eq!((a[0].campioni.len(), a[0].doppioni_identici), (900, 50));
+    // Senza campioni in comune, vale l'accensione che finisce più vicino.
+    let ripresa = letto("EMG002.CSV", &file(1, 5, 620..900));
+    let a = ricomposte(&[&prima, &dopo, &ripresa]);
+    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (880, 560));
+}
+
+#[test]
+fn avvio_assente_accensione_a_se_con_avviso() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let muto = file(1, 1, 300..600).replace(&evento("avvio", 300, 1), "");
+    let muto = letto("EMG001.CSV", &muto);
+    let a = ricomposte(&[&primo, &muto]);
+    assert_eq!(a.len(), 2);
+    assert_eq!(a[1].causa, None);
+    assert!(a[1].avvisi[0].contains("EMG001.CSV") && a[1].avvisi[0].contains("avvio"));
+}
+
+#[test]
+fn file_con_la_sola_intestazione_valido_con_avviso() {
+    let vuoto = letto("EMG001.CSV", &intestazione(0, 1));
+    let a = una(&[&vuoto]);
+    assert!(a.campioni.is_empty());
+    assert_eq!(a.avvisi, ["EMG001.CSV: nessun campione."]);
+    // Senza campioni in comune non si può dire che sia la stessa accensione.
+    let pieno = letto("EMG000.CSV", &file(1, 1, 0..300));
+    assert_eq!(ricomposte(&[&pieno, &vuoto]).len(), 2);
+}
+
+fn proposta(file: &[(&str, String)]) -> Vec<Vec<usize>> {
+    let file: Vec<FileLogger> = file.iter().map(|(n, t)| letto(n, t)).collect();
+    proponi(&file)
+}
+
+#[test]
+fn riavvio_con_causa_1_propone_una_registrazione_nuova() {
+    let file = [
+        ("EMG000.CSV", file(1, 1, 0..300)),
+        ("EMG001.CSV", file(2, 1, 0..300)),
+    ];
+    assert_eq!(proposta(&file), [vec![0], vec![1]]);
+}
+
+#[test]
+fn riavvio_con_altre_cause_propone_la_stessa_notte() {
+    let file = [
+        ("EMG002.CSV", file(3, 9, 0..300)),
+        ("EMG000.CSV", file(1, 1, 0..300)),
+        ("EMG001.CSV", file(2, 5, 0..300)),
+        ("EMG1000.CSV", file(4, 1, 0..300)),
+    ];
+    // I gruppi seguono i nomi, anche oltre 999.
+    assert_eq!(proposta(&file), [vec![1, 2, 0], vec![3]]);
+}
+
+#[test]
+fn stessa_accensione_in_una_registrazione_anche_con_nomi_inversi_e_un_riavvio_in_mezzo() {
+    // La ripresa riscrive il blocco fallito: è così che si riconosce tra accensioni uguali.
+    let (primo, ripresa) = guasto(1, 1, 0..600, 400);
+    assert!(
+        letto("EMG002.CSV", &ripresa).campioni[0].campione < 400,
+        "serve un campione ripetuto"
+    );
+    let file = [
+        ("EMG009.CSV", primo),
+        ("EMG002.CSV", ripresa),
+        ("EMG005.CSV", file(2, 1, 0..300)),
+    ];
+    assert_eq!(proposta(&file), [vec![1, 0], vec![2]]);
+}
+
+#[test]
+fn avvio_assente_propone_una_registrazione_nuova() {
+    let muto = file(2, 5, 0..300).replace(&evento("avvio", 0, 5), "");
+    let file = [("EMG000.CSV", file(1, 1, 0..300)), ("EMG001.CSV", muto)];
+    assert_eq!(proposta(&file), [vec![0], vec![1]]);
+    assert_eq!(proposta(&[]), Vec::<Vec<usize>>::new());
+}
+
+#[test]
+fn file_spostato_a_mano_e_ricomposto() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let ripresa = letto("EMG001.CSV", &file(1, 1, 250..600));
+    let altro = letto("EMG002.CSV", &file(2, 9, 0..300));
+    // Tolto il primo file, la ripresa resta leggibile da sola o accanto a un altro avvio.
+    assert_eq!(una(&[&ripresa]).campioni.len(), 350);
+    assert_eq!(ricomposte(&[&ripresa, &altro]).len(), 2);
+    assert_eq!(una(&[&ripresa, &primo]).campioni.len(), 600);
+}
+
+const ORA: i64 = 1_768_500_000_000;
+
+/// Inizio e scostamento di un'accensione con questi campioni e questi `ora_mac`.
+fn ora_di(campioni: &[std::ops::Range<u32>], ora_mac: &[(u32, i64)]) -> (Option<i64>, Option<i64>) {
+    let mut testo = intestazione(0, 1);
+    for &(campione, ora) in ora_mac {
+        testo += &evento("ora_mac", campione, ora);
+    }
+    for tratto in campioni {
+        testo += &righe(1, tratto.clone());
+    }
+    let file = letto("EMG000.CSV", &testo);
+    let a = una(&[&file]);
+    (a.inizio_ms, a.scostamento_ms)
+}
+
+#[test]
+#[allow(clippy::single_range_in_vec_init)] // è un elenco di tratti
+fn ora_mac_assente_e_ripetuta() {
+    let tutti = [0..3000];
+    assert_eq!(ora_di(&tutti, &[]), (None, None));
+    assert_eq!(ora_di(&tutti, &[(1000, ORA)]), (Some(ORA - 10_000), None));
+    // Vale la prima; l'ultima dice solo di quanto si discosta.
+    let ripetute = [(2000, ORA + 9_000), (1000, ORA), (2500, ORA + 16_800)];
+    assert_eq!(ora_di(&tutti, &ripetute), (Some(ORA - 10_000), Some(1_800)));
+    assert_eq!(
+        ora_di(&tutti, &[(1000, ORA), (2000, ORA + 9_500)]).1,
+        Some(-500)
+    );
+}
+
+#[test]
+#[allow(clippy::single_range_in_vec_init)] // è un elenco di tratti
+fn ora_mac_su_un_campione_che_manca() {
+    // Perso: vale il successivo (il 200), con 500 ms in più.
+    let con_buco = [0..100, 200..300];
+    assert_eq!(ora_di(&con_buco, &[(150, ORA)]), (Some(ORA - 1_500), None));
+    // Oltre l'ultimo: vale l'ultimo presente (il 99), con 510 ms in meno.
+    assert_eq!(ora_di(&[0..100], &[(150, ORA)]), (Some(ORA - 1_500), None));
+    assert_eq!(ora_di(&[], &[(150, ORA)]), (None, None));
+}
+
+#[test]
+fn ora_mac_nel_secondo_file_vale_per_l_accensione_e_non_per_il_riavvio() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let secondo = letto(
+        "EMG001.CSV",
+        &(file(1, 1, 250..600) + &evento("ora_mac", 500, ORA)),
+    );
+    let riavvio = letto("EMG002.CSV", &file(2, 5, 0..300));
+    let a = ricomposte(&[&primo, &secondo, &riavvio]);
+    assert_eq!(a[0].inizio_ms, Some(ORA - 5_000));
+    assert_eq!(a[1].inizio_ms, None);
+}
+
+#[test]
+fn elettrodi_staccati_per_ore_e_cambio_ora_legale() {
+    // Due ore a 2750 mV a cavallo del cambio d'ora (25/10/2026, 01:00 UTC): nessun buco,
+    // nessun campione tolto.
+    const CAMBIO: i64 = 1_792_890_000_000;
+    let mut testo = intestazione(0, 1) + &evento("ora_mac", 0, CAMBIO - 3_600_000);
+    testo += &evento("segnale_perso", 0, 2750);
+    for i in 0..720_000 {
+        testo += &riga(i, 2750);
+    }
+    let file = letto("EMG000.CSV", &testo);
+    let a = una(&[&file]);
+    assert_eq!(a.campioni.len(), 720_000);
+    assert!(a.campioni.iter().all(|c| c.mv == 2750));
+    assert!(a
+        .campioni
+        .windows(2)
+        .all(|c| c[1].tempo_ms - c[0].tempo_ms == 10));
+    assert_eq!(a.inizio_ms, Some(CAMBIO - 3_600_000));
+    assert_eq!(
+        a.eventi
+            .iter()
+            .filter(|e| e.tipo == "segnale_perso")
+            .count(),
+        1
+    );
+    assert!(a.avvisi.is_empty());
+}
+
+#[test]
+fn evento_scritto_nel_file_prima_del_suo_campione() {
+    let primo = letto(
+        "EMG000.CSV",
+        &(file(1, 1, 0..300) + &evento("marcatore", 300, 0)),
+    );
+    let secondo = letto("EMG001.CSV", &file(1, 1, 300..600));
+    let a = una(&[&primo, &secondo]);
+    assert_eq!(marcatori(&a), [300]);
+    assert_eq!(a.campioni.len(), 600);
+}
+
+#[test]
+fn notte_sintetica_completa() {
+    let file = notte(7);
+    let letti: Vec<FileLogger> = file.iter().map(|(n, t)| letto(n, t)).collect();
+    assert_eq!(proponi(&letti), [vec![0, 1, 2]]);
+    let a = ricomposte(&letti.iter().collect::<Vec<_>>());
+    assert_eq!(a.len(), 2);
+    assert!(a[0].doppioni_identici > 0 && a[0].doppioni_diversi == 0);
+    // Mezz'ora, meno il secondo di campioni persi.
+    assert_eq!(
+        (a[0].campioni.len(), a[1].campioni.len()),
+        (179_900, 60_000)
+    );
+    assert!(a[0].inizio_ms.is_some() && a[1].inizio_ms.is_none());
+    for tipo in [
+        "marcatore",
+        "persi",
+        "segnale_perso",
+        "segnale_ok",
+        "ora_mac",
+    ] {
+        assert!(a[0].eventi.iter().any(|e| e.tipo == tipo), "{tipo}");
+    }
+    assert!(a[0].campioni.iter().any(|c| c.mv >= 2700));
+}
+
+/// Solo a mano: `cargo test --release --locked --test logger -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn tempo_di_lettura_di_otto_ore() {
+    let testo = file(1, 1, 0..2_880_000);
+    let inizio = std::time::Instant::now();
+    let letti = [letto("EMG000.CSV", &testo)];
+    let lettura = inizio.elapsed();
+    assert_eq!(proponi(&letti), [vec![0]]);
+    let a = una(&[&letti[0]]);
+    assert_eq!(a.campioni.len(), 2_880_000);
+    println!(
+        "lettura {lettura:?}, con proposta e ricomposizione {:?}",
+        inizio.elapsed()
+    );
+}

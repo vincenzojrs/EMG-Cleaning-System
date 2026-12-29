@@ -1,0 +1,376 @@
+//! Lettura dei CSV del logger versione 2. I file si leggono soltanto.
+
+use std::collections::HashSet;
+use std::io::BufRead;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Campione {
+    pub campione: u32,
+    pub tempo_ms: u32,
+    pub mv: i16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Evento {
+    pub tipo: String,
+    pub campione: u32,
+    pub valore: String,
+}
+
+#[derive(Debug)]
+pub struct FileLogger {
+    pub nome: String,
+    pub campioni: Vec<Campione>,
+    pub eventi: Vec<Evento>,
+    pub scartate: usize,
+}
+
+const COLONNE: &str = "campione,tempo_ms,mV";
+const PERIODO_MS: i64 = 10;
+const TOLLERANZA_MS: i64 = 1000;
+
+pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> {
+    let mut file = FileLogger {
+        nome: nome.into(),
+        campioni: Vec::new(),
+        eventi: Vec::new(),
+        scartate: 0,
+    };
+    let senza_colonne = || format!("{nome}: manca l'intestazione {COLONNE}.");
+    let mut colonne = false;
+    let mut byte = Vec::new();
+    // Una riga coi contatori indietro aspetta la successiva prima di essere giudicata.
+    let mut sospetta = false;
+    loop {
+        byte.clear();
+        let letti = input
+            .read_until(b'\n', &mut byte)
+            .map_err(|e| format!("{nome}: lettura non riuscita ({e})."))?;
+        if letti == 0 {
+            break;
+        }
+        // Senza a capo l'ultima riga è troncata: il valore può essere monco.
+        let Some(Ok(riga)) = byte.strip_suffix(b"\n").map(std::str::from_utf8) else {
+            file.scartate += 1;
+            continue;
+        };
+        let riga = riga.trim_end_matches('\r');
+        if let Some(resto) = riga.strip_prefix("# evento,") {
+            match evento(resto) {
+                Some(e) => file.eventi.push(e),
+                None => file.scartate += 1,
+            }
+        } else if riga.starts_with('#') || riga.is_empty() {
+        } else if !colonne {
+            if riga != COLONNE {
+                return Err(senza_colonne());
+            }
+            colonne = true;
+        } else {
+            let Some(c) = campione(riga) else {
+                file.scartate += 1;
+                continue;
+            };
+            let n = file.campioni.len();
+            if n == 0 || segue(file.campioni[n - 1], c) {
+                sospetta = false;
+            } else if n == 1 || segue(file.campioni[n - 2], c) {
+                // Era la riga precedente ad aver saltato in avanti.
+                file.campioni.pop();
+                file.scartate += 1;
+                sospetta = false;
+            } else {
+                if sospetta {
+                    return Err(format!(
+                        "{nome}: i contatori tornano indietro a metà file (dopo il campione {}). \
+                         File rifiutato per non perdere dati senza dirlo.",
+                        file.campioni[n - 1].campione
+                    ));
+                }
+                sospetta = true;
+                file.scartate += 1;
+                continue;
+            }
+            file.campioni.push(c);
+        }
+    }
+    if !colonne {
+        return Err(senza_colonne());
+    }
+    Ok(file)
+}
+
+/// `dopo` può stare dopo `prima` nella stessa accensione.
+fn segue(prima: Campione, dopo: Campione) -> bool {
+    dopo.campione > prima.campione && dopo.tempo_ms >= prima.tempo_ms
+}
+
+fn campione(riga: &str) -> Option<Campione> {
+    let mut campi = riga.split(',');
+    let letto = Campione {
+        campione: campi.next()?.parse().ok()?,
+        tempo_ms: campi.next()?.parse().ok()?,
+        mv: campi.next()?.parse().ok()?,
+    };
+    campi.next().is_none().then_some(letto)
+}
+
+fn evento(resto: &str) -> Option<Evento> {
+    let mut campi = resto.split(',');
+    let letto = Evento {
+        tipo: campi.next()?.into(),
+        campione: campi.next()?.parse().ok()?,
+        valore: campi.next()?.into(),
+    };
+    // I due valori che l'app usa devono essere numeri in scala.
+    let valido = match letto.tipo.as_str() {
+        "ora_mac" => ora(&letto).is_some(),
+        "avvio" => causa(&letto).is_some(),
+        _ => true,
+    };
+    (campi.next().is_none() && valido).then_some(letto)
+}
+
+/// Ora Unix in millisecondi; il limite evita conti fuori scala (circa l'anno 5000).
+fn ora(e: &Evento) -> Option<i64> {
+    let ms = e.valore.parse().ok()?;
+    (0..100_000_000_000_000).contains(&ms).then_some(ms)
+}
+
+fn causa(e: &Evento) -> Option<u32> {
+    e.valore.parse().ok()
+}
+
+/// I campioni di una sola accensione dell'ESP32, riuniti da uno o più file.
+#[derive(Debug)]
+pub struct Accensione {
+    pub campioni: Vec<Campione>,
+    pub eventi: Vec<Evento>,
+    pub causa: Option<u32>,
+    /// Ora Unix del primo campione, se il logger ha ricevuto quella del Mac.
+    pub inizio_ms: Option<i64>,
+    /// Di quanto l'ultima ora ricevuta si discosta dalla prima.
+    pub scostamento_ms: Option<i64>,
+    pub doppioni_identici: usize,
+    pub doppioni_diversi: usize,
+    pub intervallo_diversi: Option<(u32, u32)>,
+    pub avvisi: Vec<String>,
+}
+
+/// Gruppi di indici dei file, uno per registrazione proposta. Decide comunque la persona.
+pub fn proponi(file: &[FileLogger]) -> Vec<Vec<usize>> {
+    let file: Vec<&FileLogger> = file.iter().collect();
+    let gruppi = accensioni(&file);
+    let mut per_nome: Vec<usize> = (0..file.len()).collect();
+    per_nome.sort_by_key(|&i| ordine(file[i]));
+    let mut registrazione = vec![None; gruppi.len()];
+    let mut proposta: Vec<Vec<usize>> = Vec::new();
+    let mut precedente = None;
+    for i in per_nome {
+        let Some(g) = gruppi.iter().position(|g| g.contains(&i)) else {
+            continue;
+        };
+        let r = registrazione[g].unwrap_or_else(|| {
+            // Causa 1 è l'accensione, senza `avvio` non si sa: meglio separare.
+            match (avvio(file[gruppi[g][0]]), precedente) {
+                (Some((_, causa)), Some(r)) if causa != 1 => r,
+                _ => {
+                    proposta.push(Vec::new());
+                    proposta.len() - 1
+                }
+            }
+        });
+        registrazione[g] = Some(r);
+        proposta[r].push(i);
+        precedente = Some(r);
+    }
+    proposta
+}
+
+pub fn ricomponi(file: &[&FileLogger]) -> Vec<Accensione> {
+    accensioni(file)
+        .iter()
+        .map(|a| unisci(&a.iter().map(|&i| file[i]).collect::<Vec<_>>()))
+        .collect()
+}
+
+/// Gli indici dei file di ogni accensione, nell'ordine in cui il logger li ha scritti.
+/// Le accensioni sono in ordine del primo nome.
+fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
+    // Il file scritto dopo riparte da un campione più alto; a pari merito vale il nome.
+    let mut scrittura: Vec<usize> = (0..file.len()).collect();
+    scrittura.sort_by_key(|&i| (avvio(file[i]).map(|a| a.0), ordine(file[i])));
+    let mut gruppi: Vec<Vec<usize>> = Vec::new();
+    for i in scrittura {
+        let f = file[i];
+        let trovato = avvio(f).and_then(|(da, causa)| {
+            let mut candidati = gruppi
+                .iter()
+                .enumerate()
+                .filter(|(_, g)| avvio(file[g[0]]).is_some_and(|a| a.1 == causa));
+            if da == 0 {
+                // Errore nel primo blocco: anche il file nuovo riparte da zero.
+                candidati.find(|(_, g)| ripete(file, g, f)).map(|c| c.0)
+            } else {
+                candidati
+                    .filter(|(_, g)| coerente(file, g, f))
+                    .min_by_key(|(_, g)| {
+                        let fine = g.iter().filter_map(|&j| file[j].campioni.last());
+                        let fine = fine.map(|c| c.campione).max().unwrap_or(0);
+                        (!ripete(file, g, f), fine.abs_diff(da))
+                    })
+                    .map(|c| c.0)
+            }
+        });
+        match trovato {
+            Some(g) => gruppi[g].push(i),
+            None => gruppi.push(vec![i]),
+        }
+    }
+    gruppi.sort_by_key(|g| g.iter().map(|&i| ordine(file[i])).min());
+    gruppi
+}
+
+/// `f` ha campioni in comune con l'accensione, tutti identici.
+fn ripete(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> bool {
+    let mut comuni = false;
+    for &j in gruppo {
+        let altri = &file[j].campioni;
+        let fine = altri.last().map_or(0, |c| c.campione);
+        for c in f.campioni.iter().take_while(|c| c.campione <= fine) {
+            if let Ok(k) = altri.binary_search_by_key(&c.campione, |a| a.campione) {
+                if altri[k] != *c {
+                    return false;
+                }
+                comuni = true;
+            }
+        }
+    }
+    comuni
+}
+
+/// Il primo campione di `f` sta alla distanza di tempo giusta (10 ms per campione, entro 1 s)
+/// dal campione più vicino dell'accensione.
+fn coerente(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> bool {
+    let Some(primo) = f.campioni.first() else {
+        return false;
+    };
+    let vicino = gruppo
+        .iter()
+        .flat_map(|&j| {
+            let altri = &file[j].campioni;
+            let k = altri.partition_point(|c| c.campione < primo.campione);
+            altri[k.saturating_sub(1)..(k + 1).min(altri.len())].iter()
+        })
+        .min_by_key(|c| c.campione.abs_diff(primo.campione));
+    vicino.is_some_and(|v| {
+        let tempo = i64::from(primo.tempo_ms) - i64::from(v.tempo_ms);
+        let campioni = i64::from(primo.campione) - i64::from(v.campione);
+        (tempo - campioni * PERIODO_MS).abs() <= TOLLERANZA_MS
+    })
+}
+
+/// Ordine dei nomi: la lunghezza prima, così EMG1000 viene dopo EMG999.
+fn ordine(f: &FileLogger) -> (usize, &str) {
+    (f.nome.len(), &f.nome)
+}
+
+/// Campione e causa dell'evento `avvio` con cui il logger apre il file.
+fn avvio(f: &FileLogger) -> Option<(u32, u32)> {
+    let e = f.eventi.iter().find(|e| e.tipo == "avvio")?;
+    Some((e.campione, causa(e)?))
+}
+
+fn unisci(file: &[&FileLogger]) -> Accensione {
+    let mut tutti: Vec<Campione> = file
+        .iter()
+        .flat_map(|f| f.campioni.iter().copied())
+        .collect();
+    tutti.sort_by_key(|c| c.campione); // stabile: a pari indice resta l'ordine dei file
+    let mut campioni: Vec<Campione> = Vec::with_capacity(tutti.len());
+    let (mut identici, mut diversi, mut intervallo) = (0, 0, None);
+    for c in tutti {
+        match campioni.last_mut() {
+            Some(prima) if prima.campione == c.campione => {
+                if *prima == c {
+                    identici += 1;
+                } else {
+                    diversi += 1;
+                    let da = intervallo.map_or(c.campione, |i: (u32, u32)| i.0);
+                    intervallo = Some((da, c.campione));
+                    *prima = c;
+                }
+            }
+            _ => campioni.push(c),
+        }
+    }
+
+    let mut visti = HashSet::new();
+    let mut eventi: Vec<Evento> = file
+        .iter()
+        .flat_map(|f| &f.eventi)
+        .filter(|e| visti.insert(*e))
+        .cloned()
+        .collect();
+    eventi.sort_by_key(|e| e.campione);
+
+    let mut avvisi = Vec::new();
+    for f in file {
+        match f.scartate {
+            0 => {}
+            1 => avvisi.push(format!(
+                "{}: 1 riga illeggibile o tagliata a metà, scartata.",
+                f.nome
+            )),
+            n => avvisi.push(format!(
+                "{}: {n} righe illeggibili o tagliate a metà, scartate.",
+                f.nome
+            )),
+        }
+        if f.campioni.is_empty() {
+            avvisi.push(format!("{}: nessun campione.", f.nome));
+        }
+        if avvio(f).is_none() {
+            avvisi.push(format!(
+                "{}: manca un evento di avvio leggibile, trattato come un'accensione a sé.",
+                f.nome
+            ));
+        }
+    }
+    if let Some((da, a)) = intervallo {
+        avvisi.push(format!(
+            "{diversi} campioni doppi hanno valori diversi (dal campione {da} al {a}): \
+             vale il valore del file successivo."
+        ));
+    }
+    // Ogni `ora_mac` dice quando è iniziata l'accensione: vale la prima per indice campione.
+    let mut inizi = eventi
+        .iter()
+        .filter(|e| e.tipo == "ora_mac")
+        .filter_map(|e| inizio(&campioni, e.campione, ora(e)?));
+    let primo_inizio = inizi.next();
+    let scostamento = inizi.next_back().zip(primo_inizio).map(|(u, p)| u - p);
+
+    Accensione {
+        inizio_ms: primo_inizio,
+        scostamento_ms: scostamento,
+        campioni,
+        eventi,
+        causa: file.iter().find_map(|f| avvio(f)).map(|a| a.1),
+        doppioni_identici: identici,
+        doppioni_diversi: diversi,
+        intervallo_diversi: intervallo,
+        avvisi,
+    }
+}
+
+/// Ora del primo campione, sapendo che il campione `indice` è delle `ora_ms`. Se quel campione
+/// manca vale il successivo, altrimenti l'ultimo, corretto di 10 ms per campione (ADR 0004).
+fn inizio(campioni: &[Campione], indice: u32, ora_ms: i64) -> Option<i64> {
+    let k = campioni.partition_point(|c| c.campione < indice);
+    let usato = campioni.get(k).or(campioni.last())?;
+    let primo = campioni.first()?;
+    let mancanti = i64::from(usato.campione) - i64::from(indice);
+    let dal_primo = i64::from(usato.tempo_ms) - i64::from(primo.tempo_ms);
+    Some(ora_ms + mancanti * PERIODO_MS - dal_primo)
+}

@@ -74,7 +74,7 @@ Metodo sempre scritto; scarto in minuti e secondi con il segno (+ vuol dire orol
 2. La nuova sessione prende il posto di quella aperta, senza chiedere.
 3. Gli avvisi stanno nella proposta, accanto alla registrazione interessata.
 4. La data di una notte è quella della sera ("notte tra 15 e 16 gennaio 2026"). Una registrazione iniziata al mattino si indica con data e ora.
-5. Campioni con stesso indice e valori diversi: si tiene quello del file successivo e il tratto viene segnalato. Da verificare in EP-04.
+5. Campioni con stesso indice e valori diversi: si tiene quello del file successivo e il tratto viene segnalato.
 6. Si spostano solo file interi.
 7. Elenco sessioni con la più recente in alto; per ora niente cancella o rinomina.
 8. Scala verticale adattata al tratto visibile, con i valori sempre sull'asse.
