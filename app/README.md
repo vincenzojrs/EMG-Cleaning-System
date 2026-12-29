@@ -16,6 +16,18 @@ cargo run --example genera_notte -- <cartella>   # file sintetici per provare l'
 cargo test --release --locked otto_ore -- --ignored --nocapture   # tempi su 8 ore sintetiche
 ```
 
+### Prova in Sleep Guardian
+
+Solo in locale: non è nei controlli automatici. Serve un checkout di [Sleep Guardian](https://github.com/vincenzojrs/SleepGuardian) con Playwright e Chromium già installati (`npm ci && npx playwright install chromium`); si legge soltanto.
+
+```sh
+cargo run --example prova_completa -- <cartella vuota>    # da app/src-tauri/
+node tools/prova_sleep_guardian.js <SleepGuardian> <la stessa cartella>    # dalla radice
+python3 <SleepGuardian>/tools/validate_sensor.py <la stessa cartella>/senza_scarto.zip
+```
+
+La prima scrive tre pacchetti (senza shift, con +120 s, solo originale) e `attesi.json` da una notte sintetica. La seconda li collega a una notte PAP sintetica, nei due archivi di Sleep Guardian, confronta orari, pause, eventi, shift e reimportazioni, scrive ciò che si vede ed esce con 0 se tutto coincide; le schermate vanno in `schermate/`.
+
 ## Importazione
 
 L'app si apre sull'elenco delle sessioni. "Importa file EMG..." (nell'elenco e nell'elenco vuoto) mostra la proposta già fatta, altrimenti apre la scelta dei file; "Torna all'elenco" non perde la proposta.
@@ -203,7 +215,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - Il nome è `AAAA-MM-GG_HHMMSS_EMG_export.zip`, con l'ora locale dell'inizio spostata; se esiste, `_2`, `_3`: non si sovrascrive mai. Si scrive un file temporaneo nella stessa cartella e poi prende il nome: annullando o con un errore non resta nulla a metà. Sui dischi senza collegamenti fisici (exFAT, rete) tra il controllo del nome e la rinomina un altro programma potrebbe creare lo stesso file.
 - Se `annotations.csv` o `decisioni.json` non si leggono, con contrazioni, difetti e note non si esporta; senza sì.
 - Se il fuso della sessione non è riconosciuto nel manifest va quello del computer, e la finestra lo dice.
-- L'importazione dentro Sleep Guardian non è ancora stata provata (EP-12).
+- Importazione provata con la versione in sviluppo di Sleep Guardian (commit `4b4e23e`) e la notte sintetica di "Prova in Sleep Guardian": inizio, fine, pausa ed eventi coincidono; con +120 s tutto si sposta una volta sola; reimportando resta una registrazione, e ciò che il nuovo file non contiene sparisce. Là gli eventi mostrano ora, tipo e durata ma non `value`, quindi il testo delle note non si vede: vedi la [guida](../docs/guida.md#che-cosa-si-vede-là).
 
 ## `annotations.csv`
 
