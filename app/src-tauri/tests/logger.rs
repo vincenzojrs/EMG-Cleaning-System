@@ -374,3 +374,17 @@ fn notte_sintetica_completa() {
     }
     assert!(a[0].campioni.iter().any(|c| c.mv >= 2700));
 }
+
+/// Solo a mano: `cargo test --release --locked --test logger -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn tempo_di_lettura_di_otto_ore() {
+    let testo = file(1, 1, 0..2_880_000);
+    let inizio = std::time::Instant::now();
+    let letti = [letto("EMG000.CSV", &testo)];
+    let lettura = inizio.elapsed();
+    assert_eq!(proponi(&letti), [vec![0]]);
+    let a = una(&[&letti[0]]);
+    assert_eq!(a.campioni.len(), 2_880_000);
+    println!("lettura {lettura:?}, con proposta e ricomposizione {:?}", inizio.elapsed());
+}
