@@ -137,7 +137,7 @@ fn evento(resto: &str) -> Option<Evento> {
         campione: campi.next()?.parse().ok()?,
         valore: campi.next()?.into(),
     };
-    // I due valori che l'app usa devono essere numeri in scala.
+    // I tre valori che l'app usa devono essere numeri in scala.
     let valido = match letto.tipo.as_str() {
         "ora_mac" | "ora_ntp" => ora(&letto).is_some(),
         "avvio" => causa(&letto).is_some(),
