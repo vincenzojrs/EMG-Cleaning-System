@@ -245,6 +245,12 @@ class Regole(unittest.TestCase):
                 self.assertAlmostEqual(r["asimmetria"], asimmetria)
                 self.assertEqual(r["esito"], esito)
 
+    def test_asimmetria_complessiva_negativa_non_e_grezzo(self):
+        # Quasi tutte le finestre oscillano in pari, ma nel totale prevale il sotto.
+        r = riepiloga(csv(finestre((40, 1000), (6, alterna(1100, 900)), (5, alterna(1000, 600)))))
+        self.assertLess(r["asimmetria"], -0.3)
+        self.assertEqual(r["esito"], "incerto")
+
     def test_riavvio_separa_i_blocchi_del_riposo(self):
         prima = finestre((30, 1000), (10, 1100))
         dopo = finestre((30, 1400), (10, 1500))
