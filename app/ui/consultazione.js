@@ -194,6 +194,13 @@ const vistaGrafico = {};
       ? `${grafico.buchi} Restano vuoti: niente linea a zero e niente valori inventati.`
       : "";
     $("cons-nessuno").hidden = grafico.tratti.length > 0;
+    /* Il riposo manca se ci sono campioni e nessun punto della linea. */
+    const riposo = grafico.riposo.length
+      ? " La linea tratteggiata orizzontale è il riposo stimato: il 10° percentile su 60 s dei soli campioni buoni."
+      : grafico.tratti.length
+        ? " Il riposo stimato manca: in nessun minuto ci sono almeno 30 s di segnale buono."
+        : "";
+    $("rev-legenda").textContent = `Le fasce grigie con i numeri D1, D2... sono i difetti del segnale.${riposo}`;
     const marcatori = grafico.marcatori.length;
     const note = area === "revisione" && grafico.note.length ? ` Note in vista: ${grafico.note.map((n) => n.n).join(", ")}.` : "";
     let difetti = "";
@@ -241,18 +248,18 @@ const vistaGrafico = {};
 
     g.fillStyle = colore("--superficie-quieta");
     g.fillRect(SINISTRA, ALTO, largo, ALTEZZA);
-    /* Le note, solo in Revisione: la fascia sta sotto griglia e curva. */
+    /* Difetti e note, solo in Revisione: le fasce stanno sotto griglia e curva. */
     const note = area === "revisione" ? grafico.note : [];
     const dentro = (ms) => Math.max(SINISTRA, Math.min(SINISTRA + largo, x(ms)));
-    g.fillStyle = colore("--accento-tenue");
-    for (const n of note) {
-      if (n.a_ms !== null) g.fillRect(dentro(n.da_ms), ALTO, Math.max(2, dentro(n.a_ms) - dentro(n.da_ms)), ALTEZZA);
-    }
-    /* I difetti, solo in Revisione: fasce grigie, anche queste sotto griglia e curva. */
+    /* I difetti: fasce grigie sotto quelle delle note, che così restano visibili. */
     const difetti = area === "revisione" ? grafico.difetti : [];
     g.fillStyle = colore("--dato-passato");
     for (const d of difetti) {
       g.fillRect(dentro(d.da_ms), ALTO, Math.max(2, dentro(d.a_ms) - dentro(d.da_ms)), ALTEZZA);
+    }
+    g.fillStyle = colore("--accento-tenue");
+    for (const n of note) {
+      if (n.a_ms !== null) g.fillRect(dentro(n.da_ms), ALTO, Math.max(2, dentro(n.a_ms) - dentro(n.da_ms)), ALTEZZA);
     }
     g.strokeStyle = colore("--bordo-comando");
     g.fillStyle = colore("--testo-secondario");
