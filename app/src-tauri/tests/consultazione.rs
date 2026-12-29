@@ -796,6 +796,9 @@ fn nell_ora_doppia_l_app_chiede_quale() {
     let id = note.note[1].id;
     let dopo = scrivi(&mut c, Some(id), "02:05:00", "02:06:00", "z").unwrap();
     assert_eq!(dopo.note[1].inizio_ms, note.note[1].inizio_ms);
+    // Il campo dell'ora può omettere i secondi a zero: l'ora è la stessa.
+    let dopo = scrivi(&mut c, Some(id), "02:05", "02:06", "w").unwrap();
+    assert_eq!(dopo.note[1].inizio_ms, note.note[1].inizio_ms);
 }
 
 #[test]

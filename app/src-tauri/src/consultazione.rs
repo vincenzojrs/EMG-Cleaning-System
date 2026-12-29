@@ -285,13 +285,15 @@ fn ms(ns: i64) -> i64 {
     ns.div_euclid(1_000_000)
 }
 
-fn orario(testo: &str) -> Result<Time, String> {
-    // Il campo dell'ora può omettere i secondi quando sono zero.
-    let intero = if testo.len() == 5 {
-        format!("{testo}:00")
-    } else {
-        testo.into()
-    };
+/// Il campo dell'ora può omettere i secondi quando sono zero.
+fn completa(testo: &str) -> String {
+    match testo.len() {
+        5 => format!("{testo}:00"),
+        _ => testo.into(),
+    }
+}
+
+fn orario(intero: &str) -> Result<Time, String> {
     let forma = intero.len() == 8
         && intero.bytes().enumerate().all(|(i, b)| match i {
             2 | 5 => b == b':',
@@ -670,7 +672,8 @@ impl Consultazione {
             return Err(motivo.into());
         }
         let testo = testo_nota(testo)?;
-        let (da, a) = notte.ore(id, inizio, fine, quale_inizio, quale_fine)?;
+        let (inizio, fine) = (completa(inizio), completa(fine));
+        let (da, a) = notte.ore(id, &inizio, &fine, quale_inizio, quale_fine)?;
         let ns = |ms: i64| ms.saturating_mul(1_000_000);
         notte.annotazioni.salva(id, ns(da), a.map(ns), testo)?;
         Ok(notte.note())

@@ -1,7 +1,11 @@
 "use strict";
 
-/* Elenco delle sessioni e grafico di quella aperta. I conti li fa Rust: qui si disegna.
+/* Elenco delle sessioni e grafico di quella aperta, lo stesso in Consultazione e in Revisione.
+   I conti li fa Rust: qui si disegna.
    paint, timeAt e il ridisegno per larghezza e tema vengono da PolarPAP. */
+
+/* Ciò che la Revisione chiede al grafico. */
+const vistaGrafico = {};
 
 (() => {
   /* Margini del disegno attorno alla parte coi dati. */
@@ -23,18 +27,28 @@
   let larghezzaDisegnata = 0;
 
   function mostra() {
+    const revisione = area === "revisione";
+    const conSessione = Boolean(stato?.aperta);
     $("area-importazione").hidden = area !== "importazione";
-    $("area-consultazione").hidden = area !== "consultazione";
+    $("area-consultazione").hidden = area === "importazione";
     for (const nodo of document.querySelectorAll("nav [data-area]")) {
       if (nodo.dataset.area === area) nodo.setAttribute("aria-current", "page");
       else nodo.removeAttribute("aria-current");
     }
     const vuoto = sessioni && !sessioni.errore && sessioni.sessioni.length === 0;
-    $("cons-grafico-vista").hidden = !inGrafico;
-    $("cons-elenco").hidden = inGrafico || !sessioni || vuoto;
-    $("cons-vuoto").hidden = inGrafico || !vuoto;
+    $("cons-grafico-vista").hidden = revisione ? !conSessione : !inGrafico;
+    $("cons-elenco").hidden = revisione || inGrafico || !sessioni || vuoto;
+    $("cons-vuoto").hidden = revisione || inGrafico || !vuoto;
+    $("rev-note").hidden = !(revisione && conSessione);
+    $("rev-vuoto").hidden = !(revisione && !conSessione);
+    $("cons-torna").hidden = revisione;
+    $("rev-di").hidden = !revisione;
+    if (conSessione) {
+      $("titolo-cons-grafico").textContent = revisione ? "Revisione" : stato.aperta.titolo;
+      $("rev-di").textContent = `${stato.aperta.titolo}.`;
+    }
     /* La cartella si vede secondo l'area: nel grafico no, nel modulo dell'ora neppure. */
-    $("destinazione").hidden = area === "consultazione" ? inGrafico : vista === "ora";
+    $("destinazione").hidden = area === "importazione" ? vista === "ora" : revisione || inGrafico;
   }
 
   function riga(s) {
@@ -84,16 +98,16 @@
     grafico = null;
     scelto = null;
     ampiezza = "notte";
+    $("cons-vedi").textContent = "";
+    $("cons-punto").textContent = "";
+    $("cons-buchi").hidden = true;
+    document.dispatchEvent(new CustomEvent("sessione"));
   }
 
   function mostraGrafico() {
     area = "consultazione";
     inGrafico = true;
     azzera();
-    $("titolo-cons-grafico").textContent = stato.aperta.titolo;
-    $("cons-vedi").textContent = "";
-    $("cons-punto").textContent = "";
-    $("cons-buchi").hidden = true;
     mostraErrore(null);
     mostra();
     window.scrollTo(0, 0);
@@ -142,6 +156,24 @@
     }
   }
 
+  /* `hh:mm:ss`, come si scrive in una nota. */
+  vistaGrafico.orario = () => {
+    if (!grafico) return "";
+    const formato = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
+    try {
+      return new Intl.DateTimeFormat("it-IT", { ...formato, timeZone: grafico.fuso ?? undefined }).format(punto());
+    } catch {
+      return new Intl.DateTimeFormat("it-IT", formato).format(punto());
+    }
+  };
+  vistaGrafico.vai = (ms) => {
+    scelto = ms;
+    ampiezza = "minuti";
+    carica(ms);
+    tela.scrollIntoView({ block: "nearest" });
+  };
+  vistaGrafico.ricarica = () => carica(grafico ? mezzo() : null);
+
   function scriviPunto() {
     const testo = `Punto: ${ora(punto())}`;
     $("cons-punto").textContent = testo;
@@ -168,9 +200,10 @@
       : "";
     $("cons-nessuno").hidden = grafico.tratti.length > 0;
     const marcatori = grafico.marcatori.length;
+    const note = area === "revisione" && grafico.note.length ? ` Note in vista: ${grafico.note.map((n) => n.n).join(", ")}.` : "";
     tela.setAttribute(
       "aria-label",
-      `Segnale originale in mV. ${grafico.vedi} Marcatori in vista: ${marcatori}.`,
+      `Segnale originale in mV. ${grafico.vedi} Marcatori in vista: ${marcatori}.${note}`,
     );
     scriviPunto();
     dipingi();
@@ -194,8 +227,8 @@
     g.clearRect(0, 0, larghezza, altezza);
     g.font = `13px ${css.fontFamily}`;
 
-    const area = larghezza - SINISTRA - DESTRA;
-    const x = (ms) => SINISTRA + ((ms - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * area;
+    const largo = larghezza - SINISTRA - DESTRA;
+    const x = (ms) => SINISTRA + ((ms - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * largo;
     const basso = grafico.scala[0] ?? 0;
     const alto = grafico.scala.at(-1) ?? 1;
     const y = (v) => ALTO + ALTEZZA - 6 - ((v - basso) / (alto - basso)) * (ALTEZZA - 12);
@@ -207,14 +240,21 @@
     };
 
     g.fillStyle = colore("--superficie-quieta");
-    g.fillRect(SINISTRA, ALTO, area, ALTEZZA);
+    g.fillRect(SINISTRA, ALTO, largo, ALTEZZA);
+    /* Le note, solo in Revisione: la fascia sta sotto griglia e curva. */
+    const note = area === "revisione" ? grafico.note : [];
+    const dentro = (ms) => Math.max(SINISTRA, Math.min(SINISTRA + largo, x(ms)));
+    g.fillStyle = colore("--accento-tenue");
+    for (const n of note) {
+      if (n.a_ms !== null) g.fillRect(dentro(n.da_ms), ALTO, Math.max(2, dentro(n.a_ms) - dentro(n.da_ms)), ALTEZZA);
+    }
     g.strokeStyle = colore("--bordo-comando");
     g.fillStyle = colore("--testo-secondario");
     g.lineWidth = 1;
     g.textAlign = "right";
     g.textBaseline = "middle";
     for (const v of grafico.scala) {
-      linea(SINISTRA, y(v), SINISTRA + area, y(v));
+      linea(SINISTRA, y(v), SINISTRA + largo, y(v));
       g.fillText(String(v), SINISTRA - 6, y(v));
     }
     g.textAlign = "center";
@@ -257,6 +297,25 @@
       g.closePath();
       g.fill();
     }
+
+    /* Bordi tratteggiati e numero: l'istante ha una linea, l'intervallo due. */
+    g.strokeStyle = g.fillStyle = colore("--testo-secondario");
+    g.lineWidth = 1.5;
+    g.setLineDash([5, 4]);
+    g.textAlign = "left";
+    g.textBaseline = "top";
+    let occupato = 0;
+    for (const n of note) {
+      for (const ms of [n.da_ms, n.a_ms]) {
+        if (ms !== null && x(ms) >= SINISTRA && x(ms) <= SINISTRA + largo) linea(x(ms), ALTO, x(ms), ALTO + ALTEZZA);
+      }
+      const qui = dentro(n.da_ms) + 3;
+      /* Numeri troppo vicini: resta il primo; tutti sono in tabella. */
+      if (qui < occupato) continue;
+      g.fillText(n.n, qui, ALTO + 3);
+      occupato = qui + g.measureText(n.n).width + 4;
+    }
+    g.setLineDash([]);
 
     g.strokeStyle = colore("--accento-forte");
     g.lineWidth = 2;
@@ -315,8 +374,20 @@
       mostraErrore(null);
       mostra();
       if (area === "consultazione") aggiornaElenco(true);
+      else if (area === "revisione") entraInRevisione();
       else if (vista) $(`titolo-${vista}`).focus();
     });
+  }
+
+  function entraInRevisione() {
+    window.scrollTo(0, 0);
+    if (!stato?.aperta) {
+      $("titolo-rev-vuoto").focus();
+      return;
+    }
+    $("titolo-cons-grafico").focus();
+    vistaGrafico.ricarica();
+    document.dispatchEvent(new CustomEvent("revisione"));
   }
 
   /* I comandi dell'importazione possono cambiare la sessione aperta o la cartella. */
@@ -327,6 +398,10 @@
       inGrafico = false;
     }
     mostra();
+    if (area === "revisione") {
+      if (stato?.aperta) grafico && disegnaGrafico();
+      else if (detail === "chiudi_sessione") $("titolo-rev-vuoto").focus();
+    }
     if (area !== "consultazione") return;
     if (detail === "chiudi_sessione") aggiornaElenco(true);
     else if (detail === "cambia_cartella") aggiornaElenco(false);

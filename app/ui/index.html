@@ -6,6 +6,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="importazione.js" defer></script>
   <script src="consultazione.js" defer></script>
+  <script src="revisione.js" defer></script>
 </head>
 <body class="ap">
   <aside>
@@ -13,7 +14,7 @@
     <nav aria-label="Aree">
       <button type="button" data-area="importazione" aria-current="page">Importazione</button>
       <button type="button" data-area="consultazione">Consultazione</button>
-      <button type="button" disabled data-spento>Revisione</button>
+      <button type="button" data-area="revisione">Revisione</button>
       <button type="button" disabled data-spento>Esportazione</button>
     </nav>
     <section class="ap-scheda" aria-labelledby="titolo-sessione">
@@ -123,6 +124,7 @@
       <section id="cons-grafico-vista" aria-labelledby="titolo-cons-grafico" hidden>
         <button type="button" class="ap-btn" id="cons-torna">Torna all'elenco</button>
         <h1 class="ap-titolo" id="titolo-cons-grafico" tabindex="-1"></h1>
+        <p id="rev-di" hidden></p>
         <div class="ap-comandi">
           <div class="ap-selettore" role="group" aria-label="Ampiezza">
             <button type="button" data-ampiezza="notte">Notte intera</button>
@@ -142,6 +144,41 @@
           <p class="ap-nota">Clic sul grafico, oppure frecce, Inizio e Fine, per scegliere il punto su cui ingrandire.</p>
         </div>
       </section>
+
+      <section id="rev-note" aria-labelledby="titolo-note" hidden>
+        <div class="ap-scheda">
+          <h2 class="ap-sezione" id="titolo-note" tabindex="-1">Note</h2>
+          <p class="ap-avviso" id="note-guasto" role="status" hidden></p>
+          <p class="ap-nota" id="note-nessuna" hidden>Non ci sono note.</p>
+          <div class="scorre" id="tabella-note"></div>
+          <p class="ap-nota" id="note-aiuto" hidden>Clicca su una riga per vederla da vicino sul grafico. Sul grafico una nota su un istante è una linea tratteggiata, su un intervallo una fascia.</p>
+          <div class="ap-errore" id="nota-errore" role="alert" hidden></div>
+          <button type="button" class="ap-btn" id="nota-aggiungi" hidden>Aggiungi nota</button>
+          <form class="gruppo" id="nota-modulo" aria-label="Nota" novalidate hidden>
+            <div class="ap-comandi">
+              <label class="ap-campo">Ora di inizio <input type="time" step="1" id="nota-inizio"></label>
+              <label class="ap-campo">Ora di fine (facoltativa) <input type="time" step="1" id="nota-fine"></label>
+              <label class="ap-campo" id="campo-testo">Nota <input type="text" id="nota-testo" maxlength="200"></label>
+            </div>
+            <div class="ap-comandi" id="nota-doppia" hidden>
+              <button type="button" class="ap-btn" data-volta="prima">La prima volta</button>
+              <button type="button" class="ap-btn" data-volta="seconda">La seconda volta</button>
+            </div>
+            <div class="ap-comandi">
+              <button type="submit" class="ap-btn ap-btn--principale">Salva nota</button>
+              <button type="button" class="ap-btn" id="nota-annulla">Annulla</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section id="rev-vuoto" aria-labelledby="titolo-rev-vuoto" hidden>
+        <h1 class="ap-titolo" id="titolo-rev-vuoto" tabindex="-1">Revisione</h1>
+        <div class="ap-scheda">
+          <p>Nessuna sessione aperta. Aprine una dall'elenco in Consultazione.</p>
+          <button type="button" class="ap-btn ap-btn--principale" data-area="consultazione">Vai a Consultazione</button>
+        </div>
+      </section>
     </div>
 
     <div class="ap-comandi" id="destinazione">
@@ -149,5 +186,13 @@
       <button type="button" class="ap-btn" id="cambia">Cambia cartella</button>
     </div>
   </main>
+
+  <dialog class="ap-conferma" id="nota-conferma" aria-labelledby="nota-domanda">
+    <p id="nota-domanda"></p>
+    <form method="dialog" class="ap-comandi">
+      <button class="ap-btn" autofocus>Annulla</button>
+      <button class="ap-btn ap-btn--elimina" value="rimuovi">Rimuovi</button>
+    </form>
+  </dialog>
 </body>
 </html>

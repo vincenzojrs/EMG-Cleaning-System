@@ -26,6 +26,13 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 #cartella { overflow-wrap: anywhere; }
 .ap-selettore button:disabled { color: var(--testo-secondario); cursor: default; }
 #cons-grafico { display: block; width: 100%; height: 296px; color: var(--dato-azzurro); cursor: crosshair; }
+.scorre .testo-nota { display: block; min-width: 160px; white-space: normal; overflow-wrap: anywhere; }
+.scorre .ap-tabella .ap-comandi { flex-wrap: nowrap; }
+.scorre tbody tr[data-vai] { cursor: pointer; }
+#campo-testo { flex: 1 1 240px; }
+dialog.ap-conferma:not([open]) { display: none; }
+dialog.ap-conferma { color: var(--testo); }
+dialog.ap-conferma::backdrop { background: var(--velo); }
 /* Finestra stretta: il menu "Sta in" deve stare a schermo. */
 @media (max-width: 1040px) {
   main { padding-left: var(--spazio-5); padding-right: var(--spazio-5); }

@@ -43,6 +43,7 @@ fn no_hand_written_colours_and_no_network() {
         "style.css",
         "importazione.js",
         "consultazione.js",
+        "revisione.js",
     ] {
         assert_eq!(forbidden(&read(name)), None, "{name}");
     }
@@ -51,7 +52,7 @@ fn no_hand_written_colours_and_no_network() {
 /// Nomi e motivi vengono dai file scelti: entrano nella pagina solo come testo.
 #[test]
 fn no_html_built_from_text() {
-    for name in ["importazione.js", "consultazione.js"] {
+    for name in ["importazione.js", "consultazione.js", "revisione.js"] {
         let script = read(name);
         for part in [
             "innerHTML",
