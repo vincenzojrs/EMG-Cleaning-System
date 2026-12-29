@@ -20,3 +20,42 @@ fn campioni_ed_eventi_per_indice_anche_se_scritti_prima() {
     assert_eq!(tipi, [("avvio", 0, "1"), ("marcatore", 2, "0")]);
     assert_eq!(file.scartate, 0);
 }
+
+fn indici(campioni: &[emgpap::logger::Campione]) -> Vec<u32> {
+    campioni.iter().map(|c| c.campione).collect()
+}
+
+#[test]
+fn righe_illeggibili_scartate_e_contate() {
+    let mut testo = intestazione(0, 1).into_bytes();
+    for riga in [
+        "0,6000,1380\n",
+        "1,6010\n",             // campi mancanti
+        "2,6020,1380,7\n",      // un campo di troppo
+        "3,6030,40000\n",       // fuori scala
+        "-4,6040,1380\n",       // fuori scala
+        "5,9999999999,1380\n",  // fuori scala
+        "# evento,ora_mac,5,domani\n",
+        "# evento,avvio,x,1\n",
+        "# evento,persi,5\n",
+        "# evento,nuovo_tipo,5,testo\n", // sconosciuto: si conserva
+    ] {
+        testo.extend_from_slice(riga.as_bytes());
+    }
+    testo.extend_from_slice(b"6,60\xff\xfe,1380\n7,6070,1381\r\n8,6080,13"); // non UTF-8, CRLF, troncata
+    let file = leggi("EMG000.CSV", &mut testo.as_slice()).unwrap();
+    assert_eq!(indici(&file.campioni), [0, 7]);
+    assert_eq!(file.scartate, 10);
+    assert_eq!(file.eventi.last().unwrap().tipo, "nuovo_tipo");
+}
+
+#[test]
+fn intestazione_diversa_rifiutata_e_sola_intestazione_valida() {
+    for testo in ["", "# commento\n", "a,b,c\n0,6000,1380\n", "campione,tempo_ms,mV,altro\n"] {
+        let errore = leggi("EMG001.CSV", &mut testo.as_bytes()).unwrap_err();
+        assert!(errore.contains("EMG001.CSV") && errore.contains("campione,tempo_ms,mV"), "{errore}");
+    }
+    let file = letto("EMG002.CSV", &intestazione(0, 1));
+    assert!(file.campioni.is_empty());
+    assert_eq!(file.scartate, 0);
+}
