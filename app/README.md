@@ -1,6 +1,6 @@
 # App EMGPAP
 
-App Tauri 2 in sviluppo: per ora si apre e mostra le quattro viste disattivate.
+App Tauri 2 in sviluppo. Funziona la vista Importazione: si scelgono i file del logger e l'app crea una cartella per sessione. Consultazione, Revisione ed Esportazione sono ancora disattivate.
 
 ## Compilare e provare
 
@@ -12,11 +12,54 @@ Da `app/src-tauri/`:
 cargo test --locked                  # test
 cargo run --locked                   # apre l'app
 cargo tauri build --bundles app      # crea target/release/bundle/macos/EMGPAP.app
+cargo run --example genera_notte -- <cartella>   # file sintetici per provare l'importazione
+cargo test --release --locked otto_ore -- --ignored --nocapture   # tempi su 8 ore sintetiche
 ```
+
+## Importazione
+
+1. "Scegli i file...": i CSV `EMGnnn.CSV` della microSD. L'app li apre in sola lettura.
+2. Controlla la proposta. "Sta in" sposta un file intero in un'altra registrazione, in una nuova o in "Non importare". I file che il lettore rifiuta sono elencati con il motivo; gli altri proseguono. Due file con lo stesso nome (anche con maiuscole diverse) non si accettano.
+3. L'ora vale per accensione e per il primo campione letto. "Scrivi l'ora" o "Correggi l'ora" la segnano come inserita a mano; resta finché l'accensione ha gli stessi file. L'ora è quella del fuso del computer: se quella notte è esistita due volte l'app chiede quale, se non è esistita, è futura o precede il 2000 la rifiuta.
+4. "Crea sessioni": al primo uso si sceglie la cartella di lavoro, che viene ricordata (`preferenze.json` nella cartella di configurazione) e si cambia con "Cambia cartella". La prima sessione resta in "Sessione aperta" fino a "Chiudi sessione".
+
+"Crea sessioni" è fermo, con il motivo scritto, se manca un'ora, se due accensioni della stessa registrazione si sovrappongono o se una registrazione non ha campioni.
+
+## Cartella di sessione (versione 1)
+
+```
+EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
+  originali/EMG012.CSV ...   copie identiche
+  sessione.json
+  annotations.csv            per ora solo l'intestazione: start_unix_ns,type,end_unix_ns,value,quality,segment
+  decisioni.json             {"versione":1,"decisioni":[]}
+```
+
+```json
+{"versione":1,"app":"0.1.0","fuso":"Europe/Rome","inizio_unix_ns":"1768511700000000000",
+ "originali":[{"nome":"EMG012.CSV","byte":123,"sha256":"..."}],
+ "accensioni":[{"file":["EMG012.CSV","EMG013.CSV"],"causa":1,
+                "inizio_unix_ns":"1768511700000000000","origine_ora":"mac"}]}
+```
+
+- Nel nome: l'inizio in UTC e i primi 6 caratteri dello SHA-256 delle impronte degli originali, messe in ordine alfabetico e concatenate.
+- I nanosecondi sono testo. `inizio_unix_ns` della sessione è il primo tra quelli delle accensioni, elencate in ordine di inizio con quelle senza ora in fondo.
+- `origine_ora` è `mac` o `mano`. Per un'accensione senza campioni ora e origine sono `null`; `causa` è `null` se manca l'evento di avvio.
+- `file` è l'unione confermata: riaprendo la sessione non si ricalcola.
+- I marcatori restano negli originali, non si copiano in `annotations.csv`.
+- Chi in futuro riscriverà `sessione.json` deve conservare i campi che non conosce.
+- La cartella si scrive accanto a quella finale con un nome nascosto e poi si rinomina. Ogni copia si confronta con l'impronta presa alla scelta, prima e dopo la scrittura.
+- Se una cartella con lo stesso nome c'è già non si tocca. L'app dice se il contenuto di `sessione.json` è lo stesso o diverso (la versione dell'app non conta).
+- Se con più sessioni una fallisce, quelle complete restano e l'app dice quali sono.
 
 ## Limiti
 
-- Nessuna funzione: non legge file e non modifica nulla.
+- Provata solo con dati sintetici.
+- Chiudendo l'app prima di "Crea sessioni" la proposta si perde; i file sulla microSD no.
+- Non si elencano né si riaprono le sessioni, e non si vedono grafici.
+- Il nome della cartella dipende dall'inizio della sessione e dai file. Se cambia solo l'ora di un'accensione successiva, il nome resta lo stesso: la cartella esistente non si modifica e la nuova non si crea.
+- La chiusura forzata durante la creazione può lasciare nella cartella di lavoro una cartella nascosta `.EMGPAP-....tmp`, che si può eliminare.
+- I file scelti stanno in memoria fino alla creazione.
 - Windows viene solo compilato nei controlli automatici: non è stato provato.
 - Il pacchetto per Mac è firmato solo in locale (ad hoc), non notarizzato. Richiede macOS 14 o successivo.
 - Icona provvisoria.
