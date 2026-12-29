@@ -141,7 +141,16 @@
           <canvas id="cons-grafico" tabindex="0" role="slider" aria-valuemin="0"></canvas>
           <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
           <p id="cons-punto"></p>
+          <p class="ap-nota" id="rev-legenda" hidden>Le fasce grigie con i numeri D1, D2... sono i difetti del segnale. La linea tratteggiata orizzontale è il riposo stimato: il 10° percentile su 60 s dei soli campioni buoni.</p>
           <p class="ap-nota">Clic sul grafico, oppure frecce, Inizio e Fine, per scegliere il punto su cui ingrandire.</p>
+        </div>
+      </section>
+
+      <section id="rev-difetti" aria-labelledby="titolo-difetti" hidden>
+        <div class="ap-scheda">
+          <h2 class="ap-sezione" id="titolo-difetti">Difetti</h2>
+          <p class="ap-nota" id="difetti-nessuno" hidden>Non ci sono difetti.</p>
+          <div class="scorre" id="tabella-difetti"></div>
         </div>
       </section>
 

@@ -1,6 +1,6 @@
 "use strict";
 
-/* Le note della sessione aperta: tabella, modulo e conferma. Le ore le controlla Rust. */
+/* I difetti e le note della sessione aperta: tabelle, modulo e conferma. Le ore le controlla Rust. */
 
 (() => {
   const modulo = $("nota-modulo");
@@ -76,6 +76,28 @@
     $("note-guasto").textContent = note.guasto ?? "";
     $("note-guasto").hidden = !note.guasto;
     comandi();
+  }
+
+  function mostraDifetti(righe) {
+    const celle = righe.map((d) => {
+      const vai = pulsante(d.n, `vai ${d.n}`, () => vistaGrafico.vai(d.inizio_ms));
+      vai.setAttribute("aria-label", `Mostra ${d.n} sul grafico`);
+      return [vai, d.tipo, d.inizio, d.durata];
+    });
+    $("tabella-difetti").replaceChildren(
+      ...(righe.length ? [tabella(["N.", "Difetto", "Inizio", "Durata"], celle)] : []),
+    );
+    $("difetti-nessuno").hidden = righe.length > 0;
+  }
+
+  async function caricaDifetti() {
+    const mia = sessione;
+    try {
+      const righe = await invoke("difetti");
+      if (mia === sessione) mostraDifetti(righe);
+    } catch (e) {
+      if (mia === sessione) mostraErrore(String(e));
+    }
   }
 
   async function carica() {
@@ -178,12 +200,17 @@
     $("nota-aggiungi").focus();
   });
 
-  document.addEventListener("revisione", carica);
+  document.addEventListener("revisione", () => {
+    caricaDifetti();
+    carica();
+  });
   document.addEventListener("sessione", () => {
     sessione++;
     note = null;
     if (conferma.open) conferma.close();
     $("tabella-note").replaceChildren();
+    $("tabella-difetti").replaceChildren();
+    $("difetti-nessuno").hidden = true;
     for (const id of ["note-aiuto", "note-nessuna", "note-guasto"]) $(id).hidden = true;
     chiudiModulo();
   });
