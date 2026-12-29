@@ -38,7 +38,12 @@ fn forbidden(text: &str) -> Option<String> {
 
 #[test]
 fn no_hand_written_colours_and_no_network() {
-    for name in ["index.html", "style.css", "importazione.js"] {
+    for name in [
+        "index.html",
+        "style.css",
+        "importazione.js",
+        "consultazione.js",
+    ] {
         assert_eq!(forbidden(&read(name)), None, "{name}");
     }
 }
@@ -46,13 +51,15 @@ fn no_hand_written_colours_and_no_network() {
 /// Nomi e motivi vengono dai file scelti: entrano nella pagina solo come testo.
 #[test]
 fn no_html_built_from_text() {
-    let script = read("importazione.js");
-    for part in [
-        "innerHTML",
-        "outerHTML",
-        "insertAdjacentHTML",
-        "document.write",
-    ] {
-        assert!(!script.contains(part), "{part}");
+    for name in ["importazione.js", "consultazione.js"] {
+        let script = read(name);
+        for part in [
+            "innerHTML",
+            "outerHTML",
+            "insertAdjacentHTML",
+            "document.write",
+        ] {
+            assert!(!script.contains(part), "{name}: {part}");
+        }
     }
 }

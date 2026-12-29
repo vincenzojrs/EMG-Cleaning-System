@@ -1,0 +1,342 @@
+"use strict";
+
+/* Elenco delle sessioni e grafico di quella aperta. I conti li fa Rust: qui si disegna.
+   paint, timeAt e il ridisegno per larghezza e tema vengono da PolarPAP. */
+
+(() => {
+  /* Margini del disegno attorno alla parte coi dati. */
+  const SINISTRA = 56;
+  const DESTRA = 24;
+  const ALTO = 10;
+  const ALTEZZA = 240;
+  const ASSE = 46;
+
+  const tela = $("cons-grafico");
+  let area = "importazione";
+  let inGrafico = false;
+  let sessioni = null; /* l'ultimo elenco letto */
+  let grafico = null;
+  let ampiezza = "notte";
+  let scelto = null; /* il punto scelto con clic o frecce */
+  let richiesta = 0; /* le risposte superate si scartano */
+  let richiestaElenco = 0;
+  let larghezzaDisegnata = 0;
+
+  function mostra() {
+    $("area-importazione").hidden = area !== "importazione";
+    $("area-consultazione").hidden = area !== "consultazione";
+    for (const nodo of document.querySelectorAll("nav [data-area]")) {
+      if (nodo.dataset.area === area) nodo.setAttribute("aria-current", "page");
+      else nodo.removeAttribute("aria-current");
+    }
+    const vuoto = sessioni && !sessioni.errore && sessioni.sessioni.length === 0;
+    $("cons-grafico-vista").hidden = !inGrafico;
+    $("cons-elenco").hidden = inGrafico || !sessioni || vuoto;
+    $("cons-vuoto").hidden = inGrafico || !vuoto;
+    /* La cartella si vede secondo l'area: nel grafico no, nel modulo dell'ora neppure. */
+    $("destinazione").hidden = area === "consultazione" ? inGrafico : vista === "ora";
+  }
+
+  function riga(s) {
+    const nome = el("div", s.titolo);
+    if (s.aperta) nome.append(" ", el("strong", "(aperta)"));
+    if (s.ora_a_mano) nome.append(el("p", "ora inserita a mano", "ap-nota"));
+    if (s.motivo) nome.append(el("p", s.motivo, "ap-nota"));
+    let comando = "";
+    if (!s.motivo) {
+      comando = pulsante("Apri", `apri ${s.nome}`, () => apri("apri", { nome: s.nome }));
+      comando.setAttribute("aria-label", `Apri ${s.titolo}, inizio ${s.inizio}`);
+    }
+    return [nome, s.inizio, s.durata, comando];
+  }
+
+  /* Rilegge la cartella. `fuoco`: porta il fuoco al titolo della schermata che compare. */
+  async function aggiornaElenco(fuoco) {
+    const mia = ++richiestaElenco;
+    let letto;
+    try {
+      letto = await invoke("elenco");
+    } catch (e) {
+      mostraErrore(`Qualcosa non ha funzionato: ${e}`);
+      return;
+    }
+    if (mia !== richiestaElenco) return;
+    sessioni = letto;
+    $("tabella-sessioni").replaceChildren(
+      tabella(["Sessione", "Inizio", "Durata", "Apri"], sessioni.sessioni.map(riga)),
+    );
+    if (sessioni.errore) mostraErrore(sessioni.errore);
+    mostra();
+    if (fuoco && area === "consultazione" && !inGrafico) {
+      $(sessioni.sessioni.length || sessioni.errore ? "titolo-cons-elenco" : "titolo-cons-vuoto").focus();
+    }
+  }
+
+  function tornaAllElenco() {
+    inGrafico = false;
+    mostra();
+    aggiornaElenco(true);
+  }
+
+  /* La sessione aperta è un'altra: si riparte dalla notte intera. */
+  function azzera() {
+    richiesta++;
+    grafico = null;
+    scelto = null;
+    ampiezza = "notte";
+  }
+
+  function mostraGrafico() {
+    area = "consultazione";
+    inGrafico = true;
+    azzera();
+    $("titolo-cons-grafico").textContent = stato.aperta.titolo;
+    $("cons-vedi").textContent = "";
+    $("cons-punto").textContent = "";
+    $("cons-buchi").hidden = true;
+    mostraErrore(null);
+    mostra();
+    window.scrollTo(0, 0);
+    $("titolo-cons-grafico").focus();
+    carica(null);
+  }
+
+  async function apri(comando, argomenti) {
+    if (await chiama(comando, argomenti)) mostraGrafico();
+  }
+
+  function colonne() {
+    const larghezza = Math.round(tela.clientWidth - SINISTRA - DESTRA);
+    return larghezza > 0 ? larghezza : 800;
+  }
+
+  async function carica(centro) {
+    const mia = ++richiesta;
+    larghezzaDisegnata = tela.clientWidth;
+    let nuovo;
+    try {
+      nuovo = await invoke("grafico", { ampiezza, centroMs: centro, colonne: colonne() });
+    } catch (e) {
+      if (mia === richiesta) mostraErrore(String(e));
+      return;
+    }
+    if (mia !== richiesta) return;
+    grafico = nuovo;
+    ampiezza = grafico.ampiezza;
+    disegnaGrafico();
+  }
+
+  const mezzo = () => grafico.da_ms + Math.floor((grafico.a_ms - grafico.da_ms) / 2);
+  const visibile = (ms) => ms !== null && ms >= grafico.da_ms && ms < grafico.a_ms;
+  /* Il punto scelto, se si vede; altrimenti il centro di ciò che si vede. */
+  const punto = () => (visibile(scelto) ? scelto : mezzo());
+
+  function ora(ms) {
+    const formato = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
+    if (grafico.ampiezza === "secondi") formato.fractionalSecondDigits = 1;
+    try {
+      return new Intl.DateTimeFormat("it-IT", { ...formato, timeZone: grafico.fuso ?? undefined }).format(ms);
+    } catch {
+      /* Un fuso che il browser non conosce: vale quello del computer. */
+      return new Intl.DateTimeFormat("it-IT", formato).format(ms);
+    }
+  }
+
+  function scriviPunto() {
+    const testo = `Punto: ${ora(punto())}`;
+    $("cons-punto").textContent = testo;
+    tela.setAttribute("aria-valuemax", String(grafico.a_ms - grafico.da_ms));
+    tela.setAttribute("aria-valuenow", String(punto() - grafico.da_ms));
+    tela.setAttribute("aria-valuetext", testo);
+  }
+
+  function disegnaGrafico() {
+    const attivo = document.activeElement;
+    for (const nodo of document.querySelectorAll("[data-ampiezza]")) {
+      nodo.setAttribute("aria-pressed", String(nodo.dataset.ampiezza === grafico.ampiezza));
+    }
+    document.querySelector('[data-ampiezza="notte"]').disabled = false;
+    document.querySelector('[data-ampiezza="minuti"]').disabled = !grafico.dieci_minuti;
+    document.querySelector('[data-ampiezza="secondi"]').disabled = !grafico.dieci_secondi;
+    $("cons-indietro").disabled = grafico.indietro === null;
+    $("cons-avanti").disabled = grafico.avanti === null;
+    const spostamento = grafico.ampiezza === "notte" ? "" : " Avanti e Indietro spostano di mezza schermata.";
+    $("cons-vedi").textContent = `${grafico.vedi} I triangoli sull'asse sono i marcatori del logger.${spostamento}`;
+    $("cons-buchi").hidden = !grafico.buchi;
+    $("cons-buchi").textContent = grafico.buchi
+      ? `${grafico.buchi} Restano vuoti: niente linea a zero e niente valori inventati.`
+      : "";
+    $("cons-nessuno").hidden = grafico.tratti.length > 0;
+    const marcatori = grafico.marcatori.length;
+    tela.setAttribute(
+      "aria-label",
+      `Segnale originale in mV. ${grafico.vedi} Marcatori in vista: ${marcatori}.`,
+    );
+    scriviPunto();
+    dipingi();
+    /* Un pulsante appena spento perde il fuoco: passa al grafico. */
+    if (attivo?.disabled) tela.focus();
+  }
+
+  function dipingi() {
+    const larghezza = tela.clientWidth;
+    /* Nascosto: si ridisegna quando torna visibile. */
+    if (!grafico || !larghezza) return;
+    /* I colori vengono dal foglio di stile a ogni disegno, così seguono il tema. */
+    const css = getComputedStyle(tela);
+    const colore = (nome) => css.getPropertyValue(nome).trim();
+    const g = tela.getContext("2d");
+    const altezza = ALTO + ALTEZZA + ASSE;
+    const rapporto = window.devicePixelRatio || 1;
+    tela.width = larghezza * rapporto;
+    tela.height = altezza * rapporto;
+    g.scale(rapporto, rapporto);
+    g.clearRect(0, 0, larghezza, altezza);
+    g.font = `13px ${css.fontFamily}`;
+
+    const area = larghezza - SINISTRA - DESTRA;
+    const x = (ms) => SINISTRA + ((ms - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * area;
+    const basso = grafico.scala[0] ?? 0;
+    const alto = grafico.scala.at(-1) ?? 1;
+    const y = (v) => ALTO + ALTEZZA - 6 - ((v - basso) / (alto - basso)) * (ALTEZZA - 12);
+    const linea = (x1, y1, x2, y2) => {
+      g.beginPath();
+      g.moveTo(x1, y1);
+      g.lineTo(x2, y2);
+      g.stroke();
+    };
+
+    g.fillStyle = colore("--superficie-quieta");
+    g.fillRect(SINISTRA, ALTO, area, ALTEZZA);
+    g.strokeStyle = colore("--bordo-comando");
+    g.fillStyle = colore("--testo-secondario");
+    g.lineWidth = 1;
+    g.textAlign = "right";
+    g.textBaseline = "middle";
+    for (const v of grafico.scala) {
+      linea(SINISTRA, y(v), SINISTRA + area, y(v));
+      g.fillText(String(v), SINISTRA - 6, y(v));
+    }
+    g.textAlign = "center";
+    let libero = 0;
+    for (const tacca of grafico.tacche) {
+      const qui = x(tacca.ms);
+      linea(qui, ALTO, qui, ALTO + ALTEZZA);
+      const meta = g.measureText(tacca.testo).width / 2;
+      if (qui - meta < libero) continue;
+      g.fillText(tacca.testo, qui, ALTO + ALTEZZA + 30);
+      libero = qui + meta + 6;
+    }
+
+    /* La curva: di ogni colonna il minimo e il massimo; i tratti restano separati. */
+    g.strokeStyle = g.fillStyle = css.color;
+    g.lineWidth = 1.2;
+    g.lineJoin = "round";
+    for (const tratto of grafico.tratti) {
+      g.beginPath();
+      tratto.forEach(([ms, minimo, massimo], i) => {
+        if (i === 0) g.moveTo(x(ms), y(minimo));
+        else g.lineTo(x(ms), y(minimo));
+        if (massimo !== minimo) g.lineTo(x(ms), y(massimo));
+      });
+      g.stroke();
+      /* Un punto isolato non ha una linea: si disegna un quadratino. */
+      if (tratto.length === 1) {
+        for (const v of [tratto[0][1], tratto[0][2]]) g.fillRect(x(tratto[0][0]) - 1.5, y(v) - 1.5, 3, 3);
+      }
+    }
+
+    /* I marcatori: triangoli sull'asse del tempo. */
+    g.fillStyle = colore("--accento");
+    for (const ms of grafico.marcatori) {
+      const base = ALTO + ALTEZZA;
+      g.beginPath();
+      g.moveTo(x(ms), base + 1);
+      g.lineTo(x(ms) - 6, base + 12);
+      g.lineTo(x(ms) + 6, base + 12);
+      g.closePath();
+      g.fill();
+    }
+
+    g.strokeStyle = colore("--accento-forte");
+    g.lineWidth = 2;
+    linea(x(punto()), ALTO, x(punto()), ALTO + ALTEZZA);
+  }
+
+  function timeAt(evento) {
+    const riquadro = tela.getBoundingClientRect();
+    const quota = (evento.clientX - riquadro.left - SINISTRA) / (riquadro.width - SINISTRA - DESTRA);
+    return grafico.da_ms + Math.max(0, Math.min(1, quota)) * (grafico.a_ms - grafico.da_ms);
+  }
+
+  function scegli(ms) {
+    scelto = Math.max(grafico.da_ms, Math.min(grafico.a_ms - 1, Math.round(ms)));
+    scriviPunto();
+    dipingi();
+  }
+
+  tela.addEventListener("click", (evento) => {
+    if (grafico) scegli(timeAt(evento));
+  });
+  tela.addEventListener("keydown", (evento) => {
+    if (!grafico) return;
+    const passo = (grafico.a_ms - grafico.da_ms) / 100;
+    const dove = {
+      ArrowLeft: punto() - passo,
+      ArrowDown: punto() - passo,
+      ArrowRight: punto() + passo,
+      ArrowUp: punto() + passo,
+      Home: grafico.da_ms,
+      End: grafico.a_ms,
+    }[evento.key];
+    if (dove === undefined) return;
+    evento.preventDefault();
+    scegli(dove);
+  });
+
+  for (const nodo of document.querySelectorAll("[data-ampiezza]")) {
+    nodo.addEventListener("click", () => {
+      if (!grafico) return;
+      const centro = punto();
+      ampiezza = nodo.dataset.ampiezza;
+      carica(centro);
+    });
+  }
+  $("cons-indietro").addEventListener("click", () => grafico && carica(grafico.indietro));
+  $("cons-avanti").addEventListener("click", () => grafico && carica(grafico.avanti));
+  $("cons-torna").addEventListener("click", tornaAllElenco);
+  /* La prima creata, anche se nel frattempo se n'è aperta un'altra. */
+  $("apri-consultazione").addEventListener("click", () => apri("riapri_creata"));
+
+  for (const nodo of document.querySelectorAll("[data-area]")) {
+    nodo.addEventListener("click", () => {
+      area = nodo.dataset.area;
+      inGrafico = false;
+      mostraErrore(null);
+      mostra();
+      if (area === "consultazione") aggiornaElenco(true);
+      else if (vista) $(`titolo-${vista}`).focus();
+    });
+  }
+
+  /* I comandi dell'importazione possono cambiare la sessione aperta o la cartella. */
+  document.addEventListener("comando", ({ detail }) => {
+    if (detail === "crea") azzera();
+    if (detail === "chiudi_sessione") {
+      azzera();
+      inGrafico = false;
+    }
+    mostra();
+    if (area !== "consultazione") return;
+    if (detail === "chiudi_sessione") aggiornaElenco(true);
+    else if (detail === "cambia_cartella") aggiornaElenco(false);
+    else if (inGrafico && grafico) disegnaGrafico();
+  });
+
+  /* Nuovo disegno quando cambia la larghezza (anche al ritorno sulla vista) o il tema. */
+  new ResizeObserver(() => {
+    const larghezza = tela.clientWidth;
+    if (grafico && larghezza && larghezza !== larghezzaDisegnata) carica(mezzo());
+  }).observe(tela);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", dipingi);
+})();

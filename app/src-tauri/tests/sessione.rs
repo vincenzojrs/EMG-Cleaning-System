@@ -1,8 +1,10 @@
 // Creazione della cartella di sessione, su cartelle temporanee e dati sintetici.
 mod sintetico;
 
-use emgpap::sessione::{crea, Accensione, Esito, Originale, Origine, Sessione};
-use sintetico::cartella_di_prova;
+use emgpap::sessione::{
+    apri, crea, elenco, fine_ms, impronta, Accensione, Esito, Originale, Origine, Sessione,
+};
+use sintetico::{cartella_di_prova, file, guasto};
 use std::fs;
 use std::path::Path;
 
@@ -269,5 +271,162 @@ fn il_nome_cambia_con_le_ore_di_tutte_le_accensioni() {
         assert_ne!(diverso, nome, "{inizio:?} {origine:?}");
         // Il prefisso con l'inizio della sessione resta.
         assert_eq!(diverso[..diverso.len() - 6], nome[..nome.len() - 6]);
+    }
+}
+
+/// Una sessione creata da file sintetici: un'accensione per gruppo, con la sua ora.
+fn su_disco(prova: &Path, gruppi: &[(&[(&str, String)], i64)]) -> (std::path::PathBuf, String) {
+    let (sorgenti, sessioni) = (prova.join("sd"), prova.join("sessioni"));
+    fs::create_dir_all(&sorgenti).unwrap();
+    fs::create_dir_all(&sessioni).unwrap();
+    let mut s = Sessione {
+        app: "0.1.0".into(),
+        fuso: "Europe/Rome".into(),
+        originali: Vec::new(),
+        accensioni: Vec::new(),
+    };
+    for (files, inizio) in gruppi {
+        for (nome, testo) in *files {
+            let percorso = sorgenti.join(nome);
+            fs::write(&percorso, testo).unwrap();
+            s.originali.push(Originale {
+                percorso,
+                nome: (*nome).into(),
+                byte: testo.len() as u64,
+                sha256: impronta(testo.as_bytes()),
+            });
+        }
+        s.accensioni.push(Accensione {
+            file: files.iter().map(|f| f.0.into()).collect(),
+            causa: Some(1),
+            inizio_ms: Some(*inizio),
+            origine: Some(Origine::Mano),
+        });
+    }
+    assert_eq!(crea(&sessioni, &s), Ok(Esito::Creata));
+    let nome = s.nome().unwrap();
+    (sessioni, nome)
+}
+
+fn breve(prova: &Path) -> (std::path::PathBuf, String) {
+    su_disco(
+        prova,
+        &[(&[("EMG000.CSV", file(1, 1, 0..100))], 1_768_511_700_000)],
+    )
+}
+
+#[test]
+fn riaprendo_l_unione_e_quella_scritta() {
+    // Due file che il lettore unirebbe, scritti come due accensioni: l'unione non si ricalcola.
+    let (primo, secondo) = guasto(1, 1, 0..3000, 1500);
+    let (sessioni, nome) = su_disco(
+        &cartella_di_prova("riapre"),
+        &[
+            (&[("EMG000.CSV", primo)], 1_768_511_700_000),
+            (&[("EMG001.CSV", secondo)], 1_768_511_800_000),
+        ],
+    );
+    let letta = apri(&sessioni, &nome).unwrap();
+    let file: Vec<_> = letta.unite.iter().map(|a| a.file.clone()).collect();
+    assert_eq!(file, [["EMG000.CSV"], ["EMG001.CSV"]]);
+    assert_eq!(letta.sessione.fuso, "Europe/Rome");
+    assert_eq!(letta.sessione.nome().unwrap(), nome);
+}
+
+#[test]
+fn la_durata_dell_elenco_e_quella_dopo_l_apertura() {
+    // File lunghi: l'elenco ne legge solo gli estremi.
+    let (primo, secondo) = guasto(1, 1, 0..180_000, 90_000);
+    let (sessioni, nome) = su_disco(
+        &cartella_di_prova("durata"),
+        &[
+            (
+                &[("EMG000.CSV", primo), ("EMG001.CSV", secondo)],
+                1_768_511_700_000,
+            ),
+            (&[("EMG002.CSV", file(2, 5, 0..60_000))], 1_768_520_000_000),
+        ],
+    );
+    let voci = elenco(&sessioni).unwrap();
+    let letta = apri(&sessioni, &nome).unwrap();
+    // L'ultima accensione dura 600 s.
+    assert_eq!(voci[0].fine_ms, Some(1_768_520_600_000));
+    assert_eq!(fine_ms(&letta.sessione, &letta.unite), voci[0].fine_ms);
+}
+
+#[test]
+fn l_elenco_ignora_le_cartelle_estranee_e_dice_perche_non_si_leggono() {
+    let (sessioni, nome) = breve(&cartella_di_prova("elenco"));
+    let json = fs::read_to_string(sessioni.join(&nome).join("sessione.json")).unwrap();
+    for (cartella, testo) in [
+        ("rovinata", "{".to_string()),
+        ("futura", json.replace("\"versione\": 1", "\"versione\": 2")),
+        ("percorso", json.replace("EMG000.CSV", "../EMG000.CSV")),
+        (".EMGPAP-nascosta.tmp", json.clone()),
+    ] {
+        fs::create_dir(sessioni.join(cartella)).unwrap();
+        fs::write(sessioni.join(cartella).join("sessione.json"), testo).unwrap();
+    }
+    fs::create_dir(sessioni.join("foto")).unwrap();
+    fs::create_dir(sessioni.join("EMGPAP-senza-json")).unwrap();
+    fs::write(sessioni.join("appunti.txt"), "x").unwrap();
+    let mut viste: Vec<_> = elenco(&sessioni)
+        .unwrap()
+        .into_iter()
+        .map(|v| (v.nome, v.sessione.err()))
+        .collect();
+    viste.sort();
+    let rovinata = "sessione.json è rovinato o incompleto.";
+    let mut attese = vec![
+        (nome.clone(), None),
+        ("EMGPAP-senza-json".into(), Some(rovinata.into())),
+        (
+            "futura".into(),
+            Some("Creata da una versione più recente di EMGPAP: aggiorna l'app.".into()),
+        ),
+        ("percorso".into(), Some(rovinata.into())),
+        ("rovinata".into(), Some(rovinata.into())),
+    ];
+    attese.sort();
+    assert_eq!(viste, attese);
+    assert!(elenco(&sessioni.join("manca")).unwrap().is_empty());
+}
+
+#[test]
+fn un_originale_mancante_o_cambiato_non_si_apre() {
+    let (sessioni, nome) = breve(&cartella_di_prova("riapri_cambiato"));
+    let originale = sessioni.join(&nome).join("originali").join("EMG000.CSV");
+    fs::write(&originale, "altro").unwrap();
+    assert_eq!(
+        apri(&sessioni, &nome).unwrap_err(),
+        "EMG000.CSV è diverso da quello copiato quando è nata la sessione: non si apre."
+    );
+    assert_eq!(fs::read_to_string(&originale).unwrap(), "altro");
+    fs::remove_file(&originale).unwrap();
+    assert_eq!(
+        apri(&sessioni, &nome).unwrap_err(),
+        "EMG000.CSV manca dalla cartella della sessione: non si apre."
+    );
+    // La cartella resta in elenco, senza durata.
+    let voci = elenco(&sessioni).unwrap();
+    assert!(voci[0].sessione.is_ok());
+    assert_eq!(voci[0].fine_ms, None);
+}
+
+#[test]
+fn si_apre_solo_una_cartella_dell_elenco() {
+    let prova = cartella_di_prova("percorsi");
+    let (sessioni, nome) = breve(&prova);
+    for sbagliato in [
+        format!("../sessioni/{nome}"),
+        sessioni.join(&nome).display().to_string(),
+        ".".into(),
+        String::new(),
+    ] {
+        assert_eq!(
+            apri(&sessioni, &sbagliato).unwrap_err(),
+            "Questa sessione non è nella cartella di lavoro.",
+            "{sbagliato}"
+        );
     }
 }

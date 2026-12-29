@@ -31,7 +31,7 @@ const PERIODO_MS: i64 = 10;
 /// Il logger riscrive al massimo un blocco di 2048 byte: non più di tante righe.
 const RIGHE_RISCRITTE: usize = 230;
 /// Due volte il buffer del logger (4096 campioni).
-const MARGINE_ORA: u32 = 2 * 4096;
+pub const MARGINE_ORA: u32 = 2 * 4096;
 
 pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> {
     let mut file = FileLogger {
@@ -319,7 +319,7 @@ fn avvio(f: &FileLogger) -> Option<(u32, u32)> {
     Some((e.campione, causa(e)?))
 }
 
-fn unisci(file: &[&FileLogger]) -> Accensione {
+pub fn unisci(file: &[&FileLogger]) -> Accensione {
     let mut tutti: Vec<Campione> = file
         .iter()
         .flat_map(|f| f.campioni.iter().copied())
@@ -425,13 +425,25 @@ fn unisci(file: &[&FileLogger]) -> Accensione {
     }
 }
 
-/// Ora del primo campione, sapendo che il campione `indice` è delle `ora_ms`. Se quel campione
-/// manca vale il successivo, altrimenti l'ultimo, corretto di 10 ms per campione (ADR 0004).
+/// Dal primo campione alla fine dell'ultimo.
+pub fn durata_ms(campioni: &[Campione]) -> i64 {
+    campioni.first().zip(campioni.last()).map_or(0, |(p, u)| {
+        i64::from(u.tempo_ms) - i64::from(p.tempo_ms) + PERIODO_MS
+    })
+}
+
+/// Ora del primo campione, sapendo che il campione `indice` è delle `ora_ms`.
 fn inizio(campioni: &[Campione], indice: u32, ora_ms: i64) -> Option<i64> {
+    Some(ora_ms - scarto_ms(campioni, indice)?)
+}
+
+/// Dal primo campione al campione `indice`. Se quello manca vale il successivo, altrimenti
+/// l'ultimo, corretto di 10 ms per campione (ADR 0004).
+pub fn scarto_ms(campioni: &[Campione], indice: u32) -> Option<i64> {
     let k = campioni.partition_point(|c| c.campione < indice);
     let usato = campioni.get(k).or(campioni.last())?;
     let primo = campioni.first()?;
     let mancanti = i64::from(usato.campione) - i64::from(indice);
     let dal_primo = i64::from(usato.tempo_ms) - i64::from(primo.tempo_ms);
-    Some(ora_ms + mancanti * PERIODO_MS - dal_primo)
+    Some(dal_primo - mancanti * PERIODO_MS)
 }

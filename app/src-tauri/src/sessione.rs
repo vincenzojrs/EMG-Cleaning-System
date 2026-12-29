@@ -1,17 +1,18 @@
 //! La cartella di sessione (formato persistente, versione 1). Gli originali si aprono in sola lettura.
 
+use crate::logger::{self, leggi, FileLogger};
 use jiff::Timestamp;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 const ANNOTAZIONI: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
 const DECISIONI: &str = "{\"versione\":1,\"decisioni\":[]}\n";
 
 /// Un file scelto: dove sta e com'era al momento della scelta.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Originale {
     #[serde(skip)]
     pub percorso: PathBuf,
@@ -20,7 +21,7 @@ pub struct Originale {
     pub sha256: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Origine {
     Mac,
@@ -266,4 +267,228 @@ pub fn crea(cartella: &Path, sessione: &Sessione) -> Result<Esito, String> {
         let _ = fs::remove_dir_all(&provvisoria);
     }
     esito
+}
+
+const ROVINATA: &str = "sessione.json è rovinato o incompleto.";
+
+#[derive(Deserialize)]
+struct Scritta {
+    app: String,
+    fuso: String,
+    originali: Vec<Originale>,
+    accensioni: Vec<ScrittaAccensione>,
+}
+
+#[derive(Deserialize)]
+struct ScrittaAccensione {
+    file: Vec<String>,
+    causa: Option<u32>,
+    inizio_unix_ns: Option<String>,
+    origine_ora: Option<Origine>,
+}
+
+/// Il nome di una voce e non un percorso.
+fn semplice(nome: &str) -> bool {
+    Path::new(nome).file_name() == Some(nome.as_ref())
+}
+
+fn leggi_json(dir: &Path) -> Result<Sessione, String> {
+    let testo = fs::read_to_string(dir.join("sessione.json")).map_err(|_| ROVINATA)?;
+    let json: serde_json::Value = serde_json::from_str(&testo).map_err(|_| ROVINATA)?;
+    if json["versione"].as_u64().is_some_and(|v| v > 1) {
+        return Err("Creata da una versione più recente di EMGPAP: aggiorna l'app.".into());
+    }
+    if json["versione"] != 1 {
+        return Err(ROVINATA.into());
+    }
+    let scritta: Scritta = serde_json::from_value(json).map_err(|_| ROVINATA)?;
+    let accensioni = scritta
+        .accensioni
+        .into_iter()
+        .map(|a| {
+            let inizio_ms = match a.inizio_unix_ns {
+                None => None,
+                Some(ns) => Some(
+                    ns.parse::<i128>()
+                        .ok()
+                        .and_then(|ns| i64::try_from(ns / 1_000_000).ok())
+                        .filter(|&ms| Timestamp::from_millisecond(ms).is_ok())
+                        .ok_or(ROVINATA)?,
+                ),
+            };
+            Ok(Accensione {
+                file: a.file,
+                causa: a.causa,
+                inizio_ms,
+                origine: a.origine_ora,
+            })
+        })
+        .collect::<Result<Vec<_>, &str>>()?;
+    let sessione = Sessione {
+        app: scritta.app,
+        fuso: scritta.fuso,
+        originali: scritta.originali,
+        accensioni,
+    };
+    // I nomi vengono da un file: nessuno deve poter indicare un percorso.
+    let elencato = |f: &String| sessione.originali.iter().any(|o| o.nome == *f);
+    let valida = sessione.inizio_ms().is_some()
+        && sessione.originali.iter().all(|o| semplice(&o.nome))
+        && sessione
+            .accensioni
+            .iter()
+            .all(|a| !a.file.is_empty() && a.file.iter().all(elencato));
+    if valida {
+        Ok(sessione)
+    } else {
+        Err(ROVINATA.into())
+    }
+}
+
+/// L'unione è quella scritta in `accensioni.file`: non si ricalcola.
+fn unisci(sessione: &Sessione, file: &[FileLogger]) -> Vec<logger::Accensione> {
+    sessione
+        .accensioni
+        .iter()
+        .map(|a| {
+            let gruppo: Vec<&FileLogger> = a
+                .file
+                .iter()
+                .filter_map(|nome| file.iter().find(|f| f.nome == *nome))
+                .collect();
+            logger::unisci(&gruppo)
+        })
+        .collect()
+}
+
+/// Fine dell'ultimo campione tra le accensioni che hanno un'ora.
+pub fn fine_ms(sessione: &Sessione, unite: &[logger::Accensione]) -> Option<i64> {
+    sessione
+        .accensioni
+        .iter()
+        .zip(unite)
+        .filter_map(|(a, u)| Some(a.inizio_ms? + logger::durata_ms(&u.campioni)))
+        .max()
+}
+
+const ESTREMI: u64 = 64 * 1024;
+
+/// Il primo e l'ultimo pezzo di un originale, a righe intere: bastano per la durata.
+/// shortcut: più di 64 KB di righe illeggibili in testa o in coda falsano la durata in elenco.
+fn estremi(percorso: &Path) -> io::Result<Vec<u8>> {
+    let mut file = File::open(percorso)?;
+    let mut byte = Vec::new();
+    if file.metadata()?.len() <= 2 * ESTREMI {
+        file.read_to_end(&mut byte)?;
+        return Ok(byte);
+    }
+    (&mut file).take(ESTREMI).read_to_end(&mut byte)?;
+    byte.truncate(byte.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1));
+    file.seek(SeekFrom::End(-(ESTREMI as i64)))?;
+    let mut coda = Vec::new();
+    file.read_to_end(&mut coda)?;
+    let intera = coda
+        .iter()
+        .position(|&b| b == b'\n')
+        .map_or(coda.len(), |i| i + 1);
+    byte.extend_from_slice(&coda[intera..]);
+    Ok(byte)
+}
+
+/// La fine di una sessione senza leggere tutte le notti.
+fn fine_dagli_estremi(dir: &Path, sessione: &Sessione) -> Option<i64> {
+    let file: Vec<FileLogger> = sessione
+        .originali
+        .iter()
+        .map(|o| {
+            let byte = estremi(&dir.join("originali").join(&o.nome)).ok()?;
+            leggi(&o.nome, &mut byte.as_slice()).ok()
+        })
+        .collect::<Option<_>>()?;
+    fine_ms(sessione, &unisci(sessione, &file))
+}
+
+/// Una cartella dell'elenco.
+#[derive(Debug)]
+pub struct Voce {
+    pub nome: String,
+    /// La sessione, o perché non si può leggere.
+    pub sessione: Result<Sessione, String>,
+    /// Fine dell'ultimo campione; assente se gli originali non si leggono.
+    pub fine_ms: Option<i64>,
+}
+
+/// Nascoste (anche le temporanee) ed estranee non sono sessioni.
+fn e_sessione(dir: &Path, nome: &str) -> bool {
+    !nome.starts_with('.')
+        && dir.is_dir()
+        && (nome.starts_with("EMGPAP-") || dir.join("sessione.json").is_file())
+}
+
+/// Le sessioni di una cartella di lavoro. Si legge soltanto.
+pub fn elenco(cartella: &Path) -> Result<Vec<Voce>, String> {
+    let errore = |e: io::Error| format!("La cartella di lavoro non si legge ({e}).");
+    let voci = match fs::read_dir(cartella) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        voci => voci.map_err(errore)?,
+    };
+    let mut elenco = Vec::new();
+    for voce in voci {
+        let voce = voce.map_err(errore)?;
+        let (dir, Ok(nome)) = (voce.path(), voce.file_name().into_string()) else {
+            continue;
+        };
+        if !e_sessione(&dir, &nome) {
+            continue;
+        }
+        let sessione = leggi_json(&dir);
+        let fine_ms = sessione
+            .as_ref()
+            .ok()
+            .and_then(|s| fine_dagli_estremi(&dir, s));
+        elenco.push(Voce {
+            nome,
+            sessione,
+            fine_ms,
+        });
+    }
+    Ok(elenco)
+}
+
+/// Una sessione aperta: le accensioni unite stanno nell'ordine di `sessione.accensioni`.
+#[derive(Debug)]
+pub struct Letta {
+    pub sessione: Sessione,
+    pub unite: Vec<logger::Accensione>,
+}
+
+/// Apre in sola lettura, solo se ogni originale ha ancora la sua impronta.
+pub fn apri(cartella: &Path, nome: &str) -> Result<Letta, String> {
+    let dir = cartella.join(nome);
+    if !semplice(nome) || !e_sessione(&dir, nome) {
+        return Err("Questa sessione non è nella cartella di lavoro.".into());
+    }
+    let sessione = leggi_json(&dir)?;
+    let mut file = Vec::new();
+    for o in &sessione.originali {
+        let byte = fs::read(dir.join("originali").join(&o.nome)).map_err(|e| {
+            if e.kind() == io::ErrorKind::NotFound {
+                format!(
+                    "{} manca dalla cartella della sessione: non si apre.",
+                    o.nome
+                )
+            } else {
+                format!("{}: lettura non riuscita ({e}).", o.nome)
+            }
+        })?;
+        if impronta(&byte) != o.sha256 {
+            return Err(format!(
+                "{} è diverso da quello copiato quando è nata la sessione: non si apre.",
+                o.nome
+            ));
+        }
+        file.push(leggi(&o.nome, &mut byte.as_slice())?);
+    }
+    let unite = unisci(&sessione, &file);
+    Ok(Letta { sessione, unite })
 }

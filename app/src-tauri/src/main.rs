@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use emgpap::cartella;
+use emgpap::consultazione::{Ampiezza, Consultazione, Elenco, Grafico};
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
 use jiff::{tz::TimeZone, Timestamp};
 use std::path::PathBuf;
@@ -15,12 +16,20 @@ fn lavoro<'a>(scelta: &'a Scelta) -> MutexGuard<'a, Importazione> {
     scelta.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+type Vista<'a> = State<'a, Mutex<Consultazione>>;
+
+fn consultazione(handle: &AppHandle) -> MutexGuard<'_, Consultazione> {
+    let stato: Vista = handle.state();
+    stato.inner().lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn ricordata(handle: &AppHandle) -> Option<PathBuf> {
     cartella::ricordata(&handle.path().app_config_dir().ok()?)
 }
 
-/// Aggiunge allo stato la cartella di lavoro.
+/// Aggiunge allo stato la cartella di lavoro e la sessione aperta.
 fn completo(handle: &AppHandle, mut stato: Stato) -> Stato {
+    stato.aperta = consultazione(handle).aperta();
     stato.cartella = ricordata(handle).map(|p| p.display().to_string());
     stato
 }
@@ -98,6 +107,11 @@ fn crea(handle: AppHandle, scelta: Scelta) -> Stato {
         },
     };
     let mut stato = lavoro(&scelta).crea(&dove);
+    if let Some(nome) = &stato.da_aprire {
+        if let Err(errore) = consultazione(&handle).apri_creata(&dove, nome) {
+            stato.errore = Some(errore);
+        }
+    }
     if !ricordata {
         stato.errore.get_or_insert(NON_RICORDATA.into());
     }
@@ -116,7 +130,43 @@ fn cambia_cartella(handle: AppHandle, scelta: Scelta) -> Stato {
 
 #[tauri::command(async)]
 fn chiudi_sessione(handle: AppHandle, scelta: Scelta) -> Stato {
+    consultazione(&handle).chiudi();
     completo(&handle, lavoro(&scelta).chiudi_sessione())
+}
+
+#[tauri::command(async)]
+fn elenco(handle: AppHandle) -> Elenco {
+    let cartella = ricordata(&handle);
+    consultazione(&handle).elenco(cartella.as_deref())
+}
+
+#[tauri::command(async)]
+fn apri(handle: AppHandle, scelta: Scelta, nome: String) -> Stato {
+    let esito = match ricordata(&handle) {
+        Some(cartella) => consultazione(&handle).apri(&cartella, &nome),
+        None => Err("La cartella di lavoro non c'è più: scegline un'altra.".into()),
+    };
+    let mut stato = lavoro(&scelta).stato();
+    stato.errore = esito.err();
+    completo(&handle, stato)
+}
+
+#[tauri::command(async)]
+fn riapri_creata(handle: AppHandle, scelta: Scelta) -> Stato {
+    let esito = consultazione(&handle).riapri_creata();
+    let mut stato = lavoro(&scelta).stato();
+    stato.errore = esito.err();
+    completo(&handle, stato)
+}
+
+#[tauri::command(async)]
+fn grafico(
+    handle: AppHandle,
+    ampiezza: Ampiezza,
+    centro_ms: Option<i64>,
+    colonne: usize,
+) -> Result<Grafico, String> {
+    consultazione(&handle).grafico(ampiezza, centro_ms, colonne)
 }
 
 fn main() {
@@ -126,6 +176,7 @@ fn main() {
             TimeZone::system(),
             Timestamp::now,
         )))
+        .manage(Mutex::new(Consultazione::new(TimeZone::system())))
         .invoke_handler(tauri::generate_handler![
             stato,
             scegli,
@@ -133,7 +184,11 @@ fn main() {
             imposta_ora,
             crea,
             cambia_cartella,
-            chiudi_sessione
+            chiudi_sessione,
+            elenco,
+            apri,
+            riapri_creata,
+            grafico
         ]);
     // Il menu predefinito di macOS è in inglese e ha voci che qui non farebbero nulla.
     #[cfg(target_os = "macos")]
