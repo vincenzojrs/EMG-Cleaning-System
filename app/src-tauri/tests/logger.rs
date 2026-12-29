@@ -502,3 +502,13 @@ fn seconda_riga_sbagliata_non_fa_perdere_la_prima() {
     assert_eq!(indici(&file.campioni), [500, 502, 503]);
     assert_eq!(file.scartate, 1);
 }
+
+#[test]
+fn un_file_senza_campioni_non_sposta_la_notte_del_riavvio() {
+    let file = [
+        ("EMG000.CSV", file(1, 1, 0..300)),
+        ("EMG001.CSV", intestazione(0, 1)),
+        ("EMG002.CSV", file(3, 5, 0..300)),
+    ];
+    assert_eq!(proposta(&file), [vec![0, 2], vec![1]]);
+}

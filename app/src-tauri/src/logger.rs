@@ -186,7 +186,10 @@ pub fn proponi(file: &[FileLogger]) -> Vec<Vec<usize>> {
         });
         registrazione[g] = Some(r);
         proposta[r].push(i);
-        precedente = Some(r);
+        // Un file vuoto non è la notte a cui legare un riavvio.
+        if !file[i].campioni.is_empty() {
+            precedente = Some(r);
+        }
     }
     proposta
 }
