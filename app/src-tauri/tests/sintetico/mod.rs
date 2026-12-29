@@ -5,6 +5,10 @@ use std::ops::Range;
 
 /// Valore del campione: dipende solo da seme e indice, così un blocco riscritto è identico.
 pub fn mv(seme: u64, i: u32) -> i16 {
+    // Elettrodi staccati per 30 s ogni 10 minuti.
+    if i % 60_000 >= 57_000 {
+        return 2750;
+    }
     let mut x = (seme << 32 | u64::from(i)).wrapping_add(0x9E37_79B9_7F4A_7C15);
     x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -60,4 +64,30 @@ pub fn guasto(seme: u64, causa: u32, campioni: Range<u32>, guasto: u32) -> (Stri
     let mut primo = file(seme, causa, campioni.start..guasto);
     primo += &riga(guasto, mv(seme, guasto))[..5];
     (primo, file(seme, causa, blocco..campioni.end))
+}
+
+/// Scrive la riga di un evento subito prima del campione `prima_di`.
+fn inserisci(testo: &mut String, prima_di: u32, evento: String) {
+    let dove = testo.find(&format!("\n{prima_di},")).expect("campione assente") + 1;
+    testo.insert_str(dove, &evento);
+}
+
+/// Mezz'ora con la microSD che riparte, poi un riavvio (causa 5) di 10 minuti senza ora.
+pub fn notte(seme: u64) -> Vec<(String, String)> {
+    let (mut primo, mut secondo) = guasto(seme, 1, 0..180_000, 90_000);
+    // `ora_mac` scritta subito, prima dei suoi campioni.
+    inserisci(&mut primo, 0, evento("ora_mac", 3000, 1_768_500_000_000));
+    inserisci(&mut primo, 20_000, evento("marcatore", 20_000, 0));
+    inserisci(&mut primo, 57_000, evento("segnale_perso", 57_000, 2750));
+    inserisci(&mut primo, 60_000, evento("segnale_ok", 60_000, 1380));
+    // 1 s di campioni persi.
+    let inizio = secondo.find("\n100000,").expect("campione assente") + 1;
+    let fine = secondo.find("\n100100,").expect("campione assente") + 1;
+    secondo.replace_range(inizio..fine, &evento("persi", 100_000, 100));
+    let riavvio = file(seme + 1, 5, 0..60_000);
+    [primo, secondo, riavvio]
+        .into_iter()
+        .enumerate()
+        .map(|(n, testo)| (format!("EMG{n:03}.CSV"), testo))
+        .collect()
 }

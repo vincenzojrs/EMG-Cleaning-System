@@ -348,3 +348,29 @@ fn elettrodi_staccati_per_ore_e_cambio_ora_legale() {
     assert_eq!(a.eventi.iter().filter(|e| e.tipo == "segnale_perso").count(), 1);
     assert!(a.avvisi.is_empty());
 }
+
+#[test]
+fn evento_scritto_nel_file_prima_del_suo_campione() {
+    let primo = letto("EMG000.CSV", &(file(1, 1, 0..300) + &evento("marcatore", 300, 0)));
+    let secondo = letto("EMG001.CSV", &file(1, 1, 300..600));
+    let a = una(&[&primo, &secondo]);
+    assert_eq!(marcatori(&a), [300]);
+    assert_eq!(a.campioni.len(), 600);
+}
+
+#[test]
+fn notte_sintetica_completa() {
+    let file = notte(7);
+    let letti: Vec<FileLogger> = file.iter().map(|(n, t)| letto(n, t)).collect();
+    assert_eq!(proponi(&letti), [vec![0, 1, 2]]);
+    let a = ricomposte(&letti.iter().collect::<Vec<_>>());
+    assert_eq!(a.len(), 2);
+    assert!(a[0].doppioni_identici > 0 && a[0].doppioni_diversi == 0);
+    // Mezz'ora, meno il secondo di campioni persi.
+    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (179_900, 60_000));
+    assert!(a[0].inizio_ms.is_some() && a[1].inizio_ms.is_none());
+    for tipo in ["marcatore", "persi", "segnale_perso", "segnale_ok", "ora_mac"] {
+        assert!(a[0].eventi.iter().any(|e| e.tipo == tipo), "{tipo}");
+    }
+    assert!(a[0].campioni.iter().any(|c| c.mv >= 2700));
+}
