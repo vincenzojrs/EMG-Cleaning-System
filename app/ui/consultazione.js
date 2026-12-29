@@ -4,10 +4,9 @@
    I conti li fa Rust: qui si disegna.
    paint, timeAt e il ridisegno per larghezza e tema vengono da PolarPAP. */
 
-/* Ciò che gli strumenti della notte e i gesti chiedono al grafico. Gli strumenti vi mettono
-   `bozza`, i tratti della prova in scelta (`null` se non si sta scegliendo), `primo`, l'inizio in
-   attesa della fine, `scelta`, chiamata con ogni punto scelto per la prova, `apriNota`, `trascinato`, che si prende un
-   clic o un trascinamento per la nota o la prova, e `trascinata`, ciò che è finito nella nota. */
+/* Ciò che gli strumenti della notte, il pad e i gesti chiedono al grafico. Gli strumenti vi
+   mettono `apriNota`, `trascinato`, che si prende un clic o un trascinamento per la nota,
+   `trascinata`, ciò che è finito nella nota, e `voci`; il pad vi mette `pad`. */
 const vistaGrafico = {};
 
 (() => {
@@ -18,12 +17,11 @@ const vistaGrafico = {};
   const ALTEZZA = 240;
   const ASSE = 46;
   const NOTA_ALTA = 24; /* la fascia di una nota: solo in alto, sotto restano i difetti */
-  const CONTRAZIONE_ALTA = 20; /* la fascia di una contrazione, subito sotto quella delle note */
+  const SEGNAPOSTO_ALTO = 20; /* la fascia di un segnaposto, subito sotto quella delle note */
   const MINIMA = 10_000; /* la vista più stretta */
   const RIGA = 600_000; /* la vista a cui porta un'ora della tabella */
 
   const tela = $("cons-grafico");
-  const normalizzata = $("norm-grafico");
   const riquadro = $("cons-riquadro");
   let inImporta = false;
   let inGrafico = false;
@@ -44,15 +42,13 @@ const vistaGrafico = {};
   let selezione = null; /* il tratto che si sta trascinando */
   let letto = null; /* l'ultimo valore arrivato, con la sua domanda */
   let chiedendo = false;
-  let ricalcoli = 0; /* cambia quando note o prova cambiano i valori */
+  let ricalcoli = 0; /* cambia quando i valori vanno richiesti di nuovo */
   let richiesta = 0; /* cambia con la sessione: le risposte di quella di prima si scartano */
   let richiestaElenco = 0;
   let larghezzaDisegnata = 0;
-
-  const bozza = () => vistaGrafico.bozza?.() ?? null;
+  let sotto = null; /* il segnaposto in cui sta il punto fissato */
 
   function mostra() {
-    const inProva = bozza() !== null;
     const inNotte = !inImporta && inGrafico;
     $("area-importazione").hidden = !inImporta;
     $("area-consultazione").hidden = inImporta;
@@ -60,21 +56,7 @@ const vistaGrafico = {};
     $("cons-grafico-vista").hidden = !inNotte;
     $("cons-elenco").hidden = inGrafico || !sessioni || vuoto;
     $("cons-vuoto").hidden = inGrafico || !vuoto;
-    /* Scegliendo la prova le note non si toccano. */
-    $("voci").hidden = inProva;
-    $("regola").hidden = inProva;
-    $("nota-comando").hidden = inProva;
-    $("rev-note").hidden = !inNotte || inProva;
-    /* La revisione si nasconde da sé quando non c'è niente da rivedere. */
-    $("rivedi-apri").classList.toggle("fuori", inProva);
-    $("rev-contrazioni").classList.toggle("fuori", !inNotte || inProva);
-    $("rev-prova").hidden = !inNotte || !inProva;
-    $("prova-aiuto").hidden = !inProva;
-    /* Un testo nascosto si leggerebbe lo stesso: fuori dalla scelta il legame si toglie. */
-    if (inProva) riquadro.setAttribute("aria-describedby", "prova-aiuto");
-    else riquadro.removeAttribute("aria-describedby");
-    $("prova-legenda").hidden = !inProva;
-    $("prova-stato").hidden = inProva;
+    $("rev-note").hidden = !inNotte;
     if (stato?.aperta) {
       $("titolo-cons-grafico").textContent = stato.aperta.titolo;
       $("notte-durata").textContent = stato.aperta.durata;
@@ -98,7 +80,7 @@ const vistaGrafico = {};
       });
       comando.setAttribute("aria-label", `Apri ${s.titolo}, inizio ${s.inizio}`);
     }
-    return [nome, s.durata, s.contrazioni, s.normalizzazione, comando];
+    return [nome, s.durata, comando];
   }
 
   /* Rilegge la cartella. `fuoco`: porta il fuoco al titolo della schermata che compare. */
@@ -117,7 +99,7 @@ const vistaGrafico = {};
     if (mia !== richiestaElenco) return;
     sessioni = letto;
     $("tabella-sessioni").replaceChildren(
-      tabella(["Sessione", "Durata", "Contrazioni", "Normalizzazione", "Azioni"], sessioni.sessioni.map(riga)),
+      tabella(["Sessione", "Durata", "Azioni"], sessioni.sessioni.map(riga)),
     );
     if (sessioni.errore) mostraErrore(sessioni.errore);
     mostra();
@@ -160,9 +142,7 @@ const vistaGrafico = {};
     $("cons-punto").textContent = "";
     disegnaSopra();
     $("cons-buchi").hidden = true;
-    for (const id of ["norm-avviso", "senza-riposo"]) $(id).hidden = true;
-    $("norm-metodo").textContent = "";
-    $("norm-riassunto").textContent = "";
+    $("senza-riposo").hidden = true;
     document.dispatchEvent(new CustomEvent("sessione"));
   }
 
@@ -228,6 +208,7 @@ const vistaGrafico = {};
       if (finestra === chiesta.finestra) finestra = disegnata;
       mostrati = { finestra: disegnata, storia: chiesta.storia };
       if (erroreZoom) mostraErroreZoom(null);
+      vistaGrafico.pad?.(grafico.segnaposti);
       disegnaGrafico();
     }
     inCorso = false;
@@ -312,14 +293,15 @@ const vistaGrafico = {};
     ricalcoli++;
     carica();
   };
-  /* 30 secondi di segnale attorno al tratto; uno più lungo si vede tutto, con 5 s per parte. */
-  vistaGrafico.inquadra = (da, a) => {
-    const larga = Math.max(30_000, a - da + 10_000);
-    if (!vai((da + a - larga) / 2, larga) && grafico) disegnaGrafico();
-    tela.closest(".ap-scheda").scrollIntoView({ block: "start" });
-  };
   /* Con i decimi: un tratto di mezzo secondo non ha due ore uguali. */
   vistaGrafico.ora = (ms) => (grafico ? ora(ms, true) : "");
+  /* Il pad si è mosso: le fasce e la soglia cambiano subito. */
+  vistaGrafico.segnaposti = (segnaposti) => {
+    if (!grafico) return;
+    grafico.segnaposti = segnaposti;
+    disegnaGrafico();
+  };
+  vistaGrafico.sotto = () => sotto;
   vistaGrafico.aggiorna = () => {
     mostra();
     if (grafico) disegnaGrafico();
@@ -334,62 +316,35 @@ const vistaGrafico = {};
       ? `${grafico.buchi} Restano vuoti: niente linea a zero e niente valori inventati.`
       : "";
     $("cons-nessuno").hidden = grafico.tratti.length > 0;
-    const riposo = grafico.riposo.length
-      ? " La linea tratteggiata orizzontale sull'originale è il riposo stimato: il 10° percentile su 60 s dei soli campioni buoni."
+    $("senza-riposo").hidden = !grafico.senza_riposo;
+    $("senza-riposo").textContent = grafico.senza_riposo ?? "";
+    const { soglia_mv: soglia, fasce } = grafico.segnaposti;
+    const linee = grafico.riposo.length
+      ? ` La linea tratteggiata è il riposo stimato, quella continua sopra è la soglia: riposo più ${soglia} mV.`
       : "";
-    $("legenda").textContent = `Su entrambi i grafici: C1, C2... per le contrazioni (riquadro tratteggiato con "?" se da rivedere, pieno se confermata), fasce grigie D1, D2... per i difetti, N1, N2... per le note, triangoli sull'asse per i marcatori.${riposo} I campioni difettosi possono uscire dal bordo.`;
-    const marcatori = grafico.marcatori.length;
+    $("legenda").textContent = `S1, S2... sono i segnaposti; le zone grigie sono i tratti esclusi; N1, N2... le note; i triangoli sull'asse i marcatori.${linee} I campioni difettosi possono uscire dal bordo.`;
     let segni = "";
-    if (grafico.difetti.length) {
-      segni += ` Difetti in vista: ${grafico.difetti.map(etichettaDifetto).join(", ")}.`;
-    }
-    if (grafico.contrazioni.length && !bozza()) {
-      const dette = grafico.contrazioni.map((c) => `${c.n} ${c.confermata ? "confermata" : "da rivedere"}`);
-      segni += ` Contrazioni in vista: ${dette.join(", ")}.`;
-    }
-    if (grafico.note.length && !bozza()) segni += ` Note in vista: ${grafico.note.map((n) => n.n).join(", ")}.`;
+    if (grafico.difetti.length) segni += ` Zone escluse in vista: ${grafico.difetti.length}.`;
+    if (fasce.length > 20) segni += ` Segnaposti in vista: ${fasce.length}.`;
+    else if (fasce.length) segni += ` Segnaposti in vista: ${fasce.map((f) => f.n).join(", ")}.`;
+    if (grafico.note.length) segni += ` Note in vista: ${grafico.note.map((n) => n.n).join(", ")}.`;
     tela.setAttribute(
       "aria-label",
-      `Segnale originale in mV. ${grafico.vedi} Marcatori in vista: ${marcatori}.${segni}${
-        grafico.riposo.length ? " La linea tratteggiata orizzontale è il riposo stimato." : ""
-      }`,
-    );
-    const normalizzato = grafico.normalizzato;
-    $("norm-titolo").textContent = normalizzato.titolo;
-    $("norm-avviso").hidden = !normalizzato.avviso;
-    $("norm-avviso").textContent = normalizzato.avviso ?? "";
-    $("senza-riposo").hidden = !normalizzato.vuoto;
-    $("senza-riposo").textContent = normalizzato.vuoto ?? "";
-    const metodo = normalizzato.metodo.replace("volte", "Volte");
-    $("norm-metodo").textContent = $("norm-riassunto").textContent = metodo;
-    const vuoto =
-      normalizzato.vuoto ??
-      (grafico.tratti.length && !normalizzato.tratti.length
-        ? "Nessun valore normalizzato in questo tratto: il segnale è difettoso."
-        : null);
-    $("norm-vuoto").hidden = !vuoto;
-    $("norm-vuoto").textContent = vuoto ?? "";
-    normalizzata.setAttribute(
-      "aria-label",
-      `${normalizzato.titolo}${normalizzato.vuoto ? "" : `, in ${normalizzato.unita}`}. ${grafico.vedi} Marcatori in vista: ${marcatori}.${segni}`,
+      `Segnale in mV. ${grafico.vedi} Marcatori in vista: ${grafico.marcatori.length}.${segni}${linee}`,
     );
     dipingi();
     /* Un pulsante appena spento perde il fuoco: passa al grafico. */
     if (attivo?.disabled && document.activeElement === document.body) riquadro.focus();
   }
 
-  const etichettaDifetto = (d) => (d.nome ? `${d.n} ${d.nome}` : d.n);
-
-  /* I due grafici hanno lo stesso asse del tempo, difetti, note, marcatori e punto fissato. */
   function dipingi() {
     if (!grafico) return;
-    const { scala, tratti, unita } = grafico.normalizzato;
-    pittura(tela, { scala: grafico.scala, tratti: grafico.tratti, etichetta: String, originale: true });
-    pittura(normalizzata, { scala, tratti, etichetta: (v) => `${v} ${unita}`, originale: false });
+    pittura();
     disegnaSopra();
   }
 
-  function pittura(tela, { scala, tratti, etichetta, originale }) {
+  function pittura() {
+    const { scala, tratti } = grafico;
     const larghezza = tela.clientWidth;
     /* Nascosto: si ridisegna quando torna visibile. */
     if (!larghezza) return;
@@ -408,7 +363,9 @@ const vistaGrafico = {};
     const largo = larghezza - SINISTRA - DESTRA;
     const x = (ms) => SINISTRA + ((ms - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * largo;
     const basso = scala[0] ?? 0;
-    const alto = scala.at(-1) ?? 1;
+    /* In cima ci sta anche la linea della soglia. */
+    const soglia = grafico.segnaposti.soglia_mv;
+    const alto = grafico.riposo.flat().reduce((a, [, mv]) => Math.max(a, mv + soglia), scala.at(-1) ?? 1);
     const y = (v) => ALTO + ALTEZZA - 6 - ((v - basso) / (alto - basso)) * (ALTEZZA - 12);
     const linea = (x1, y1, x2, y2) => {
       g.beginPath();
@@ -419,15 +376,12 @@ const vistaGrafico = {};
 
     g.fillStyle = colore("--superficie-quieta");
     g.fillRect(SINISTRA, ALTO, largo, ALTEZZA);
-    /* Le fasce di difetti e note stanno sotto griglia e curva. Scegliendo la prova le note
-       lasciano il posto ai tratti. */
-    const prova = bozza();
-    const note = prova ? [] : grafico.note;
+    /* Le zone escluse e le fasce delle note stanno sotto griglia e curva. */
+    const note = grafico.note;
     const dentro = (ms) => Math.max(SINISTRA, Math.min(SINISTRA + largo, x(ms)));
-    /* I difetti a tutta altezza; le note sopra, ma solo in alto. */
-    const difetti = grafico.difetti;
+    /* Le zone escluse a tutta altezza; le note sopra, ma solo in alto. */
     g.fillStyle = colore("--dato-passato");
-    for (const d of difetti) {
+    for (const d of grafico.difetti) {
       g.fillRect(dentro(d.da_ms), ALTO, Math.max(2, dentro(d.a_ms) - dentro(d.da_ms)), ALTEZZA);
     }
     g.fillStyle = colore("--accento-tenue");
@@ -441,7 +395,7 @@ const vistaGrafico = {};
     g.textBaseline = "middle";
     for (const v of scala) {
       linea(SINISTRA, y(v), SINISTRA + largo, y(v));
-      g.fillText(etichetta(v), SINISTRA - 6, y(v));
+      g.fillText(String(v), SINISTRA - 6, y(v));
     }
     g.textAlign = "center";
     let libero = 0;
@@ -477,37 +431,33 @@ const vistaGrafico = {};
       }
     }
 
-    /* Il riposo, solo sull'originale. La linea si interrompe dove ricomincia un tratto della curva. */
-    if (originale) {
-      const inizi = new Set(tratti.map((tratto) => tratto[0][0]));
-      g.strokeStyle = colore("--testo");
+    /* Il riposo, tratteggiato, e sopra la soglia del pad. Si interrompono dove il riposo manca. */
+    for (const [piu, nome, tratteggio] of [[0, "--testo", [6, 4]], [soglia, "--accento", []]]) {
+      g.strokeStyle = colore(nome);
       g.lineWidth = 1.5;
-      g.setLineDash([6, 4]);
-      g.beginPath();
-      for (const [ms, mv] of grafico.riposo) {
-        if (inizi.has(ms)) g.moveTo(x(ms), y(mv));
-        else g.lineTo(x(ms), y(mv));
+      g.setLineDash(tratteggio);
+      for (const tratto of grafico.riposo) {
+        g.beginPath();
+        tratto.forEach(([ms, mv], i) => (i === 0 ? g.moveTo(x(ms), y(mv + piu)) : g.lineTo(x(ms), y(mv + piu))));
+        g.stroke();
       }
-      g.stroke();
-      g.setLineDash([]);
     }
+    g.setLineDash([]);
     g.restore();
 
-    /* I numeri dei difetti, in basso per non coprire quelli delle note. */
+    /* Il nome degli elettrodi staccati, in basso. */
     g.fillStyle = colore("--testo");
     g.textAlign = "left";
     g.textBaseline = "bottom";
-    /* Gli elettrodi staccati hanno il nome, su una riga loro: un numero vicino non lo copre. */
-    const preso = [0, 0];
-    for (const d of difetti) {
-      const testo = etichettaDifetto(d);
-      const riga = d.nome ? 1 : 0;
-      const largoTesto = g.measureText(testo).width;
+    let preso = 0;
+    for (const d of grafico.difetti) {
+      if (!d.nome) continue;
+      const largoTesto = g.measureText(d.nome).width;
       const qui = Math.min(dentro(d.da_ms) + 3, SINISTRA + largo - largoTesto);
-      /* Numeri troppo vicini: resta il primo; tutti sono in tabella. */
-      if (qui < preso[riga]) continue;
-      g.fillText(testo, qui, ALTO + ALTEZZA - 2 - riga * 16);
-      preso[riga] = qui + largoTesto + 4;
+      /* Nomi troppo vicini: resta il primo. */
+      if (qui < preso) continue;
+      g.fillText(d.nome, qui, ALTO + ALTEZZA - 2);
+      preso = qui + largoTesto + 4;
     }
 
     /* I marcatori: triangoli sull'asse del tempo. */
@@ -541,44 +491,22 @@ const vistaGrafico = {};
     }
     g.setLineDash([]);
 
-    /* Le contrazioni: piene le confermate, a tratteggio e con "?" quelle da rivedere. */
+    /* I segnaposti: fasce sotto quelle delle note, con il nome sotto. */
     let finita = 0;
-    g.lineWidth = 1.5;
     g.textAlign = "left";
     g.textBaseline = "middle";
-    for (const c of prova ? [] : grafico.contrazioni) {
-      const testo = c.confermata ? c.n : `${c.n}?`;
-      const inizio = dentro(c.da_ms);
-      const fascia = Math.max(2, dentro(c.a_ms) - inizio);
-      const alto = ALTO + NOTA_ALTA + 2;
-      g.strokeStyle = g.fillStyle = colore("--accento-pieno");
-      if (c.confermata) g.fillRect(inizio, alto, fascia, CONTRAZIONE_ALTA);
-      g.setLineDash(c.confermata ? [] : [3, 3]);
-      g.strokeRect(inizio, alto, fascia, CONTRAZIONE_ALTA);
-      g.setLineDash([]);
-      const largoTesto = g.measureText(testo).width;
-      const qui = Math.min(inizio + 3, SINISTRA + largo - largoTesto);
-      /* Numeri troppo vicini: resta il primo; tutti sono in tabella. */
+    const alta = ALTO + NOTA_ALTA + 2;
+    for (const f of grafico.segnaposti.fasce) {
+      const inizio = dentro(f.da_ms);
+      g.fillStyle = colore("--accento-pieno");
+      g.fillRect(inizio, alta, Math.max(2, dentro(f.a_ms) - inizio), SEGNAPOSTO_ALTO);
+      const largoTesto = g.measureText(f.n).width;
+      const qui = Math.min(inizio, SINISTRA + largo - largoTesto);
+      /* Nomi troppo vicini: resta il primo; sono in tabella. */
       if (qui < finita) continue;
-      /* Sotto la fascia: si legge anche quando la fascia è stretta. */
       g.fillStyle = colore("--testo");
-      g.fillText(testo, qui, alto + CONTRAZIONE_ALTA + 9);
+      g.fillText(f.n, qui, alta + SEGNAPOSTO_ALTO + 9);
       finita = qui + largoTesto + 4;
-    }
-
-    /* I tratti della prova: riquadri tratteggiati; dell'inizio in attesa solo il bordo. */
-    if (prova) {
-      g.strokeStyle = g.fillStyle = colore("--testo");
-      g.lineWidth = 1.5;
-      g.setLineDash([3, 2]);
-      prova.forEach(([da, a], i) => {
-        if (a <= grafico.da_ms || da >= grafico.a_ms) return;
-        g.strokeRect(dentro(da), ALTO + 1, Math.max(2, dentro(a) - dentro(da)), ALTEZZA - 2);
-        g.fillText(`P${i + 1}`, dentro(da) + 3, ALTO + 3);
-      });
-      const primo = vistaGrafico.primo();
-      if (visibile(primo)) linea(x(primo), ALTO, x(primo), ALTO + ALTEZZA);
-      g.setLineDash([]);
     }
   }
 
@@ -590,7 +518,7 @@ const vistaGrafico = {};
   }
 
   /* Cursore, valore, ora e selezione sono elementi sopra i canvas: muovere il mouse non li ridisegna. */
-  const strati = [tela, normalizzata].map((tela) => {
+  const strati = (() => {
     const aggiungi = (nome) => {
       const nodo = el("div", undefined, nome);
       nodo.hidden = true;
@@ -599,14 +527,13 @@ const vistaGrafico = {};
       return nodo;
     };
     return {
-      tela,
       nota: aggiungi("bozza"),
       zoom: aggiungi("ingrandisci"),
       linea: aggiungi("cursore"),
       valore: aggiungi("chip"),
       orario: aggiungi("chip chip-ora"),
     };
-  });
+  })();
 
   /* Il punto fissato vale più del mouse. */
   const istante = () => scelto ?? sopra;
@@ -635,18 +562,13 @@ const vistaGrafico = {};
     disegnaSopra();
   }
 
-  const numero = (v) => v.toLocaleString("it-IT", { maximumFractionDigits: 1, useGrouping: false });
-
-  /* I due valori da scrivere; `null` finché non sono arrivati. */
+  /* Il valore da scrivere; `null` finché non è arrivato. */
   function valori(ms) {
     if (!risposta(ms) || letto.valore === undefined) return null;
-    const { mv, normalizzato } = letto.valore ?? {};
-    return [
-      mv === undefined ? "non disponibile" : `${mv} mV`,
-      normalizzato === undefined || normalizzato === null
-        ? "non disponibile"
-        : `${numero(normalizzato)} ${grafico.normalizzato.unita}`,
-    ];
+    const { mv, sopra: piu } = letto.valore ?? {};
+    if (mv === undefined) return "non disponibile";
+    if (piu === undefined || piu === null) return `${mv} mV`;
+    return `${mv} mV, ${piu < 0 ? `${-piu} mV sotto` : `+${piu} mV sopra`} il riposo`;
   }
 
   function scrivi(nodo, testo) {
@@ -659,36 +581,48 @@ const vistaGrafico = {};
     if (!grafico || scelto === null) return scrivi(testo, "");
     if (mostrato() === null) return scrivi(testo, `Punto fissato alle ${ora(scelto)}, fuori dalla vista`);
     const letti = valori(mostrato());
-    if (letti) scrivi(testo, `Punto alle ${ora(scelto)}: originale ${letti[0]}, normalizzato ${letti[1]}`);
+    if (letti) scrivi(testo, `Punto alle ${ora(scelto)}: ${letti}`);
+  }
+
+  /* Con il punto fissato dentro una fascia compare il comando che cancella il segnaposto. */
+  function mostraCancella() {
+    sotto = grafico && scelto !== null
+      ? (grafico.segnaposti.fasce.find((f) => scelto >= f.da_ms && scelto < f.a_ms) ?? null)
+      : null;
+    const nodo = $("segnaposto-cancella");
+    if (!sotto && document.activeElement === nodo) riquadro.focus();
+    nodo.hidden = !sotto;
+    nodo.textContent = sotto ? `Cancella ${sotto.n}` : "";
   }
 
   function disegnaSopra() {
+    mostraCancella();
     const ms = mostrato();
     const letti = ms === null ? null : valori(ms);
-    const scritta = bozza() === null ? (vistaGrafico.trascinata?.() ?? null) : null;
-    strati.forEach(({ tela, nota, zoom, linea, valore, orario }, i) => {
-      const x = (t) => SINISTRA
-        + ((Math.max(grafico.da_ms, Math.min(grafico.a_ms, t)) - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * largo(tela);
-      for (const [fascia, tratto] of [[nota, scritta], [zoom, selezione]]) {
-        fascia.hidden = !grafico || !tratto || tratto[1] < grafico.da_ms || tratto[0] > grafico.a_ms;
-        if (fascia.hidden) continue;
-        const [da, a] = tratto.map(x);
-        Object.assign(fascia.style, { left: `${da}px`, width: `${a - da}px`, top: `${ALTO}px`, height: `${ALTEZZA}px` });
-      }
-      linea.hidden = orario.hidden = ms === null;
-      valore.hidden = !letti;
-      if (ms === null) return;
+    const scritta = vistaGrafico.trascinata?.() ?? null;
+    const { nota, zoom, linea, valore, orario } = strati;
+    const x = (t) => SINISTRA
+      + ((Math.max(grafico.da_ms, Math.min(grafico.a_ms, t)) - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * largo(tela);
+    for (const [fascia, tratto] of [[nota, scritta], [zoom, selezione]]) {
+      fascia.hidden = !grafico || !tratto || tratto[1] < grafico.da_ms || tratto[0] > grafico.a_ms;
+      if (fascia.hidden) continue;
+      const [da, a] = tratto.map(x);
+      Object.assign(fascia.style, { left: `${da}px`, width: `${a - da}px`, top: `${ALTO}px`, height: `${ALTEZZA}px` });
+    }
+    linea.hidden = orario.hidden = ms === null;
+    valore.hidden = !letti;
+    if (ms !== null) {
       const qui = x(ms);
       Object.assign(linea.style, { left: `${qui}px`, top: `${ALTO}px`, height: `${ALTEZZA}px` });
       scrivi(orario, ora(ms));
-      scrivi(valore, letti?.[i] ?? "");
+      scrivi(valore, letti ?? "");
       /* Centrate sulla linea, ma dentro il grafico: il valore in alto, l'ora in basso. */
       for (const [chip, alto] of [[valore, ALTO + 2], [orario, ALTO + ALTEZZA + 1]]) {
         chip.style.top = `${alto}px`;
         const meta = chip.offsetWidth / 2;
         chip.style.left = `${Math.max(0, Math.min(tela.clientWidth - 2 * meta, qui - meta))}px`;
       }
-    });
+    }
     annuncia();
     chiedi();
   }
@@ -725,16 +659,9 @@ const vistaGrafico = {};
       selezione = tratto;
       disegnaSopra();
     },
-    /* Il clic: scegliendo la prova ne fa un estremo; con la nota aperta ne scrive l'ora, senza
-       fissare il punto; altrimenti fissa il punto. */
+    /* Il clic: con la nota aperta ne scrive l'ora, senza fissare il punto; altrimenti lo fissa. */
     scegli: (ms) => {
-      if (!grafico) return;
-      if (bozza()) {
-        fissa(ms);
-        vistaGrafico.scelta(scelto);
-      } else if (!vistaGrafico.trascinato?.(ms, null, grafico.a_ms)) {
-        fissa(ms);
-      }
+      if (grafico && !vistaGrafico.trascinato?.(ms, null, grafico.a_ms)) fissa(ms);
     },
     /* Invio: come il clic sul punto fissato, o al centro se non c'è. */
     invio: () => vistaGrafico.scegli(punto()),

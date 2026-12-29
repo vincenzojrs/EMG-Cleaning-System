@@ -1,6 +1,6 @@
 "use strict";
 
-/* Mouse e tastiera sui due grafici: gli stessi gesti di PolarPAP e Sleep Guardian.
+/* Mouse e tastiera sul grafico: gli stessi gesti di PolarPAP e Sleep Guardian.
    La vista, il punto e il disegno sono di consultazione.js, che li offre in `vistaGrafico`. */
 
 (() => {
@@ -40,7 +40,7 @@
       if (!fatto || fatto.sposta) return;
       const [da, a] = [Math.min(fatto.da, fatto.a), Math.max(fatto.da, fatto.a)];
       if (!fatto.mosso) g.scegli(fatto.da);
-      /* Con la nota o la prova aperta il tratto è loro; altrimenti ingrandisce. */
+      /* Con la nota aperta il tratto è suo; altrimenti ingrandisce. */
       else if (!g.trascinato(da, a, fatto.disegnato.a_ms)) g.zoom(da, a - da);
     });
     tela.addEventListener("pointercancel", () => {
