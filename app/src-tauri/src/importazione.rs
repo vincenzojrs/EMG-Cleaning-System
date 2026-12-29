@@ -135,13 +135,22 @@ pub struct Importazione {
 /// Un'accensione ricomposta con la sua ora.
 struct Ricomposta {
     logger: crate::logger::Accensione,
-    /// Perché l'ora del Mac non si propone.
-    mac_scartata: Option<&'static str>,
+    /// Perché l'ora ricevuta dal logger non si propone.
+    scartata: Option<&'static str>,
     inizio_ms: Option<i64>,
     origine: Option<Origine>,
 }
 
 impl Ricomposta {
+    /// Come si chiama l'ora ricevuta dal logger.
+    fn fonte(&self) -> &'static str {
+        if self.logger.da_internet {
+            "L'ora da internet"
+        } else {
+            "L'ora del Mac"
+        }
+    }
+
     /// Dal primo campione alla fine dell'ultimo.
     fn durata_ms(&self) -> i64 {
         durata_ms(&self.logger.campioni)
@@ -351,9 +360,9 @@ impl Importazione {
         let Ok(istante) = istante else {
             return self.con_errore("Data o ora non valide.".into());
         };
-        // Confermare l'ora del Mac così com'è non la fa diventare "a mano". Si confrontano gli
+        // Confermare l'ora ricevuta così com'è non la fa diventare "a mano". Si confrontano gli
         // istanti al secondo: nell'ora doppia lo stesso testo ne indica due.
-        if trovata.origine == Some(Origine::Mac)
+        if trovata.origine.is_some_and(|o| o != Origine::Mano)
             && trovata.inizio_ms.map(|ms| ms.div_euclid(1000)) == Some(istante.as_second())
         {
             self.controllata(&trovata.logger.file);
@@ -402,7 +411,7 @@ impl Importazione {
         })
     }
 
-    /// Gli stessi limiti per l'ora del Mac e per quella scritta a mano.
+    /// Gli stessi limiti per l'ora ricevuta dal logger e per quella scritta a mano.
     fn non_credibile(&self, inizio_ms: i64, durata_ms: i64) -> Option<&'static str> {
         match self.locale(inizio_ms) {
             Some(z) if z.year() < 2000 => Some("è precedente al 2000"),
@@ -570,23 +579,28 @@ impl Importazione {
     }
 
     fn con_ora(&self, logger: crate::logger::Accensione) -> Ricomposta {
-        let mut mac_scartata = None;
+        let mut scartata = None;
         let (inizio_ms, origine) = match self.ore.get(&logger.file) {
             Some(&ms) => (Some(ms), Some(Origine::Mano)),
             None => {
-                let mut mac = logger.inizio_ms.filter(|_| !logger.campioni.is_empty());
-                if let Some(ms) = mac {
-                    mac_scartata = self.non_credibile(ms, durata_ms(&logger.campioni));
-                    mac = mac.filter(|_| mac_scartata.is_none());
+                let mut ricevuta = logger.inizio_ms.filter(|_| !logger.campioni.is_empty());
+                if let Some(ms) = ricevuta {
+                    scartata = self.non_credibile(ms, durata_ms(&logger.campioni));
+                    ricevuta = ricevuta.filter(|_| scartata.is_none());
                 }
-                (mac, mac.map(|_| Origine::Mac))
+                let fonte = if logger.da_internet {
+                    Origine::Ntp
+                } else {
+                    Origine::Mac
+                };
+                (ricevuta, ricevuta.map(|_| fonte))
             }
         };
         Ricomposta {
             inizio_ms,
             origine,
             logger,
-            mac_scartata,
+            scartata,
         }
     }
 
@@ -628,10 +642,10 @@ impl Importazione {
             (Some(z), origine) => format!(
                 "Inizio: {} - {}.",
                 z.strftime("%d/%m/%Y %H:%M:%S"),
-                if origine == Some(Origine::Mano) {
-                    "ora inserita a mano"
-                } else {
-                    "ora presa dall'ora del Mac"
+                match origine {
+                    Some(Origine::Mano) => "ora inserita a mano",
+                    Some(Origine::Ntp) => "ora presa da internet",
+                    _ => "ora presa dall'ora del Mac",
                 }
             ),
             _ if logger.campioni.is_empty() => "Nessun campione: non ha un'ora.".into(),
@@ -647,11 +661,12 @@ impl Importazione {
         }
         if let Some(ms) = logger
             .scostamento_ms
-            .filter(|_| a.origine == Some(Origine::Mac))
+            .filter(|_| a.origine.is_some_and(|o| o != Origine::Mano))
         {
             note.push(format!(
-                "L'ora del Mac è stata ricevuta più volte. Usiamo la prima; l'ultima differisce \
-                 di {} secondi.",
+                "{} è stata ricevuta più volte. Usiamo la prima; l'ultima differisce di {} \
+                 secondi.",
+                a.fonte(),
                 format!("{:.1}", ms.unsigned_abs() as f64 / 1000.0).replace('.', ",")
             ));
         }
@@ -681,8 +696,8 @@ impl Importazione {
                 .avvisi
                 .iter()
                 .cloned()
-                .chain(a.mac_scartata.map(|motivo| {
-                    format!("L'ora del Mac non è credibile ({motivo}): scrivila tu.")
+                .chain(a.scartata.map(|motivo| {
+                    format!("{} non è credibile ({motivo}): scrivila tu.", a.fonte())
                 }))
                 .collect(),
             file: logger

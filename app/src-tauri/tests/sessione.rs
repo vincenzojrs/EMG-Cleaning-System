@@ -262,6 +262,7 @@ fn il_nome_cambia_con_le_ore_di_tutte_le_accensioni() {
     for (inizio, origine) in [
         (Some(1_768_520_000_001), Some(Origine::Mac)),
         (Some(1_768_520_000_000), Some(Origine::Mano)),
+        (Some(1_768_520_000_000), Some(Origine::Ntp)),
         (None, None),
     ] {
         let mut altra = s.clone();

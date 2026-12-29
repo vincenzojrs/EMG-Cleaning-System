@@ -24,6 +24,7 @@ pub struct Originale {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Origine {
+    Ntp,
     Mac,
     Mano,
 }
@@ -105,6 +106,7 @@ impl Sessione {
         accensioni.sort_by(|a, b| a.file.cmp(&b.file));
         for a in accensioni {
             let origine = match a.origine {
+                Some(Origine::Ntp) => "ntp",
                 Some(Origine::Mac) => "mac",
                 Some(Origine::Mano) => "mano",
                 None => "null",
