@@ -5,6 +5,7 @@
   "identifier": "org.emgcleaning.emgpap",
   "build": { "frontendDist": "../ui" },
   "app": {
+    "withGlobalTauri": true,
     "windows": [{ "title": "EMGPAP", "width": 1120, "height": 760, "minWidth": 900, "minHeight": 600 }],
     "security": { "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost" }
   },

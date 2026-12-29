@@ -4,27 +4,102 @@
   <meta charset="utf-8">
   <title>EMGPAP</title>
   <link rel="stylesheet" href="style.css">
+  <script src="importazione.js" defer></script>
 </head>
 <body class="ap">
   <aside>
     <p class="ap-nome">EMGPAP</p>
     <nav aria-label="Aree">
-      <button type="button" disabled>Importazione</button>
-      <button type="button" disabled>Consultazione</button>
-      <button type="button" disabled>Revisione</button>
-      <button type="button" disabled>Esportazione</button>
+      <button type="button" aria-current="page">Importazione</button>
+      <button type="button" disabled data-spento>Consultazione</button>
+      <button type="button" disabled data-spento>Revisione</button>
+      <button type="button" disabled data-spento>Esportazione</button>
     </nav>
     <section class="ap-scheda" aria-labelledby="titolo-sessione">
       <h2 id="titolo-sessione">Sessione aperta</h2>
-      <p class="ap-nota">Nessuna sessione aperta</p>
+      <p class="ap-nota" id="nessuna">Nessuna sessione aperta</p>
+      <div id="aperta" hidden>
+        <p id="aperta-titolo"></p>
+        <p id="aperta-inizio"></p>
+        <p id="aperta-durata"></p>
+        <button type="button" class="ap-btn" id="chiudi">Chiudi sessione</button>
+      </div>
     </section>
+    <div class="piede">
+      <p class="ap-nota">La versione per Windows viene solo compilata: non è stata provata.</p>
+      <p class="ap-nota">Non è per diagnosi.</p>
+    </div>
   </aside>
 
   <main>
-    <h1 class="ap-titolo">App in sviluppo</h1>
-    <p>Per ora non ci sono funzioni: le quattro viste si attiveranno nelle prossime versioni.</p>
-    <p class="ap-avviso">La versione per Windows viene solo compilata: non è stata provata.</p>
-    <p class="ap-nota">Non è per diagnosi.</p>
+    <div class="ap-errore" id="errore" role="alert" hidden></div>
+    <p class="ap-nota" id="attesa" role="status" hidden>Un momento: sto lavorando sui file.</p>
+
+    <section id="vuoto" aria-labelledby="titolo-vuoto">
+      <h1 class="ap-titolo" id="titolo-vuoto" tabindex="-1">Importazione</h1>
+      <div class="ap-scheda">
+        <p>Scegli i file della notte presi dalla scheda microSD dell'apparecchio. Si chiamano EMG seguito da tre cifre, per esempio EMG012.CSV.</p>
+        <p>Ti proponiamo noi come riunirli; prima di salvare controlli tu.</p>
+        <button type="button" class="ap-btn ap-btn--principale" data-scegli>Scegli i file...</button>
+      </div>
+    </section>
+
+    <section id="proposta" aria-labelledby="titolo-proposta" hidden>
+      <h1 class="ap-titolo" id="titolo-proposta" tabindex="-1">Controlla la proposta</h1>
+      <p id="riassunto"></p>
+      <div class="ap-avviso" id="rifiutati" hidden>
+        <h2 class="ap-sezione">File non letti</h2>
+        <ul id="elenco-rifiutati"></ul>
+      </div>
+      <div class="gruppo" id="registrazioni"></div>
+      <div class="ap-scheda" id="esclusi" hidden>
+        <h2 class="ap-sezione">Non importati</h2>
+        <div class="scorre" id="tabella-esclusi"></div>
+      </div>
+      <p id="conclusione"></p>
+      <p class="ap-avviso" id="blocco" hidden></p>
+      <div class="ap-comandi">
+        <button type="button" class="ap-btn ap-btn--principale" id="crea">Crea sessioni</button>
+        <button type="button" class="ap-btn" data-scegli>Scegli altri file</button>
+      </div>
+    </section>
+
+    <section id="ora" aria-labelledby="titolo-ora" hidden>
+      <h1 class="ap-titolo" id="titolo-ora" tabindex="-1">A che ora è iniziata?</h1>
+      <p id="domanda"></p>
+      <form class="ap-scheda" id="modulo">
+        <h2 class="ap-sezione" id="di-quale"></h2>
+        <ul id="file-ora"></ul>
+        <div class="ap-comandi">
+          <label class="ap-campo">Data di inizio <input type="date" id="data"></label>
+          <label class="ap-campo">Ora di inizio <input type="time" step="1" id="orario"></label>
+        </div>
+        <p class="ap-nota">La sessione sarà segnata come "ora inserita a mano".</p>
+        <div class="ap-comandi" id="doppia" hidden>
+          <button type="button" class="ap-btn" data-quale="prima">La prima volta</button>
+          <button type="button" class="ap-btn" data-quale="seconda">La seconda volta</button>
+        </div>
+        <div class="ap-comandi">
+          <button type="submit" class="ap-btn ap-btn--principale">Conferma l'ora</button>
+          <button type="button" class="ap-btn" id="indietro">Indietro</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="fatto" aria-labelledby="titolo-fatto" hidden>
+      <h1 class="ap-titolo" id="titolo-fatto" tabindex="-1">Sessioni create</h1>
+      <div class="ap-scheda">
+        <div class="scorre" id="tabella-fatte"></div>
+        <p id="copiati">I file originali sono stati copiati nelle cartelle senza modifiche.</p>
+        <p class="ap-nota">Il nome della cartella usa l'ora universale (UTC); nell'app vedi l'ora locale.</p>
+      </div>
+      <button type="button" class="ap-btn" data-scegli>Scegli altri file</button>
+    </section>
+
+    <div class="ap-comandi" id="destinazione">
+      <p class="ap-nota" id="cartella"></p>
+      <button type="button" class="ap-btn" id="cambia">Cambia cartella</button>
+    </div>
   </main>
 </body>
 </html>
