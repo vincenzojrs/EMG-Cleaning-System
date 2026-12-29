@@ -2,7 +2,7 @@
 mod sintetico;
 
 use emgpap::consultazione::{Campo, Consultazione, Genere, Grafico, Note, Rifiuto, Voce};
-use emgpap::contrazioni::{Esito as Parere, Tipo};
+use emgpap::contrazioni::{Esito as Parere, Regola, Tipo};
 use emgpap::importazione::Quale;
 use emgpap::sessione::{crea, impronta, Accensione, Esito, Originale, Origine, Sessione};
 use jiff::tz::TimeZone;
@@ -1809,4 +1809,151 @@ fn con_le_decisioni_rovinate_la_notte_si_apre_e_il_file_resta() {
         assert!(c.decidi(&[serie()], Some(Parere::Confermata)).is_err());
         assert_eq!(fs::read_to_string(&file).unwrap(), rovinato);
     }
+}
+
+fn regola(c: &Consultazione) -> Regola {
+    c.regola().unwrap().regola
+}
+
+fn in_elenco(c: &Consultazione, dir: &Path) -> String {
+    c.elenco(dir.parent()).sessioni[0].contrazioni.clone()
+}
+
+#[test]
+fn la_regola_cambiata_vale_per_la_notte_e_le_scartate_non_tornano() {
+    let (mut c, dir) = contratta("contr_regola");
+    assert_eq!(regola(&c), Regola::default());
+    c.decidi(&[stretta()], Some(Parere::Scartata)).unwrap();
+    c.decidi(&[mista()], Some(Parere::Confermata)).unwrap();
+    // Con almeno 4 scatti la serie di 3 non è più una proposta.
+    let quattro = Regola {
+        scatti_minimi: 4,
+        ..Regola::default()
+    };
+    let voci = c.salva_regola(quattro).unwrap();
+    assert_eq!((voci.da_rivedere, voci.confermate), (0, 1));
+    assert_eq!(scritto(&dir)["da_rivedere"], 0);
+    riapri(&mut c, &dir);
+    assert_eq!(regola(&c), quattro);
+    // Con la soglia oltre il segnale non si propone nulla, ma le decise restano.
+    let alta = Regola {
+        soglia_riposo: 40.0,
+        ..Regola::default()
+    };
+    c.salva_regola(alta).unwrap();
+    assert_eq!(contrazioni(&c).len(), 2);
+    // Ai valori di prima la scartata non ricompare come proposta.
+    c.salva_regola(Regola::default()).unwrap();
+    assert_eq!(
+        contrazioni(&c),
+        [
+            decisa("C1", "Da rivedere", serie()),
+            decisa("C2", "Scartata", stretta()),
+            decisa("C3", "Confermata", mista()),
+        ]
+    );
+    // I valori della tabella non si scrivono.
+    let json = fs::read_to_string(dir.join("sessione.json")).unwrap();
+    assert!(!json.contains("regola_contrazioni"), "{json}");
+}
+
+#[test]
+fn con_la_prova_vale_la_soglia_in_percentuale_e_le_scartate_non_tornano() {
+    let (mut c, _) = contratta("contr_prova");
+    c.decidi(&[stretta()], Some(Parere::Scartata)).unwrap();
+    let alta = Regola {
+        soglia_riposo: 40.0,
+        ..Regola::default()
+    };
+    assert_eq!(c.salva_regola(alta).unwrap().da_rivedere, 0);
+    assert!(!c.regola().unwrap().massimo);
+    // 100 mV sopra il riposo sono il 100 % del massimo: oltre il 10 %.
+    c.salva_prova(&[stretta()]).unwrap();
+    assert!(c.regola().unwrap().massimo);
+    let voci = c.voci().unwrap();
+    assert_eq!(voci.da_rivedere, 2);
+    assert_eq!(
+        voci.voci[0].dettaglio,
+        "Serie di scatti, picco 100 % del massimo"
+    );
+    assert_eq!(contrazioni(&c)[1], decisa("C2", "Scartata", stretta()));
+}
+
+#[test]
+fn una_regola_che_non_vale_o_non_si_scrive_non_cambia_nulla() {
+    let (mut c, dir) = contratta("contr_regola_no");
+    let file = dir.join("sessione.json");
+    let prima = fs::read_to_string(&file).unwrap();
+    for storta in [
+        Regola {
+            scatto_minimo_s: 0.0,
+            ..Regola::default()
+        },
+        Regola {
+            scatto_massimo_s: 0.1,
+            ..Regola::default()
+        },
+        Regola {
+            scatti_minimi: 0,
+            ..Regola::default()
+        },
+        Regola {
+            pausa_massima_s: f64::NAN,
+            ..Regola::default()
+        },
+        Regola {
+            soglia_massimo: -1.0,
+            ..Regola::default()
+        },
+    ] {
+        assert!(c.salva_regola(storta).is_err(), "{storta:?}");
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), prima);
+    let quattro = Regola {
+        scatti_minimi: 4,
+        ..Regola::default()
+    };
+    fs::write(&file, format!("{prima} ")).unwrap();
+    let errore = c.salva_regola(quattro).unwrap_err();
+    assert!(errore.contains("cambiato sul disco"), "{errore}");
+    assert_eq!((regola(&c), contrazioni(&c).len()), (Regola::default(), 3));
+
+    // Un campo illeggibile: si apre con i valori della tabella, lo si dice e resta.
+    let mut json: serde_json::Value = serde_json::from_str(&prima).unwrap();
+    json["regola_contrazioni"] = serde_json::json!({"scatti_minimi": "tanti"});
+    fs::write(&file, json.to_string()).unwrap();
+    riapri(&mut c, &dir);
+    let salvata = c.regola().unwrap();
+    assert!(salvata.guasto.unwrap().contains("regola_contrazioni"));
+    assert_eq!(
+        (salvata.regola, contrazioni(&c).len()),
+        (Regola::default(), 3)
+    );
+    assert!(c.salva_regola(quattro).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), json.to_string());
+    // La prova si salva lo stesso e il campo resta.
+    c.salva_prova(&[stretta()]).unwrap();
+    let dopo = fs::read_to_string(&file).unwrap();
+    assert!(dopo.contains("\"tanti\""), "{dopo}");
+}
+
+#[test]
+fn l_elenco_dice_le_contrazioni_senza_analizzare_le_notti() {
+    let prova = cartella_di_prova("contr_elenco");
+    let sessioni = prova.join("sessioni");
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_attivi(&ATTIVI));
+    let dir = sessioni.join(&nome);
+    let mut c = roma();
+    assert_eq!(in_elenco(&c, &dir), "Da aprire");
+    c.apri(&sessioni, &nome).unwrap();
+    assert_eq!(in_elenco(&c, &dir), "3 da rivedere");
+    c.decidi(&[serie()], Some(Parere::Confermata)).unwrap();
+    c.decidi(&[stretta(), mista()], Some(Parere::Scartata))
+        .unwrap();
+    assert_eq!(in_elenco(&c, &dir), "1 confermata");
+    c.decidi(&[serie()], None).unwrap();
+    c.decidi(&[serie()], Some(Parere::Scartata)).unwrap();
+    assert_eq!(in_elenco(&c, &dir), "0 confermate");
+    fs::write(dir.join("decisioni.json"), "{").unwrap();
+    assert_eq!(in_elenco(&c, &dir), "-");
 }

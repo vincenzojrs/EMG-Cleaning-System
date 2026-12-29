@@ -6,7 +6,7 @@ use crate::difetti::{self, Difetto, Punto, Riposo, Tipo};
 use crate::importazione::{durata, titolo, Quale};
 use crate::logger::{scarto_ms, Campione, MARGINE_ORA};
 use crate::normalizza::{self, Metodo};
-use crate::sessione::{self, Letta, Origine, Prova, Sessione};
+use crate::sessione::{self, Letta, Origine, Prova, RegolaLetta, Sessione};
 use jiff::civil::Time;
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ZonedDateTime};
@@ -41,6 +41,8 @@ pub struct Riga {
     pub ora_a_mano: bool,
     /// Il metodo del normalizzato, da ciò che è salvato; "-" se non si può aprire.
     pub normalizzazione: &'static str,
+    /// "3 da rivedere", "2 confermate", "Da aprire"; "-" se non si sa.
+    pub contrazioni: String,
     /// Perché non si può aprire.
     pub motivo: Option<String>,
     pub aperta: bool,
@@ -121,6 +123,16 @@ pub struct Normalizzato {
 pub struct ProvaSalvata {
     pub tratti: Vec<(i64, i64)>,
     /// Perché non si possono leggere né modificare.
+    pub guasto: Option<&'static str>,
+}
+
+/// La regola della notte aperta.
+#[derive(Debug, Serialize)]
+pub struct RegolaSalvata {
+    pub regola: Regola,
+    /// Quale soglia vale: quella sul massimo, se la prova è in uso.
+    pub massimo: bool,
+    /// Perché quella salvata non si può leggere né modificare.
     pub guasto: Option<&'static str>,
 }
 
@@ -262,7 +274,7 @@ struct Notte {
     decisioni: Decisioni,
     /// Ciò che la regola propone, decisioni comprese: cambia con la prova e con la regola.
     proposte: Vec<Episodio>,
-    regola: Regola,
+    regola: RegolaLetta,
     difetti: Vec<Difetto>,
     /// Quali punti stanno fuori dai difetti.
     buoni: Vec<bool>,
@@ -580,12 +592,13 @@ impl Notte {
 
     fn proponi(&mut self) {
         let (metodo, divisore) = self.metodo;
+        let regola = self.regola.unwrap_or_default();
         let soglia = match metodo {
-            Metodo::Riposo => self.regola.soglia_riposo,
-            Metodo::Massimo => self.regola.soglia_massimo,
+            Metodo::Riposo => regola.soglia_riposo,
+            Metodo::Massimo => regola.soglia_massimo,
         };
         self.proposte =
-            contrazioni::proposte(&self.punti, &self.corretti, divisore, soglia, &self.regola);
+            contrazioni::proposte(&self.punti, &self.corretti, divisore, soglia, &regola);
     }
 
     /// Le righe delle contrazioni con il loro numero.
@@ -881,6 +894,7 @@ impl Notte {
             sessione,
             unite,
             prova,
+            regola,
             testo,
         } = letta;
         let mut campioni: Vec<(i64, usize, Campione)> = Vec::new();
@@ -975,7 +989,7 @@ impl Notte {
             annotazioni: Annotazioni::leggi(&cartella),
             decisioni: Decisioni::leggi(&cartella),
             proposte: Vec::new(),
-            regola: Regola::default(),
+            regola,
             cartella,
             aperta,
             nome_fuso: riconosciuto(&sessione.fuso).and(Some(sessione.fuso)),
@@ -1043,6 +1057,10 @@ impl Consultazione {
                     .is_some_and(|n| n.cartella == cartella.join(&voce.nome));
                 let (mut riga, motivo) = (None, voce.sessione.as_ref().err().cloned());
                 let mut ora_a_mano = false;
+                let contrazioni = match motivo {
+                    Some(_) => "-".into(),
+                    None => contrazioni::riassunto(&cartella.join(&voce.nome)),
+                };
                 let normalizzazione = match &voce.prova {
                     _ if motivo.is_some() => "-",
                     Ok(tratti) if !tratti.is_empty() => "% del massimo",
@@ -1073,6 +1091,7 @@ impl Consultazione {
                     durata: riga.durata,
                     ora_a_mano,
                     normalizzazione,
+                    contrazioni,
                     motivo,
                     aperta: aperta_qui,
                 }
@@ -1207,6 +1226,25 @@ impl Consultazione {
     ) -> Result<Voci, String> {
         let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
         notte.decisioni.decidi(&notte.proposte, intervalli, esito)?;
+        Ok(notte.voci())
+    }
+
+    pub fn regola(&self) -> Result<RegolaSalvata, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        Ok(RegolaSalvata {
+            regola: notte.regola.unwrap_or_default(),
+            massimo: notte.metodo.0 == Metodo::Massimo,
+            guasto: notte.regola.err(),
+        })
+    }
+
+    /// Salva la regola di questa notte e rifà le proposte. Le decisioni restano.
+    pub fn salva_regola(&mut self, regola: Regola) -> Result<Voci, String> {
+        let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
+        notte.scritto = sessione::scrivi_regola(&notte.cartella, &notte.scritto, &regola)?;
+        notte.regola = Ok(regola);
+        notte.proponi();
+        notte.decisioni.ricorda(&notte.proposte);
         Ok(notte.voci())
     }
 

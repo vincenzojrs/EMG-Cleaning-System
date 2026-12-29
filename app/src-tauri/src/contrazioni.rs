@@ -21,7 +21,8 @@ const SPARITA: &str = "Questa contrazione non c'è più: ricontrolla la tabella.
 /// Un calo più breve non interrompe uno scatto o una stretta.
 const CALO_MS: i64 = 100;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// I valori modificabili; quelli predefiniti e le loro fonti sono nel README dell'app.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Regola {
     pub scatto_minimo_s: f64,
     pub scatto_massimo_s: f64,
@@ -44,6 +45,26 @@ impl Default for Regola {
             pausa_massima_s: 3.0,
             soglia_riposo: 3.0,
             soglia_massimo: 10.0,
+        }
+    }
+}
+
+impl Regola {
+    pub fn controlla(&self) -> Result<(), &'static str> {
+        let positivi = [
+            self.scatto_minimo_s,
+            self.scatto_massimo_s,
+            self.stretta_oltre_s,
+            self.pausa_massima_s,
+            self.soglia_riposo,
+            self.soglia_massimo,
+        ];
+        if positivi.iter().any(|v| !v.is_finite() || *v <= 0.0) || self.scatti_minimi == 0 {
+            Err("Tutti i valori devono essere numeri maggiori di zero.")
+        } else if self.scatto_massimo_s < self.scatto_minimo_s {
+            Err("La durata massima di uno scatto è più corta di quella minima.")
+        } else {
+            Ok(())
         }
     }
 }
@@ -206,6 +227,23 @@ fn unite(prese: &[Decisione], proposte: &[Episodio]) -> Vec<Contrazione> {
 
 fn da_rivedere(tutte: &[Contrazione]) -> u64 {
     tutte.iter().filter(|(_, esito)| esito.is_none()).count() as u64
+}
+
+/// La colonna "Contrazioni" dell'elenco: si legge soltanto ciò che è stato ricordato.
+pub fn riassunto(sessione: &Path) -> String {
+    let decisioni = Decisioni::leggi(sessione);
+    if decisioni.guasto.is_some() {
+        return "-".into();
+    }
+    let confermata = |d: &&Decisione| d.esito == Esito::Confermata;
+    match decisioni.json["da_rivedere"].as_u64() {
+        None => "Da aprire".into(),
+        Some(0) => match decisioni.prese.iter().filter(confermata).count() {
+            1 => "1 confermata".into(),
+            n => format!("{n} confermate"),
+        },
+        Some(n) => format!("{n} da rivedere"),
+    }
 }
 
 /// Le decisioni di una sessione. Il file si riscrive solo se sul disco è ancora quello letto.

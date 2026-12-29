@@ -3,8 +3,9 @@
 
 use emgpap::cartella;
 use emgpap::consultazione::{
-    Consultazione, Dati, Elenco, Grafico, ProvaSalvata, Rifiuto, Valore, Voci,
+    Consultazione, Dati, Elenco, Grafico, ProvaSalvata, RegolaSalvata, Rifiuto, Valore, Voci,
 };
+use emgpap::contrazioni::{Esito, Regola};
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
 use jiff::{tz::TimeZone, Timestamp};
 use std::path::PathBuf;
@@ -201,6 +202,25 @@ fn salva_prova(handle: AppHandle, tratti: Vec<(i64, i64)>) -> Result<(), String>
 }
 
 #[tauri::command(async)]
+fn decidi(
+    handle: AppHandle,
+    intervalli: Vec<(i64, i64)>,
+    esito: Option<Esito>,
+) -> Result<Voci, String> {
+    consultazione(&handle).decidi(&intervalli, esito)
+}
+
+#[tauri::command(async)]
+fn regola(handle: AppHandle) -> Result<RegolaSalvata, String> {
+    consultazione(&handle).regola()
+}
+
+#[tauri::command(async)]
+fn salva_regola(handle: AppHandle, regola: Regola) -> Result<Voci, String> {
+    consultazione(&handle).salva_regola(regola)
+}
+
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)] // i campi del modulo, uno per uno
 fn salva_nota(
     handle: AppHandle,
@@ -246,7 +266,10 @@ fn main() {
             controlla_tratto,
             salva_prova,
             salva_nota,
-            rimuovi_nota
+            rimuovi_nota,
+            decidi,
+            regola,
+            salva_regola
         ]);
     // Il menu predefinito di macOS è in inglese e ha voci che qui non farebbero nulla.
     #[cfg(target_os = "macos")]
