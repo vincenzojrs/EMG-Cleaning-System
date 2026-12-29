@@ -176,11 +176,11 @@ fn buco_tra_i_file_e_nomi_in_ordine_inverso() {
     let primo = letto("EMG007.CSV", &file(1, 1, 0..300));
     let terzo = letto("EMG003.CSV", &file(1, 1, 60_000..60_300));
     let secondo = letto("EMG002.CSV", &file(1, 1, 30_000..30_300));
-    let a = una(&[&secondo, &terzo, &primo]);
-    assert_eq!(a.campioni.len(), 900);
-    assert_eq!(a.campioni[300].campione, 30_000);
-    assert!(a.campioni.windows(2).all(|c| c[0].campione < c[1].campione));
-    assert_eq!(a.doppioni_identici, 0);
+    // Nessun campione ripetuto: causa e tempi non bastano, restano tre accensioni.
+    let a = ricomponi(&[&secondo, &terzo, &primo]);
+    let inizi: Vec<u32> = a.iter().map(|a| a.campioni[0].campione).collect();
+    assert_eq!(inizi, [30_000, 60_000, 0]);
+    assert!(a.iter().all(|a| a.campioni.len() == 300));
 }
 
 #[test]
@@ -221,7 +221,7 @@ fn una_ripartenza_con_causa_o_tempi_diversi_non_si_unisce() {
         letto("EMG001.CSV", &testo)
     };
     assert_eq!(ricomponi(&[&primo, &tempi(1001)]).len(), 2);
-    assert_eq!(ricomponi(&[&primo, &tempi(1000)]).len(), 1);
+    assert_eq!(ricomponi(&[&primo, &tempi(1000)]).len(), 2);
 }
 
 #[test]
@@ -233,10 +233,11 @@ fn tra_due_accensioni_uguali_vale_quella_che_il_file_ripete() {
     let a = ricomponi(&[&prima, &dopo, &ripresa]);
     assert_eq!(a.len(), 2);
     assert_eq!((a[0].campioni.len(), a[0].doppioni_identici), (900, 50));
-    // Senza campioni in comune, vale l'accensione che finisce più vicino.
+    // Senza campioni in comune non si indovina: la ripresa resta a sé.
     let ripresa = letto("EMG002.CSV", &file(1, 5, 620..900));
     let a = ricomponi(&[&prima, &dopo, &ripresa]);
-    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (880, 560));
+    let lunghezze: Vec<usize> = a.iter().map(|a| a.campioni.len()).collect();
+    assert_eq!(lunghezze, [600, 560, 280]);
 }
 
 #[test]
@@ -412,7 +413,13 @@ fn evento_scritto_nel_file_prima_del_suo_campione() {
         "EMG000.CSV",
         &(file(1, 1, 0..300) + &evento("marcatore", 300, 0)),
     );
+    // Senza campioni ripetuti l'evento resta col suo indice nel file in cui è scritto.
     let secondo = letto("EMG001.CSV", &file(1, 1, 300..600));
+    let a = ricomponi(&[&primo, &secondo]);
+    assert_eq!(a.len(), 2);
+    assert_eq!(marcatori(&a[0]), [300]);
+    // Con un campione ripetuto l'evento si trova sul suo campione.
+    let secondo = letto("EMG001.CSV", &file(1, 1, 299..600));
     let a = una(&[&primo, &secondo]);
     assert_eq!(marcatori(&a), [300]);
     assert_eq!(a.campioni.len(), 600);
@@ -474,18 +481,22 @@ fn ripresa_con_campioni_in_maggioranza_diversi_non_si_unisce() {
     let seconda = letto("EMG001.CSV", &file(2, 1, 0..1000));
     let ripresa = letto("EMG002.CSV", &file(2, 1, 2000..3000));
     let a = ricomponi(&[&prima, &seconda, &ripresa]);
+    // Non ripete nulla della seconda notte: resta a sé.
+    let lunghezze: Vec<usize> = a.iter().map(|a| a.campioni.len()).collect();
+    assert_eq!(lunghezze, [2050, 1000, 1000]);
+    // Con un blocco ripetuto va alla seconda notte, non alla prima.
+    let ripresa = letto("EMG002.CSV", &file(2, 1, 950..3000));
+    let a = ricomponi(&[&prima, &seconda, &ripresa]);
     assert_eq!(a.len(), 2);
-    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (2050, 2000));
+    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (2050, 3000));
     assert_eq!(a[0].doppioni_diversi + a[1].doppioni_diversi, 0);
 }
 
 #[test]
-fn unione_senza_campioni_ripetuti_avvisa_che_e_dedotta() {
+fn senza_campioni_ripetuti_non_si_unisce() {
     let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
     let dopo_un_buco = letto("EMG001.CSV", &file(1, 1, 1000..1300));
-    let a = una(&[&primo, &dopo_un_buco]);
-    assert_eq!(a.avvisi.len(), 1, "{:?}", a.avvisi);
-    assert!(a.avvisi[0].contains("EMG001.CSV") && a.avvisi[0].contains("dedotta"));
+    assert_eq!(ricomponi(&[&primo, &dopo_un_buco]).len(), 2);
     // Con un campione ripetuto identico l'unione è provata.
     let ripresa = letto("EMG001.CSV", &file(1, 1, 299..600));
     assert!(una(&[&primo, &ripresa]).avvisi.is_empty());
