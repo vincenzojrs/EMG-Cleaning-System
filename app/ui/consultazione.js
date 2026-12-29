@@ -83,12 +83,15 @@ const vistaGrafico = {};
   /* Rilegge la cartella. `fuoco`: porta il fuoco al titolo della schermata che compare. */
   async function aggiornaElenco(fuoco) {
     const mia = ++richiestaElenco;
+    /* Le righe di prima non valgono più: finché non arrivano le nuove non si possono premere. */
+    sessioni = null;
+    mostra();
     let letto;
     try {
       letto = await invoke("elenco");
     } catch (e) {
-      mostraErrore(`Qualcosa non ha funzionato: ${e}`);
-      return;
+      /* L'elenco si mostra senza righe: "Importa" resta a portata. */
+      letto = { sessioni: [], errore: `Qualcosa non ha funzionato: ${e}` };
     }
     if (mia !== richiestaElenco) return;
     sessioni = letto;
@@ -106,7 +109,6 @@ const vistaGrafico = {};
     inImporta = false;
     inGrafico = false;
     mostraErrore(null);
-    mostra();
     aggiornaElenco(true);
   }
 

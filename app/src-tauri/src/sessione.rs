@@ -281,7 +281,7 @@ pub type Prova = Result<Vec<(i64, i64)>, &'static str>;
 const PROVA: &str = "prova_massimo";
 const PROVA_ILLEGGIBILE: &str =
     "Il campo prova_massimo di sessione.json non si legge: non lo sovrascrivo.";
-const CAMBIATA: &str = "sessione.json è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Riapri la sessione in Consultazione.";
+const CAMBIATA: &str = "sessione.json è cambiato sul disco dopo l'apertura: non lo sovrascrivo. Chiudi la sessione e riaprila.";
 const PROVA_NON_SCRITTA: &str = "Non riesco a scrivere sessione.json. I tratti scelti restano a schermo: controlla spazio e permessi, poi riprova.";
 
 fn prova(json: &serde_json::Value) -> Prova {
