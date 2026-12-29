@@ -159,6 +159,8 @@ fn causa(e: &Evento) -> Option<u32> {
 /// I campioni di una sola accensione dell'ESP32, riuniti da uno o più file.
 #[derive(Debug)]
 pub struct Accensione {
+    /// I nomi dei file uniti, nell'ordine in cui il logger li ha scritti.
+    pub file: Vec<String>,
     pub campioni: Vec<Campione>,
     pub eventi: Vec<Evento>,
     pub causa: Option<u32>,
@@ -410,6 +412,7 @@ fn unisci(file: &[&FileLogger]) -> Accensione {
     let scostamento = inizi.next_back().zip(primo_inizio).map(|(u, p)| u - p);
 
     Accensione {
+        file: file.iter().map(|f| f.nome.clone()).collect(),
         inizio_ms: primo_inizio,
         scostamento_ms: scostamento,
         campioni,
