@@ -2,7 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use emgpap::cartella;
-use emgpap::consultazione::{Ampiezza, Consultazione, Elenco, Grafico, Note, Rifiuto};
+use emgpap::consultazione::{Ampiezza, Consultazione, Elenco, Grafico, Note, Rifiuto, RigaDifetto};
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
 use jiff::{tz::TimeZone, Timestamp};
 use std::path::PathBuf;
@@ -170,6 +170,11 @@ fn grafico(
 }
 
 #[tauri::command(async)]
+fn difetti(handle: AppHandle) -> Result<Vec<RigaDifetto>, String> {
+    consultazione(&handle).difetti()
+}
+
+#[tauri::command(async)]
 fn note(handle: AppHandle) -> Result<Note, String> {
     consultazione(&handle).note()
 }
@@ -213,6 +218,7 @@ fn main() {
             apri,
             riapri_creata,
             grafico,
+            difetti,
             note,
             salva_nota,
             rimuovi_nota

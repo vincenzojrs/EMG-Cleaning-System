@@ -860,3 +860,132 @@ fn ogni_apertura_riuscita_ha_un_numero_nuovo() {
     riapri(&mut c, &dir);
     assert_ne!(numero(&c), prima);
 }
+
+/// Due minuti a riposo con un salto a 20 s, gli elettrodi staccati da 60 a 90 s e il
+/// secondo da 100 a 101 s perso.
+fn con_difetti() -> Vec<Gruppo> {
+    let testo = valori((0..12_000).map(|i| match i {
+        2000 => 1700,
+        6000..9000 => 2750,
+        _ => 1380,
+    }));
+    let da = testo.find("\n10000,").unwrap() + 1;
+    let a = testo.find("\n10100,").unwrap() + 1;
+    let testo = testo[..da].to_string() + &testo[a..];
+    vec![un_file("EMG000.CSV", testo, INIZIO)]
+}
+
+#[test]
+fn la_tabella_dei_difetti_ha_tipo_ora_e_durata() {
+    let mut c = aperta("cons_difetti", &con_difetti());
+    let righe = c.difetti().unwrap();
+    let righe: Vec<_> = righe
+        .iter()
+        .map(|r| {
+            (
+                r.n.as_str(),
+                r.tipo.as_str(),
+                r.inizio.as_str(),
+                r.durata.as_str(),
+                r.inizio_ms - INIZIO,
+            )
+        })
+        .collect();
+    assert_eq!(
+        righe,
+        [
+            ("D1", "Salto isolato", "18:59:50", "un campione", 20_000),
+            ("D2", "Elettrodi staccati", "19:00:29", "32 s", 59_000),
+            ("D3", "Campioni persi", "19:01:10", "1 s", 100_000),
+        ]
+    );
+    c.chiudi();
+    assert!(c.difetti().is_err());
+    // Sotto il secondo, e la saturazione.
+    let testo = valori((0..3000).map(|i| if i == 1500 { 3 } else { 1380 }));
+    let c = aperta(
+        "cons_difetti_brevi",
+        &[un_file("EMG000.CSV", testo, INIZIO)],
+    );
+    let righe = c.difetti().unwrap();
+    let saturo = righe.iter().find(|r| r.tipo == "Saturazione").unwrap();
+    assert_eq!(saturo.durata, "meno di 1 s");
+}
+
+#[test]
+fn il_grafico_porta_i_difetti_in_vista_e_il_riposo() {
+    let c = aperta("cons_grafico_difetti", &con_difetti());
+    let in_vista = |g: &Grafico| -> Vec<(String, i64, Option<i64>)> {
+        g.difetti
+            .iter()
+            .map(|d| (d.n.clone(), d.da_ms - INIZIO, d.a_ms.map(|a| a - INIZIO)))
+            .collect()
+    };
+    let tutta = c.grafico(Ampiezza::Notte, None, 100).unwrap();
+    assert_eq!(
+        in_vista(&tutta),
+        [
+            ("D1".into(), 20_000, Some(20_010)),
+            ("D2".into(), 59_000, Some(91_000)),
+            ("D3".into(), 100_000, Some(101_000)),
+        ]
+    );
+    assert!(!tutta.riposo.is_empty() && tutta.riposo.len() <= 100);
+    assert!(tutta.riposo.iter().all(|p| p[1] == 1380.0));
+    // I punti del riposo stanno dove la curva ha campioni: i buchi restano buchi.
+    let ms: Vec<f64> = punti(&tutta).iter().map(|p| p[0]).collect();
+    assert_eq!(tutta.riposo.iter().map(|p| p[0]).collect::<Vec<_>>(), ms);
+    let dentro = c
+        .grafico(Ampiezza::Secondi, Some(INIZIO + 75_000), 1000)
+        .unwrap();
+    assert_eq!(in_vista(&dentro), [("D2".into(), 59_000, Some(91_000))]);
+    assert_eq!(dentro.riposo.len(), 1000);
+}
+
+#[test]
+fn la_scala_comprende_il_riposo() {
+    let c = aperta("cons_scala_riposo", &con_difetti());
+    let g = c
+        .grafico(Ampiezza::Secondi, Some(INIZIO + 75_000), 1000)
+        .unwrap();
+    assert!(g.scala[0] <= 1380 && g.scala[g.scala.len() - 1] >= 2750);
+}
+
+#[test]
+fn una_sessione_tutta_staccata_si_apre() {
+    let c = aperta(
+        "cons_staccata",
+        &[un_file("EMG000.CSV", valori([2750; 6000]), INIZIO)],
+    );
+    let righe = c.difetti().unwrap();
+    assert_eq!(righe.len(), 1);
+    assert_eq!(righe[0].tipo, "Elettrodi staccati");
+    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    assert!(g.riposo.is_empty() && !g.tratti.is_empty() && !g.scala.is_empty());
+}
+
+#[test]
+fn i_difetti_non_toccano_i_file() {
+    let prova = cartella_di_prova("cons_difetti_file");
+    let sessioni = prova.join("sessioni");
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_difetti());
+    let impronte = || -> Vec<(PathBuf, String)> {
+        let dir = sessioni.join(&nome);
+        let mut file: Vec<PathBuf> = [dir.clone(), dir.join("originali")]
+            .iter()
+            .flat_map(|d| fs::read_dir(d).unwrap())
+            .map(|f| f.unwrap().path())
+            .filter(|f| f.is_file())
+            .collect();
+        file.sort();
+        file.into_iter()
+            .map(|f| (f.clone(), impronta(&fs::read(f).unwrap())))
+            .collect()
+    };
+    let prima = impronte();
+    let mut c = roma();
+    c.apri(&sessioni, &nome).unwrap();
+    c.difetti().unwrap();
+    c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    assert_eq!(impronte(), prima);
+}
