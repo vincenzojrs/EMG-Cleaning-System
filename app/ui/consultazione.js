@@ -362,7 +362,7 @@ const vistaGrafico = {};
 
   const etichettaDifetto = (d) => (d.nome ? `${d.n} ${d.nome}` : d.n);
 
-  /* I due grafici hanno lo stesso asse del tempo, difetti, note, marcatori e punto scelto. */
+  /* I due grafici hanno lo stesso asse del tempo, difetti, note, marcatori e punto fissato. */
   function dipingi() {
     if (!grafico) return;
     const { scala, tratti, unita } = grafico.normalizzato;

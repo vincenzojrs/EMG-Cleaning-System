@@ -31,9 +31,9 @@ Le altre scelte approvate nel [README del wireframe](../wireframe/README.md) res
 
 ## Gesti
 
-- Trascinare su un grafico ingrandisce; con Maiusc sposta la vista. "Indietro" e "Avanti" spostano di mezza schermata.
-- Un clic fissa il punto: ora e valore restano fermi, e un pulsante propone di annotare lì. Il doppio clic apre una nota.
-- Esc libera il punto, poi torna alla notte intera. Le frecce spostano il punto, come oggi: servono anche per scegliere da tastiera.
+- Trascinare su un grafico ingrandisce; con Maiusc sposta la vista. "Indietro" e "Avanti" spostano dell'80 per cento della vista, "Annulla zoom" torna all'ingrandimento di prima.
+- Un clic fissa il punto: ora e valore restano fermi, e "Annota" apre la nota a quell'ora. Il doppio clic apre una nota.
+- Esc libera il punto, poi torna alla notte intera. Le frecce spostano la vista; Maiusc e frecce spostano il punto e Invio lo fissa, come in PolarPAP: serve anche per scegliere da tastiera.
 - Con una nota aperta, trascinare ne sceglie gli orari. Con la prova di massimo aperta, trascinare aggiunge un tratto.
 - Nella revisione, dopo "Conferma" o "Scarta" si passa alla contrazione successiva ancora da rivedere.
 
