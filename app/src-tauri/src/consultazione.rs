@@ -3,6 +3,7 @@
 use crate::annotazioni::Annotazioni;
 use crate::contrazioni::{self, Contrazione, Decisioni, Episodio, Esito, Regola};
 use crate::difetti::{self, Difetto, Punto, Riposo, Tipo};
+use crate::esportazione::{self, Contenuto, Pacchetto, Scelte};
 use crate::importazione::{durata, titolo, Quale};
 use crate::logger::{scarto_ms, Campione, MARGINE_ORA};
 use crate::normalizza::{self, Metodo};
@@ -1286,6 +1287,25 @@ impl Consultazione {
                 mv: p.mv,
                 normalizzato: notte.corretti[i].map(|c| f64::from(c) / notte.metodo.1),
             }))
+    }
+
+    /// Il pacchetto per Sleep Guardian, pronto da scrivere.
+    pub fn pacchetto(&self, _scelte: Scelte) -> Result<Pacchetto, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        let id = notte.cartella.file_name().unwrap_or_default();
+        let fuso = notte
+            .nome_fuso
+            .as_deref()
+            .or_else(|| notte.fuso.iana_name())
+            .ok_or("Il fuso orario del computer non ha un nome: non posso esportare.")?;
+        let inizio = notte.punti.first().map_or(0, |p| p.ms);
+        let nome = locale(&notte.fuso, inizio).strftime("%Y-%m-%d_%H%M%S_EMG_export");
+        let contenuto = Contenuto {
+            id: &id.to_string_lossy(),
+            fuso,
+            punti: &notte.punti,
+        };
+        esportazione::pacchetto(contenuto, nome.to_string())
     }
 
     /// `finestra` sono gli estremi chiesti, in qualsiasi ordine (`None`: la notte intera).
