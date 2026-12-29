@@ -137,6 +137,15 @@ Metodo sempre scritto; scarto in minuti e secondi con il segno (+ vuol dire orol
 2. Sul grafico i difetti sono fasce grigie numerate D1, D2..., con il numero in basso per non coprire quelli delle note.
 3. In più rispetto al disegno: la linea tratteggiata del riposo stimato, spiegata sotto il grafico. Fasce e linea si disegnano solo in Revisione.
 
+## Scelte di normalizzazione (EP-08)
+
+1. I due grafici stanno nello stesso riquadro, con lo stesso asse del tempo. I numeri dell'asse hanno "x" o "%".
+2. Il secondo grafico non ha fasce dei difetti, note né linea del riposo: nei difetti è vuoto.
+3. In Revisione sopra i grafici c'è se la prova è indicata, con "Indica la prova" o "Cambia i tratti".
+4. Scegliendo la prova i riquadri "Difetti" e "Note" e le note sul grafico si nascondono; restano le fasce dei difetti, che aiutano a scegliere.
+5. I tratti P1, P2... si disegnano solo mentre si scelgono, su entrambi i grafici. Un tratto che non vale si rifiuta appena scelta la fine.
+6. Uscendo dalla Revisione la scelta in corso resta; si perde cambiando o chiudendo la sessione.
+
 ## Punti aperti
 
 - Ora di fine di marcatori e note che non l'hanno, nel file eventi (EP-11).

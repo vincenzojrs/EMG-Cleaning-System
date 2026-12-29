@@ -1,6 +1,6 @@
 # App EMGPAP
 
-App Tauri 2 in sviluppo. Funzionano Importazione (si scelgono i file del logger e l'app crea una cartella per sessione), Consultazione (si riapre una sessione e si guarda il segnale) e, di Revisione, difetti e note. Esportazione è ancora disattivata.
+App Tauri 2 in sviluppo. Funzionano Importazione (si scelgono i file del logger e l'app crea una cartella per sessione), Consultazione (si riapre una sessione e si guardano il segnale originale e quello normalizzato) e, di Revisione, prova di massima stretta, difetti e note. Esportazione è ancora disattivata.
 
 ## Compilare e provare
 
@@ -27,7 +27,7 @@ cargo test --release --locked otto_ore -- --ignored --nocapture   # tempi su 8 o
 
 ## Consultazione
 
-1. L'elenco mostra le sessioni della cartella di lavoro, la più recente in alto, con inizio e durata. La durata si ricava dai primi e dagli ultimi 64 KB di ogni originale. Le cartelle nascoste ed estranee si ignorano; un `sessione.json` rovinato o di una versione più recente resta in elenco con il motivo, senza "Apri".
+1. L'elenco mostra le sessioni della cartella di lavoro, la più recente in alto, con inizio, durata e normalizzazione. La durata si ricava dai primi e dagli ultimi 64 KB di ogni originale. Le cartelle nascoste ed estranee si ignorano; un `sessione.json` rovinato o di una versione più recente resta in elenco con il motivo, senza "Apri".
 2. "Apri" ricalcola le impronte degli originali: se uno manca o è cambiato la sessione non si apre, e resta aperta quella di prima. L'unione dei file è quella scritta in `sessione.json`.
 3. Si vede il segnale originale in mV: notte intera, 10 minuti o 10 secondi. Un'ampiezza più lunga della notte è spenta. Il punto su cui ingrandire si sceglie con un clic o con le frecce (Inizio e Fine per i bordi); se non si vede vale il centro. "Indietro" e "Avanti" spostano di mezza schermata.
 4. Manca il segnale dove salta un indice `campione`, passano più di 15 ms o cambia l'accensione: la linea si interrompe e un avviso dice quanti tratti sono nel tratto visibile e quanto durano. Nelle viste lunghe ogni colonna di pixel mostra minimo e massimo, e un buco tutto dentro una colonna non si vede: c'è solo nell'avviso.
@@ -35,9 +35,25 @@ cargo test --release --locked otto_ore -- --ignored --nocapture   # tempi su 8 o
 
 La Consultazione non scrive nulla nelle cartelle di sessione.
 
+## Normalizzazione
+
+Sotto il grafico originale, in Consultazione e in Revisione, c'è il segnale normalizzato, con lo stesso asse del tempo, gli stessi marcatori e lo stesso punto scelto. Il metodo è sempre scritto nel titolo. Le regole (in `src/normalizza.rs`) sono provvisorie.
+
+| Cosa | Regola |
+|---|---|
+| Valore corretto | `mv - riposo`; vuoto nei difetti e senza riposo, mai zero; i negativi restano |
+| Volte il riposo (`x`) | corretto / unità. L'unità è la mediana dei corretti di tutta la notte (con un numero pari di valori, la più bassa delle due centrali), mai meno di 3 mV. 0 = riposo |
+| % del massimo volontario | 100 * corretto / massimo |
+| Massimo | la media più alta su 500 ms (50 campioni buoni di fila, senza buchi) dentro i tratti scelti |
+| Tratto rifiutato | senza 500 ms buoni di fila, o con media massima non positiva; l'app scrive il motivo |
+
+- In Revisione, "Indica la prova" (o "Cambia i tratti"): un clic sul grafico originale per l'inizio e uno per la fine, in qualsiasi ordine (da tastiera: Invio sul punto scelto). "Usa questi tratti" salva, "Annulla" lascia tutto com'era, salvare senza tratti toglie la prova. Finché non si salva il grafico normalizzato non cambia.
+- Un tratto salvato che non ha più 500 ms buoni (soglie cambiate) si ignora; se nessuno vale il metodo torna "volte il riposo". La colonna "Normalizzazione" dell'elenco guarda solo se la prova è salvata.
+- Senza riposo (nessun minuto con 30 s buoni) il grafico normalizzato è vuoto e dice perché.
+
 ## Revisione: difetti e riposo
 
-Lavora sulla sessione aperta; senza, porta a Consultazione. C'è il grafico originale (lo stesso di Consultazione) con i riquadri "Difetti" e "Note": contrazioni e parametri non ci sono ancora.
+Lavora sulla sessione aperta; senza, porta a Consultazione. Ci sono i grafici (gli stessi di Consultazione) con i riquadri "Difetti" e "Note": contrazioni e parametri non ci sono ancora.
 
 I difetti e il riposo si ricalcolano a ogni apertura: la cartella di sessione e gli originali restano com'erano. Le soglie sono fisse (in `src/difetti.rs`) e provvisorie.
 
@@ -59,7 +75,7 @@ I difetti e il riposo si ricalcolano a ogni apertura: la cartella di sessione e 
 3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. Clic sulla riga: il grafico va su quel punto a 10 minuti.
 4. "Rimuovi" chiede conferma.
 
-Di tutta la cartella di sessione, la Revisione riscrive solo `annotations.csv`.
+Di tutta la cartella di sessione, la Revisione riscrive solo `annotations.csv` e il campo `prova_massimo` di `sessione.json`.
 
 ## Cartella di sessione (versione 1)
 
@@ -82,8 +98,10 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - I nanosecondi sono testo. `inizio_unix_ns` della sessione è il primo tra quelli delle accensioni, elencate in ordine di inizio con quelle senza ora in fondo.
 - `origine_ora` è `ntp` (da internet), `mac` o `mano`. Per un'accensione senza campioni ora e origine sono `null`; `causa` è `null` se manca l'evento di avvio.
 - `file` è l'unione confermata: riaprendo la sessione non si ricalcola.
+- `prova_massimo` è facoltativo e `versione` resta 1: `[{"inizio_unix_ns":"...","fine_unix_ns":"..."}]`, intervalli semiaperti, in ordine di inizio. Senza tratti il campo non c'è.
+- Salvando la prova si riscrive solo quel campo: gli altri, anche sconosciuti, restano e il file si riordina in ordine alfabetico; in un campo sconosciuto, numeri decimali o interi molto lunghi possono essere riscritti con meno cifre. Si scrive solo se `sessione.json` è ancora quello letto, con file temporaneo e rinomina. Un `prova_massimo` illeggibile non impedisce di aprire: l'app lo dice, usa "volte il riposo" e non lo sovrascrive.
 - I marcatori restano negli originali, non si copiano in `annotations.csv`.
-- Chi in futuro riscriverà `sessione.json` deve conservare i campi che non conosce.
+- Chi riscrive `sessione.json` deve conservare i campi che non conosce.
 - La cartella si scrive accanto a quella finale con un nome nascosto e poi si rinomina. Ogni copia si confronta con l'impronta presa alla scelta, prima e dopo la scrittura.
 - Se una cartella con lo stesso nome c'è già non si tocca. L'app confronta solo `originali` e `accensioni` di `sessione.json` (fuso, versione e campi sconosciuti non contano) e, se coincidono, ricalcola le impronte dei file in `originali/`: dice "c'era già" solo se ci sono tutti e identici.
 - Se con più sessioni una fallisce, quelle complete restano e l'app dice quali sono.
@@ -117,7 +135,8 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Per passare una nota dalla prima alla seconda volta della stessa ora va rimossa e ricreata. Di un'ora esistita più di due volte (oltre 48 h) si scelgono solo le prime due.
 - Note troppo vicine sul grafico: si scrive il numero della prima; in tabella ci sono tutte.
 - Le note vanno su una sessione per volta e non si annulla una rimozione.
-- Il segnale normalizzato non c'è ancora.
+- La normalizzazione non è provata su strette massime vere. I valori possono superare il 100 % se i tratti scelti non sono i più forti.
+- Sulla notte intera un difetto più stretto di una colonna di pixel non interrompe la linea del normalizzato.
 - Gli elettrodi staccati si vedono nell'originale (circa 2750 mV) e allargano la scala.
 - Le soglie dei difetti non sono state provate su strette massime vere.
 - Un distacco parziale sotto 2500 mV passa per segnale buono.
