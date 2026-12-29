@@ -51,6 +51,9 @@ const vistaGrafico = {};
     $("rev-note").hidden = !(revisione && conSessione) || inProva;
     $("rev-prova").hidden = !inProva;
     $("prova-aiuto").hidden = !inProva;
+    /* Un testo nascosto si leggerebbe lo stesso: fuori dalla scelta il legame si toglie. */
+    if (inProva) tela.setAttribute("aria-describedby", "prova-aiuto");
+    else tela.removeAttribute("aria-describedby");
     $("prova-legenda").hidden = !inProva;
     $("prova-stato").hidden = !(revisione && conSessione) || inProva;
     $("rev-legenda").hidden = !revisione;
@@ -180,7 +183,8 @@ const vistaGrafico = {};
     tela.scrollIntoView({ block: "nearest" });
   };
   vistaGrafico.ricarica = () => carica(grafico ? mezzo() : null);
-  vistaGrafico.ora = (ms) => (grafico ? ora(ms, false) : "");
+  /* Con i decimi: un tratto di mezzo secondo non ha due ore uguali. */
+  vistaGrafico.ora = (ms) => (grafico ? ora(ms, true) : "");
   vistaGrafico.aggiorna = () => {
     mostra();
     if (grafico) disegnaGrafico();

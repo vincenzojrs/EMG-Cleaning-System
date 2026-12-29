@@ -211,13 +211,14 @@
     if (testo) $("prova-errore").scrollIntoView({ block: "nearest" });
   }
 
-  function mostraBozza() {
+  /* `annuncio`: ciò che è appena cambiato, letto dallo stato. L'errore si annuncia da sé. */
+  function mostraBozza(annuncio = "") {
     const righe = (bozza ?? []).map(([da, a], i) => {
       const togli = pulsante("Togli", `togli ${i}`, () => {
         if (attesa) return;
         bozza.splice(i, 1);
         erroreProva(null);
-        mostraBozza();
+        mostraBozza(`P${i + 1} tolto.`);
         $("prova-salva").focus();
       });
       togli.setAttribute("aria-label", `Togli P${i + 1}`);
@@ -225,8 +226,7 @@
     });
     $("tabella-tratti").replaceChildren(...(righe.length ? [tabella(["N.", "Inizio", "Fine", ""], righe)] : []));
     $("prova-nessuno").hidden = righe.length > 0;
-    $("prova-primo").hidden = primo === null;
-    $("prova-primo").textContent = primo === null ? "" : `Inizio scelto alle ${vistaGrafico.ora(primo)}: ora scegli la fine.`;
+    $("prova-primo").textContent = primo === null ? annuncio : `Inizio scelto alle ${vistaGrafico.ora(primo)}: ora scegli la fine.`;
     vistaGrafico.aggiorna();
   }
 
@@ -269,19 +269,21 @@
     const mia = bozza;
     primo = null;
     attesa = true;
+    let aggiunto = "";
     try {
       const tratto = await invoke("controlla_tratto", { uno, altro: ms });
       /* Annullata o di un'altra sessione: la risposta si scarta. */
       if (mia !== bozza) return;
       bozza.push(tratto);
       bozza.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      aggiunto = `P${bozza.indexOf(tratto) + 1} aggiunto.`;
     } catch (e) {
       if (mia !== bozza) return;
       erroreProva(String(e));
     } finally {
       attesa = false;
     }
-    mostraBozza();
+    mostraBozza(aggiunto);
   };
 
   $("prova-apri").addEventListener("click", () => {
@@ -290,6 +292,7 @@
     $("cons-grafico").focus();
   });
   $("prova-annulla").addEventListener("click", () => {
+    if (attesa) return;
     chiudiProva();
     $("prova-apri").focus();
   });
@@ -335,6 +338,7 @@
     primo = null;
     erroreProva(null);
     $("tabella-tratti").replaceChildren();
+    $("prova-primo").textContent = "";
     $("prova-testo").textContent = "";
     $("prova-apri").hidden = true;
     note = null;
