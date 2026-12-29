@@ -84,7 +84,7 @@ def riepiloga(righe):
     valide, escluse, inizio = [], 0, {}
     for epoca, tratto in tratti:
         zero = inizio.setdefault(epoca, tratto[0][0])
-        for i in range(0, len(tratto) - n + 1 if n > 1 else 0, n):
+        for i in range(0, len(tratto) - n + 1, n) if n > 1 else ():
             valori = [v for _, v in tratto[i:i + n]]
             if 2 * sum(v >= STACCATO_MV or v <= ZERO_MV for v in valori) >= n:
                 escluse += 1
@@ -150,6 +150,9 @@ def main(argv):
         return 1
     except ValueError:
         print("Errore: intestazione campione,tempo_ms assente.", file=sys.stderr)
+        return 1
+    except OverflowError:
+        print("Errore: valori fuori scala nel file.", file=sys.stderr)
         return 1
     for p, valore in r["percentili"].items():
         print(f"Percentile {p} (mV): {numero(valore, 0)}")

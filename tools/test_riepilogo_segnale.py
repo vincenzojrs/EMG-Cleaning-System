@@ -153,6 +153,22 @@ class Lettura(unittest.TestCase):
         self.assertEqual(r["finestre_valide"], 2)
 
 
+class SenzaTratti(unittest.TestCase):
+    def test_intestazione_valida_ma_nessuna_finestra(self):
+        casi = {"un solo campione": [(0, 0)],
+                "tempo fermo": [(i, 500) for i in range(200)],
+                "un campione ogni 20 ms": [(i, 20 * i) for i in range(200)]}
+        for nome, campioni in casi.items():
+            with self.subTest(nome), tempfile.TemporaryDirectory() as cartella:
+                percorso = os.path.join(cartella, "prova.CSV")
+                with open(percorso, "w", encoding="utf-8") as f:
+                    f.write("campione,tempo_ms,mV\n")
+                    f.writelines(riga(c, t, RIPOSO) for c, t in campioni)
+                codice, uscita, errori = esegui(percorso)
+                self.assertEqual((codice, errori), (0, ""))
+                self.assertIn("Esito: dati insufficienti", uscita)
+
+
 class Programma(unittest.TestCase):
     def test_non_rivela_dati_e_non_scrive(self):
         righe = csv(grezzo(protocollo()))
@@ -182,6 +198,15 @@ class Programma(unittest.TestCase):
                 self.assertTrue(errori)
                 for vietato in ("nome-", cartella, "1234", "Traceback"):
                     self.assertNotIn(vietato, errori)
+
+    def test_tempo_enorme_senza_traceback(self):
+        with tempfile.TemporaryDirectory() as cartella:
+            percorso = os.path.join(cartella, "nome-riservato.CSV")
+            with open(percorso, "w", encoding="utf-8") as f:
+                f.write("campione,tempo_ms,mV\n0,0,1234\n1,1" + "0" * 400 + ",1234\n")
+            codice, uscita, errori = esegui(percorso)
+        self.assertEqual((codice, uscita), (1, ""))
+        self.assertEqual(errori, "Errore: valori fuori scala nel file.\n")
 
 
 if __name__ == "__main__":
