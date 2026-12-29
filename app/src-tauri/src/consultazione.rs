@@ -113,6 +113,8 @@ pub struct Segnaposti {
     pub durata_ms: i64,
     pub quanti: usize,
     pub fasce: Vec<Segnaposto>,
+    /// Falso se il campo `attivita` non si legge: non si può cancellare.
+    pub cancellabili: bool,
 }
 
 /// Il campione sotto il cursore.
@@ -762,6 +764,7 @@ impl Notte {
             durata_ms: self.regolazione.durata_ms,
             quanti: viste.len(),
             fasce,
+            cancellabili: self.attivita_guasto.is_none(),
         }
     }
 
@@ -1297,16 +1300,20 @@ impl Consultazione {
         Ok(notte.voci())
     }
 
-    /// Toglie i tratti cancellati che toccano il segnaposto di quell'intervallo.
+    /// Toglie dai cancellati il solo intervallo di quel segnaposto: un tratto più lungo si spezza.
     pub fn ripristina(&mut self, tratto: (i64, i64)) -> Result<Voci, String> {
         let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
         let cancellate = notte.attivita().1;
         if !cancellate.iter().any(|v| (v.da_ms, v.a_ms) == tratto) {
             return Err("Questo segnaposto non è tra i cancellati.".into());
         }
-        let mut cancellati = notte.cancellati.clone();
-        cancellati.retain(|&(da, a)| a <= tratto.0 || da >= tratto.1);
-        notte.scrivi_attivita(cancellati)?;
+        let cancellati = notte.cancellati.iter();
+        // Di ogni tratto resta ciò che sta prima e ciò che sta dopo, se non è vuoto.
+        let resti = cancellati
+            .flat_map(|&(da, a)| [(da, a.min(tratto.0)), (da.max(tratto.1), a)])
+            .filter(|(da, a)| da < a)
+            .collect();
+        notte.scrivi_attivita(resti)?;
         Ok(notte.voci())
     }
 

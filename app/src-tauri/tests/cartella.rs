@@ -45,3 +45,22 @@ fn l_ultima_regolazione_sta_accanto_alla_cartella() {
         assert_eq!(regolazione(&config), None, "{rotto}");
     }
 }
+
+#[test]
+fn le_preferenze_si_sostituiscono_senza_troncarle() {
+    let prova = cartella_di_prova("preferenze_atomiche");
+    let config = prova.join("config");
+    ricorda_regolazione(&config, Regolazione::default()).unwrap();
+    // Un secondo nome per il file di prima: se si riscrivesse sul posto cambierebbe anche lui.
+    let (file, prima) = (config.join("preferenze.json"), prova.join("prima.json"));
+    std::fs::hard_link(&file, &prima).unwrap();
+    let vecchio = std::fs::read_to_string(&file).unwrap();
+    let nuova = Regolazione {
+        soglia_mv: 25,
+        durata_ms: 500,
+    };
+    ricorda_regolazione(&config, nuova).unwrap();
+    assert_eq!(std::fs::read_to_string(&prima).unwrap(), vecchio);
+    assert_eq!(regolazione(&config), Some(nuova));
+    assert_eq!(std::fs::read_dir(&config).unwrap().count(), 1);
+}

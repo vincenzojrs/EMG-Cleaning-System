@@ -586,7 +586,7 @@ const vistaGrafico = {};
 
   /* Con il punto fissato dentro una fascia compare il comando che cancella il segnaposto. */
   function mostraCancella() {
-    sotto = grafico && scelto !== null
+    sotto = grafico?.segnaposti.cancellabili && scelto !== null
       ? (grafico.segnaposti.fasce.find((f) => scelto >= f.da_ms && scelto < f.a_ms) ?? null)
       : null;
     const nodo = $("segnaposto-cancella");

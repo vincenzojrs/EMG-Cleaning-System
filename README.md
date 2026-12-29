@@ -1,6 +1,6 @@
 # EMGPAP
 
-App per pulire, normalizzare e annotare l'EMG notturno del massetere prima di importarlo in Sleep Guardian. In sviluppo, provata solo con dati sintetici. Non è per diagnosi.
+App per pulire e annotare l'EMG notturno del massetere prima di importarlo in Sleep Guardian. Segna con dei segnaposti i momenti in cui il muscolo è attivo: con un pad scegli quanto forte e quanto a lungo deve essere, e cancelli quelli che non ti servono. In sviluppo, provata solo con dati sintetici. Non è per diagnosi.
 
 Funziona su Mac. La versione per Windows viene solo compilata: non è stata provata.
 

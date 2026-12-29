@@ -158,6 +158,16 @@
       } catch (e) {
         if (mia !== sessione) continue;
         errore(String(e));
+        if (!salvo) continue;
+        /* Non salvato: pad, intestazione, grafico e tabella si rileggono, così concordano. */
+        try {
+          const voci = await invoke("voci");
+          if (mia !== sessione) continue;
+          vistaGrafico.voci(voci);
+          vistaGrafico.ricarica();
+        } catch {
+          /* Resta l'errore del salvataggio. */
+        }
       }
     }
     inCorso = false;

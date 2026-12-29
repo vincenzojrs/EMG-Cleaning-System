@@ -1,6 +1,7 @@
 //! La cartella di lavoro e l'ultima regolazione del pad, in `preferenze.json` nella cartella
 //! di configurazione.
 
+use crate::annotazioni;
 use crate::sessione::{self, Regolazione};
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -22,7 +23,8 @@ fn salva(config: &Path, campo: &str, valore: Value) -> io::Result<()> {
     let mut preferenze = preferenze(config);
     preferenze.insert(campo.into(), valore);
     fs::create_dir_all(config)?;
-    fs::write(config.join(FILE), Value::from(preferenze).to_string())
+    let testo = Value::from(preferenze).to_string();
+    annotazioni::sostituisci(&config.join(FILE), testo.as_bytes())
 }
 
 /// La cartella salvata, solo se esiste ancora.

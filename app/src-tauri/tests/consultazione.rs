@@ -954,7 +954,7 @@ fn se_e_tutto_staccato_la_scala_lo_comprende() {
     let c = aperta("cons_scala_tutto", &con_difetti());
     // Nessun campione buono in vista: ci stanno i 2750.
     let scala = scala_a(&c, 75);
-    assert!(scala[0] < 2750 && scala[scala.len() - 1] >= 2750);
+    assert_eq!(scala, [2749, 2750, 2751]);
 }
 
 #[test]
@@ -1479,6 +1479,33 @@ fn il_pad_si_salva_per_notte_e_le_mai_regolate_partono_dall_ultimo() {
     assert_eq!((pad(&prima).1, pad(&dopo).1), ((25, 500), (60, 300)));
 }
 
+#[test]
+fn ripristinare_riporta_solo_il_segnaposto_scelto() {
+    // Tre picchi di +100 mV uniti da tratti a +30: a 25 mV un episodio solo, a 60 mV tre.
+    let testo = valori((0..6000).map(|i| match i {
+        1000..1050 | 1400..1450 | 1800..1850 => 1480,
+        1050..1800 => 1410,
+        _ => 1380,
+    }));
+    let prova = cartella_di_prova("att_ripristina_uno");
+    let gruppi = [un_file("EMG000.CSV", testo, INIZIO)];
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &gruppi);
+    let dir = prova.join("sessioni").join(&nome);
+    let mut c = roma();
+    c.apri(&prova.join("sessioni"), &nome).unwrap();
+    let lungo = (INIZIO + 10_000, INIZIO + 18_500);
+    assert_eq!(mossa(&mut c, 25, 250), [(10_000, 18_500)]);
+    c.cancella(lungo).unwrap();
+    assert!(mossa(&mut c, 60, 250).is_empty());
+    assert_eq!(c.voci().unwrap().cancellati, 3);
+    let voci = c.ripristina((INIZIO + 14_000, INIZIO + 14_500)).unwrap();
+    assert_eq!((voci.segnaposti, voci.cancellati), (1, 2));
+    riapri(&mut c, &dir);
+    let voci = c.voci().unwrap();
+    assert_eq!((voci.segnaposti, voci.cancellati), (1, 2));
+    assert_eq!(mossa(&mut c, 60, 250), [(14_000, 14_500)]);
+}
+
 fn tre_righe(c: &Consultazione) -> Vec<(String, &'static str)> {
     let voci = c.voci().unwrap().voci.into_iter();
     voci.filter(|v| v.genere == Genere::Segnaposto)
@@ -1569,6 +1596,7 @@ fn se_non_si_scrive_o_il_file_e_cambiato_non_cambia_nulla() {
 fn un_campo_attivita_illeggibile_si_avvisa_e_non_si_sovrascrive() {
     let (mut c, dir) = con_attivita("att_illeggibile");
     assert_eq!(c.voci().unwrap().attivita_guasto, None);
+    assert!(c.grafico(None, 100).unwrap().segnaposti.cancellabili);
     let file = dir.join("sessione.json");
     let mut json: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
@@ -1581,6 +1609,8 @@ fn un_campo_attivita_illeggibile_si_avvisa_e_non_si_sovrascrive() {
         .attivita_guasto
         .unwrap()
         .contains("attivita"));
+    // Sul grafico non si offre di cancellare.
+    assert!(!c.grafico(None, 100).unwrap().segnaposti.cancellabili);
     // Si guarda lo stesso, ma non si salva e non si cancella.
     assert_eq!(mossa(&mut c, 25, 500).len(), 3);
     assert!(c.salva_regolazione().is_err());
@@ -1631,22 +1661,18 @@ fn in_tabella_al_massimo_500_segnaposti() {
 #[ignore = "misura i tempi: cargo test --release --locked otto_ore -- --ignored --nocapture"]
 fn otto_ore_muovendo_il_pad() {
     let prova = cartella_di_prova("att_otto_ore");
-    let testo = valori((0..2_880_000).map(|i| if i % 1000 < 50 { 1500 } else { 1380 }));
+    // Il caso peggiore: uno scatto di 50 ms ogni 1,06 s, ognuno un segnaposto al minimo del pad.
+    let testo = valori((0..2_880_000).map(|i| if i % 106 < 5 { 1500 } else { 1380 }));
     let gruppi = [un_file("EMG000.CSV", testo, INIZIO)];
     let nome = salva(&prova, "Europe/Rome", Origine::Mac, &gruppi);
     let mut c = roma();
     c.apri(&prova.join("sessioni"), &nome).unwrap();
     let tutta = (INIZIO, INIZIO + 28_800_000);
-    for (soglia, durata) in [(5, 50), (40, 250), (100, 500)] {
-        let inizio = std::time::Instant::now();
-        let s = c.muovi(soglia, durata, tutta).unwrap();
-        let tempo = inizio.elapsed();
-        println!(
-            "muovi a {soglia} mV e {durata} ms: {tempo:?}, {} segnaposti",
-            s.quanti
-        );
-        assert_eq!(s.quanti, 2880);
-        assert!(tempo.as_millis() < 100, "{tempo:?}");
-    }
+    let inizio = std::time::Instant::now();
+    let s = c.muovi(5, 50, tutta).unwrap();
+    let tempo = inizio.elapsed();
+    println!("muovi a 5 mV e 50 ms: {tempo:?}, {} segnaposti", s.quanti);
+    assert_eq!((s.quanti, s.fasce.len()), (27_170, 27_170));
+    assert!(tempo.as_millis() < 100, "{tempo:?}");
     fs::remove_dir_all(prova).unwrap();
 }

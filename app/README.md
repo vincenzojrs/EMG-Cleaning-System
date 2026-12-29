@@ -93,7 +93,7 @@ Un segnaposto è un tratto in cui il segnale sta almeno N mV sopra il riposo per
 | Pad | in orizzontale la durata minima (da 0,05 a 5 s), in verticale l'intensità minima (da 5 a 200 mV), assi logaritmici. Partenza 0,25 s e +40 mV |
 | Punti del pad | i candidati a 5 mV e 50 ms, raggruppati su una griglia 60 x 60: sono indicativi, il conteggio è esatto |
 | Salvataggio | al rilascio del pad, o a ogni passo dei due cursori (usabili da tastiera). Vale per quella notte e come partenza delle notti mai regolate |
-| Cancellare | dalla riga della tabella, o dal grafico fissando un punto dentro la fascia. Il segnaposto resta nascosto, anche cambiando soglia, se almeno metà della sua durata cade in un tratto cancellato. "Ripristina" sta nel filtro "Cancellati" |
+| Cancellare | dalla riga della tabella, o dal grafico fissando un punto dentro la fascia. Il segnaposto resta nascosto, anche cambiando soglia, se almeno metà della sua durata cade in un tratto cancellato. "Ripristina" sta nel filtro "Cancellati" e riporta solo il segnaposto scelto |
 
 ## Difetti
 
