@@ -37,6 +37,9 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 .scorre .testo-nota { display: block; min-width: 160px; white-space: normal; overflow-wrap: anywhere; }
 .scorre .ap-tabella .ap-comandi { flex-wrap: nowrap; }
 #campo-testo { flex: 1 1 240px; }
+.zoom-riga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-2) var(--spazio-3); width: 100%; }
+#cons-durate button { padding: 0 var(--spazio-3); font-size: 14px; }
+#cons-zoom { font-variant-numeric: tabular-nums; }
 dialog.ap-conferma:not([open]) { display: none; }
 dialog.ap-conferma { color: var(--testo); }
 dialog.ap-conferma::backdrop { background: var(--velo); }

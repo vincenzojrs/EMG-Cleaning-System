@@ -168,17 +168,25 @@
         </details>
 
         <p id="prova-aiuto" hidden>Scegli sul grafico originale inizio e fine di uno o più tratti in cui hai stretto più forte, vicino ai marcatori: un clic per l'inizio, uno per la fine (da tastiera: Invio sul punto scelto). Finché non li indichi, il normalizzato è in "volte il riposo".</p>
-        <div class="ap-comandi">
-          <div class="ap-selettore" role="group" aria-label="Ampiezza">
-            <button type="button" data-ampiezza="notte">Notte intera</button>
-            <button type="button" data-ampiezza="minuti">10 minuti</button>
-            <button type="button" data-ampiezza="secondi">10 secondi</button>
+        <div class="zoom-riga">
+          <div class="ap-selettore" id="cons-durate" role="group" aria-label="Durata">
+            <button type="button" data-durata="notte">Notte intera</button>
+            <button type="button" data-durata="3600000">1 ora</button>
+            <button type="button" data-durata="600000">10 minuti</button>
+            <button type="button" data-durata="300000">5 minuti</button>
+            <button type="button" data-durata="120000">2 minuti</button>
+            <button type="button" data-durata="30000">30 secondi</button>
+            <button type="button" data-durata="10000">10 secondi</button>
           </div>
-          <button type="button" class="ap-btn" id="cons-indietro">&larr; Indietro</button>
-          <button type="button" class="ap-btn" id="cons-avanti">Avanti &rarr;</button>
-          <span id="nota-comando"><button type="button" class="ap-btn" id="nota-aggiungi" hidden>Aggiungi nota</button></span>
+          <span id="nota-comando"><button type="button" class="ap-btn" id="nota-aggiungi" hidden>Annota</button></span>
         </div>
-        <p id="cons-vedi"></p>
+        <div class="ap-comandi" id="cons-zoom" hidden>
+          <span id="cons-intervallo"></span>
+          <button type="button" class="ap-btn" id="cons-indietro" aria-label="Indietro nel tempo">Indietro</button>
+          <button type="button" class="ap-btn" id="cons-avanti" aria-label="Avanti nel tempo">Avanti</button>
+          <button type="button" class="ap-btn" id="cons-annulla-zoom">Annulla zoom</button>
+        </div>
+        <p class="ap-errore" id="cons-errore-zoom" role="alert" hidden></p>
         <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
         <div class="ap-scheda">
           <h2 class="ap-sezione">Segnale originale (mV, 100 Hz)</h2>
