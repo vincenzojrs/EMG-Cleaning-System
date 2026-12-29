@@ -693,3 +693,11 @@ fn copia_incompleta_di_un_file_avvisa_senza_unire() {
     assert!(avvisi(diverso).is_empty());
     assert_eq!(avvisi(intestazione(0, 1)), ["EMG001.CSV: nessun campione."]);
 }
+
+#[test]
+fn ogni_accensione_dice_da_quali_file_viene() {
+    let letti: Vec<_> = notte(1).iter().map(|(n, t)| letto(n, t)).collect();
+    let a = ricomponi(&letti.iter().rev().collect::<Vec<_>>());
+    let file: Vec<_> = a.iter().map(|a| a.file.clone()).collect();
+    assert_eq!(file, [vec!["EMG000.CSV", "EMG001.CSV"], vec!["EMG002.CSV"]]);
+}

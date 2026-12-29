@@ -9,8 +9,7 @@ fn read(name: &str) -> String {
 fn forbidden(text: &str) -> Option<String> {
     let text = text.to_lowercase();
     for part in [
-        "http:", "https:", "//", "rgb(", "rgba(", "hsl(", "hsla(", "hwb(", "lab(", "lch(",
-        "color(",
+        "http:", "https:", "//", "rgb(", "rgba(", "hsl(", "hsla(", "hwb(", "lab(", "lch(", "color(",
     ] {
         if text.contains(part) {
             return Some(part.into());
@@ -39,7 +38,21 @@ fn forbidden(text: &str) -> Option<String> {
 
 #[test]
 fn no_hand_written_colours_and_no_network() {
-    for name in ["index.html", "style.css"] {
+    for name in ["index.html", "style.css", "importazione.js"] {
         assert_eq!(forbidden(&read(name)), None, "{name}");
+    }
+}
+
+/// Nomi e motivi vengono dai file scelti: entrano nella pagina solo come testo.
+#[test]
+fn no_html_built_from_text() {
+    let script = read("importazione.js");
+    for part in [
+        "innerHTML",
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+    ] {
+        assert!(!script.contains(part), "{part}");
     }
 }

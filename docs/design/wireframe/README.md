@@ -92,11 +92,23 @@ Metodo sempre scritto; scarto in minuti e secondi con il segno (+ vuol dire orol
 20. Si può esportare anche senza contrazioni confermate.
 21. L'ingrandimento di una contrazione mostra 30 secondi.
 
+## Scelte di Importazione (EP-05)
+
+1. Al primo "Crea sessioni" l'app chiede la cartella di lavoro e la ricorda; la vista la mostra, con "Cambia cartella". Nel disegno non c'è.
+2. "Correggi l'ora" su ogni accensione, non solo su quelle senza ora. L'ora corretta diventa "ora inserita a mano".
+3. Cambio d'ora legale: se l'ora scritta esiste due volte l'app chiede "prima" o "seconda"; se non esiste la rifiuta. Il fuso è quello del computer. Un'ora futura si rifiuta.
+4. "Non importare" è una voce in più nel menu "Sta in".
+5. "Crea sessioni" è fermo, con il motivo scritto, se manca un'ora, se due accensioni della stessa registrazione si sovrappongono o se una registrazione non ha campioni.
+6. I file rifiutati dal lettore sono elencati con il motivo e gli altri proseguono. Due file con lo stesso nome: si scelgono di nuovo.
+7. La stessa sessione non si duplica e non si sovrascrive: l'app dice che c'è già. Con un'ora diversa, di qualsiasi accensione, nasce una cartella nuova.
+8. Errore a metà di più sessioni: le complete restano, quella fallita non lascia cartelle a metà, l'app dice quali sono riuscite.
+9. Titolo: inizio dalle 18:00 o prima delle 05:00 = "Notte tra ..."; altrimenti data e ora.
+10. Dopo la creazione la prima sessione compare in "Sessione aperta", con "Chiudi sessione". "Apri in Consultazione" arriva con EP-06.
+
 ## Punti aperti
 
 - Ora di fine di marcatori e note che non l'hanno, nel file eventi (EP-11).
 - Cosa distingue una contrazione "mista" (EP-10, con le fonti).
-- Ora inserita a mano nel cambio d'ora legale (EP-04/EP-05).
 - Soglia sullo scostamento dell'ora del Mac.
 
 Dettagli di disegno non ancora discussi:
