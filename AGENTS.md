@@ -19,6 +19,7 @@ Queste regole prevalgono sulle skill.
 - Lavora su un ramo e consegna con una PR. La cronologia si conserva: niente push su `main`, force push o rami cancellati.
 - Chiedi prima di decidere su: feature ambigue, significato di un segnale, formato persistente, infrastruttura, sicurezza, dipendenze di produzione, istruzioni degli agenti, direzione grafica. Davanti a un dubbio sostanziale fermati, esponi le alternative e il tuo consiglio.
 - La repository è pubblica. In file, issue, PR, CI e contesti degli agenti solo dati sintetici: nessun dato personale o sanitario, percorso locale o segreto.
+- `main` non è protetto: nessuna regola tecnica impedisce push o merge, il divieto resta questo testo.
 
 ## Ciclo di una PR
 
