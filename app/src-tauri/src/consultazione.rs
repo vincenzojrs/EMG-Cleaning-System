@@ -1040,6 +1040,7 @@ impl Notte {
             prova,
             regola,
             scarto,
+            attivita: _,
             testo,
         } = letta;
         let mut campioni: Vec<(i64, usize, Campione)> = Vec::new();

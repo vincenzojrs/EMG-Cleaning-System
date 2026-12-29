@@ -2,8 +2,8 @@
 mod sintetico;
 
 use emgpap::sessione::{
-    apri, crea, elenco, fine_ms, impronta, scrivi_prova, Accensione, Esito, Originale, Origine,
-    Sessione,
+    apri, crea, elenco, fine_ms, impronta, scrivi_attivita, scrivi_prova, Accensione, Esito,
+    Originale, Origine, Regolazione, Salvata, Sessione,
 };
 use sintetico::{cartella_di_prova, file, guasto};
 use std::fs;
@@ -515,6 +515,91 @@ fn una_prova_illeggibile_non_ferma_l_apertura_e_non_si_sovrascrive() {
             let errore = scrivi_prova(&dir, &letta.testo, tratti).unwrap_err();
             assert!(errore.contains("prova_massimo"), "{errore}");
         }
+        assert_eq!(fs::read_to_string(&file).unwrap(), json.to_string());
+    }
+}
+
+/// Regolazione del pad e due tratti cancellati, come si salvano in una sessione.
+fn salvata() -> Salvata {
+    Salvata {
+        regolazione: Regolazione {
+            soglia_mv: 25,
+            durata_ms: 500,
+        },
+        cancellati: TRATTI.to_vec(),
+    }
+}
+
+#[test]
+fn le_attivita_si_scrivono_e_si_rileggono() {
+    let (destinazione, nome) = breve(&cartella_di_prova("attivita"));
+    let dir = destinazione.join(&nome);
+    let file = dir.join("sessione.json");
+    // Un campo di una versione futura resta.
+    let mut prima = json(&fs::read_to_string(&file).unwrap());
+    prima["futuro"] = serde_json::json!({"a": [1, "due"]});
+    fs::write(&file, prima.to_string()).unwrap();
+    let letta = apri(&destinazione, &nome).unwrap();
+    assert_eq!(letta.attivita, Ok(None));
+
+    let scritto = scrivi_attivita(&dir, &letta.testo, &salvata()).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), scritto);
+    let mut attesa = prima;
+    attesa["attivita"] = serde_json::json!({"soglia_mv": 25, "durata_ms": 500, "cancellati": [
+        {"inizio_unix_ns": "1768511700000000000", "fine_unix_ns": "1768511704000000000"},
+        {"inizio_unix_ns": "1768511730000000000", "fine_unix_ns": "1768511734500000000"},
+    ]});
+    assert_eq!(json(&scritto), attesa);
+    assert_eq!(
+        apri(&destinazione, &nome).unwrap().attivita,
+        Ok(Some(salvata()))
+    );
+}
+
+#[test]
+fn sessione_json_cambiato_o_non_scrivibile_non_prende_le_attivita() {
+    let (sessioni, nome) = breve(&cartella_di_prova("attivita_protetta"));
+    let dir = sessioni.join(&nome);
+    let file = dir.join("sessione.json");
+    let letto = apri(&sessioni, &nome).unwrap().testo;
+    fs::write(&file, format!("{letto} ")).unwrap();
+    let errore = scrivi_attivita(&dir, &letto, &salvata()).unwrap_err();
+    assert!(errore.contains("è cambiato sul disco"), "{errore}");
+    assert_eq!(fs::read_to_string(&file).unwrap(), format!("{letto} "));
+    fs::write(&file, &letto).unwrap();
+    // Al posto del file temporaneo c'è una cartella: non si scrive.
+    fs::create_dir(dir.join(".sessione.json.tmp")).unwrap();
+    let errore = scrivi_attivita(&dir, &letto, &salvata()).unwrap_err();
+    assert!(errore.starts_with("Non riesco a scrivere"), "{errore}");
+    assert_eq!(fs::read_to_string(&file).unwrap(), letto);
+}
+
+#[test]
+fn attivita_illeggibili_non_fermano_l_apertura_e_non_si_sovrascrivono() {
+    let (sessioni, nome) = breve(&cartella_di_prova("attivita_rovinate"));
+    let dir = sessioni.join(&nome);
+    let file = dir.join("sessione.json");
+    let buono = json(&fs::read_to_string(&file).unwrap());
+    let con = |soglia: i64, durata: i64, cancellati: serde_json::Value| serde_json::json!({"soglia_mv": soglia, "durata_ms": durata, "cancellati": cancellati});
+    let tratto = |da: &str, a: &str| serde_json::json!([{"inizio_unix_ns": da, "fine_unix_ns": a}]);
+    for rotta in [
+        serde_json::json!("x"),
+        serde_json::json!(null),
+        serde_json::json!({"soglia_mv": 40}),
+        con(4, 250, serde_json::json!([])),
+        con(201, 250, serde_json::json!([])),
+        con(40, 49, serde_json::json!([])),
+        con(40, 5001, serde_json::json!([])),
+        con(40, 250, tratto("a", "2000000")),
+        con(40, 250, tratto("2000000", "2000000")),
+    ] {
+        let mut json = buono.clone();
+        json["attivita"] = rotta.clone();
+        fs::write(&file, json.to_string()).unwrap();
+        let letta = apri(&sessioni, &nome).unwrap();
+        assert!(letta.attivita.is_err(), "{rotta}");
+        let errore = scrivi_attivita(&dir, &letta.testo, &salvata()).unwrap_err();
+        assert!(errore.contains("attivita"), "{errore}");
         assert_eq!(fs::read_to_string(&file).unwrap(), json.to_string());
     }
 }

@@ -1,7 +1,8 @@
 // La cartella di lavoro ricordata.
 mod sintetico;
 
-use emgpap::cartella::{ricorda, ricordata};
+use emgpap::cartella::{regolazione, ricorda, ricorda_regolazione, ricordata};
+use emgpap::sessione::Regolazione;
 use sintetico::cartella_di_prova;
 
 #[test]
@@ -14,4 +15,33 @@ fn si_ricorda_la_cartella_finche_esiste() {
     assert_eq!(ricordata(&config), Some(scelta.clone()));
     std::fs::remove_dir(&scelta).unwrap();
     assert_eq!(ricordata(&config), None);
+}
+
+#[test]
+fn l_ultima_regolazione_sta_accanto_alla_cartella() {
+    let prova = cartella_di_prova("preferenze_regolazione");
+    let (config, scelta) = (prova.join("config"), prova.join("sessioni"));
+    std::fs::create_dir(&scelta).unwrap();
+    assert_eq!(regolazione(&config), None);
+    let nuova = Regolazione {
+        soglia_mv: 25,
+        durata_ms: 500,
+    };
+    ricorda_regolazione(&config, nuova).unwrap();
+    assert_eq!(regolazione(&config), Some(nuova));
+    // Nessuna delle due scritture perde l'altra.
+    ricorda(&config, &scelta).unwrap();
+    assert_eq!(regolazione(&config), Some(nuova));
+    ricorda_regolazione(&config, Regolazione::default()).unwrap();
+    assert_eq!(ricordata(&config), Some(scelta));
+    assert_eq!(regolazione(&config), Some(Regolazione::default()));
+    // Fuori dai limiti del pad, o illeggibile, vale come mai regolato.
+    for rotto in [
+        r#"{"attivita":{"soglia_mv":1,"durata_ms":500}}"#,
+        r#"{"attivita":"x"}"#,
+        "{",
+    ] {
+        std::fs::write(config.join("preferenze.json"), rotto).unwrap();
+        assert_eq!(regolazione(&config), None, "{rotto}");
+    }
 }

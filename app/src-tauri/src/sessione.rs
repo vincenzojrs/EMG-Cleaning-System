@@ -341,6 +341,97 @@ fn regola(json: &serde_json::Value) -> RegolaLetta {
         .ok_or(REGOLA_ILLEGGIBILE)
 }
 
+/// I limiti del pad: soglia sopra il riposo e durata minima.
+pub const SOGLIE_MV: std::ops::RangeInclusive<i16> = 5..=200;
+pub const DURATE_MS: std::ops::RangeInclusive<i64> = 50..=5000;
+
+/// Dove sta il pad.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Regolazione {
+    pub soglia_mv: i16,
+    pub durata_ms: i64,
+}
+
+impl Default for Regolazione {
+    fn default() -> Self {
+        Self {
+            soglia_mv: 40,
+            durata_ms: 250,
+        }
+    }
+}
+
+impl Regolazione {
+    pub fn valida(&self) -> bool {
+        SOGLIE_MV.contains(&self.soglia_mv) && DURATE_MS.contains(&self.durata_ms)
+    }
+}
+
+/// Il pad di una notte e i tratti cancellati, intervalli semiaperti in ms.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Salvata {
+    pub regolazione: Regolazione,
+    pub cancellati: Vec<(i64, i64)>,
+}
+
+/// `None` in una notte mai regolata; oppure perché il campo c'è ma non si capisce.
+pub type AttivitaLetta = Result<Option<Salvata>, &'static str>;
+
+const ATTIVITA: &str = "attivita";
+const ATTIVITA_ILLEGGIBILE: &str =
+    "Il campo attivita di sessione.json non si legge: non lo sovrascrivo.";
+const ATTIVITA_NON_SCRITTA: &str =
+    "Non riesco a scrivere sessione.json: controlla spazio e permessi, poi riprova.";
+
+/// `soglia_mv` e `durata_ms`, se stanno nei limiti del pad.
+pub(crate) fn regolazione(campo: &serde_json::Value) -> Option<Regolazione> {
+    let letta = Regolazione {
+        soglia_mv: i16::try_from(campo["soglia_mv"].as_i64()?).ok()?,
+        durata_ms: campo["durata_ms"].as_i64()?,
+    };
+    letta.valida().then_some(letta)
+}
+
+fn salvata(campo: &serde_json::Value) -> Option<Salvata> {
+    let ms = |ns: &serde_json::Value| Some(ns.as_str()?.parse::<i64>().ok()? / 1_000_000);
+    let cancellati = campo["cancellati"]
+        .as_array()?
+        .iter()
+        .map(|t| {
+            let tratto = (ms(&t["inizio_unix_ns"])?, ms(&t["fine_unix_ns"])?);
+            (tratto.1 > tratto.0).then_some(tratto)
+        })
+        .collect::<Option<_>>()?;
+    Some(Salvata {
+        regolazione: regolazione(campo)?,
+        cancellati,
+    })
+}
+
+fn attivita(json: &serde_json::Value) -> AttivitaLetta {
+    let Some(campo) = json.get(ATTIVITA) else {
+        return Ok(None);
+    };
+    salvata(campo).map(Some).ok_or(ATTIVITA_ILLEGGIBILE)
+}
+
+/// Riscrive solo `attivita`.
+pub fn scrivi_attivita(dir: &Path, letto: &str, nuova: &Salvata) -> Result<String, String> {
+    let cancellati: Vec<_> = nuova
+        .cancellati
+        .iter()
+        .map(|&(da, a)| serde_json::json!({"inizio_unix_ns": ns(da), "fine_unix_ns": ns(a)}))
+        .collect();
+    let valore = serde_json::json!({
+        "soglia_mv": nuova.regolazione.soglia_mv,
+        "durata_ms": nuova.regolazione.durata_ms,
+        "cancellati": cancellati,
+    });
+    let leggibile = |json: &serde_json::Value| attivita(json).map(drop);
+    let campo = (ATTIVITA, Some(valore));
+    scrivi_campo(dir, letto, campo, leggibile, ATTIVITA_NON_SCRITTA)
+}
+
 /// Riscrive un solo campo (senza valore lo toglie), se sul disco c'è ancora `letto` e il
 /// campo di prima si capisce. Gli altri restano, in ordine alfabetico.
 fn scrivi_campo(
@@ -420,8 +511,8 @@ fn semplice(nome: &str) -> bool {
     Path::new(nome).file_name() == Some(nome.as_ref())
 }
 
-/// La sessione, la prova, la regola, lo scarto e il testo letto.
-fn leggi_json(dir: &Path) -> Result<(Sessione, Prova, RegolaLetta, Scarto, String), String> {
+/// `sessione.json` letto, ancora senza le accensioni unite.
+fn leggi_json(dir: &Path) -> Result<Letta, String> {
     let testo = fs::read_to_string(dir.join("sessione.json")).map_err(|_| ROVINATA)?;
     let json: serde_json::Value = serde_json::from_str(&testo).map_err(|_| ROVINATA)?;
     if json["versione"].as_u64().is_some_and(|v| v > 1) {
@@ -431,6 +522,7 @@ fn leggi_json(dir: &Path) -> Result<(Sessione, Prova, RegolaLetta, Scarto, Strin
         return Err(ROVINATA.into());
     }
     let (prova, regola, scarto) = (prova(&json), regola(&json), scarto(&json));
+    let attivita = attivita(&json);
     let scritta: Scritta = serde_json::from_value(json).map_err(|_| ROVINATA)?;
     let accensioni = scritta
         .accensioni
@@ -469,7 +561,15 @@ fn leggi_json(dir: &Path) -> Result<(Sessione, Prova, RegolaLetta, Scarto, Strin
             .iter()
             .all(|a| !a.file.is_empty() && a.file.iter().all(elencato));
     if valida {
-        Ok((sessione, prova, regola, scarto, testo))
+        Ok(Letta {
+            sessione,
+            unite: Vec::new(),
+            prova,
+            regola,
+            scarto,
+            attivita,
+            testo,
+        })
     } else {
         Err(ROVINATA.into())
     }
@@ -573,7 +673,7 @@ pub fn elenco(cartella: &Path) -> Result<Vec<Voce>, String> {
             continue;
         }
         let (sessione, prova) = match leggi_json(&dir) {
-            Ok((sessione, prova, ..)) => (Ok(sessione), prova),
+            Ok(letta) => (Ok(letta.sessione), letta.prova),
             Err(e) => (Err(e), Ok(Vec::new())),
         };
         let fine_ms = sessione
@@ -598,6 +698,7 @@ pub struct Letta {
     pub prova: Prova,
     pub regola: RegolaLetta,
     pub scarto: Scarto,
+    pub attivita: AttivitaLetta,
     /// `sessione.json` com'è stato letto.
     pub testo: String,
 }
@@ -608,9 +709,9 @@ pub fn apri(cartella: &Path, nome: &str) -> Result<Letta, String> {
     if !semplice(nome) || !e_sessione(&dir, nome) {
         return Err("Questa sessione non è nella cartella di lavoro.".into());
     }
-    let (sessione, prova, regola, scarto, testo) = leggi_json(&dir)?;
+    let mut letta = leggi_json(&dir)?;
     let mut file = Vec::new();
-    for o in &sessione.originali {
+    for o in &letta.sessione.originali {
         let byte = fs::read(dir.join("originali").join(&o.nome)).map_err(|e| {
             if e.kind() == io::ErrorKind::NotFound {
                 format!(
@@ -629,13 +730,6 @@ pub fn apri(cartella: &Path, nome: &str) -> Result<Letta, String> {
         }
         file.push(leggi(&o.nome, &mut byte.as_slice())?);
     }
-    let unite = unisci(&sessione, &file);
-    Ok(Letta {
-        sessione,
-        unite,
-        prova,
-        regola,
-        scarto,
-        testo,
-    })
+    letta.unite = unisci(&letta.sessione, &file);
+    Ok(letta)
 }
