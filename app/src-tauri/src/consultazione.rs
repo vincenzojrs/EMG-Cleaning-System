@@ -273,6 +273,27 @@ pub struct Shift {
     pub guasto: Option<&'static str>,
 }
 
+/// Ciò che la finestra "Esporta" mostra prima di scrivere.
+#[derive(Debug, Serialize)]
+pub struct FinestraEsporta {
+    /// Il metodo del normalizzato; senza riposo non si può includere.
+    pub normalizzato: Option<&'static str>,
+    /// "2 contrazioni confermate, 4 difetti, 3 marcatori, 2 note."
+    pub voci: String,
+    pub da_rivedere: Option<String>,
+    pub scarto: String,
+    pub nome: String,
+    pub fuso: Option<String>,
+    /// Perché contrazioni, difetti e note non si possono includere.
+    pub senza_eventi: Option<String>,
+    /// Perché non si può esportare.
+    pub blocco: Option<&'static str>,
+}
+
+fn quanti(n: usize, uno: &str, tanti: &str) -> String {
+    format!("{n} {}", if n == 1 { uno } else { tanti })
+}
+
 fn testo_scarto(secondi: i64) -> String {
     if secondi == 0 {
         return "Nessuno".into();
@@ -645,6 +666,25 @@ impl Notte {
     fn marcatori_dentro(&self) -> impl Iterator<Item = i64> + '_ {
         let dentro = |ms: &i64| (self.da_ms..self.a_ms).contains(ms);
         self.marcatori.iter().copied().filter(dentro)
+    }
+
+    /// Il fuso scritto nel manifest: quello della sessione, altrimenti quello del computer.
+    fn fuso_esportato(&self) -> Result<String, String> {
+        self.nome_fuso
+            .as_deref()
+            .or_else(|| self.fuso.iana_name())
+            .map(String::from)
+            .ok_or_else(|| {
+                "Il fuso orario del computer non ha un nome: non posso esportare.".into()
+            })
+    }
+
+    /// `AAAA-MM-GG_HHMMSS_EMG_export`, dall'ora locale dell'inizio con lo scarto.
+    fn nome_pacchetto(&self, scarto_ns: i64) -> String {
+        let inizio = self.punti.first().map_or(0, |p| p.ms) + scarto_ns / 1_000_000;
+        locale(&self.fuso, inizio)
+            .strftime("%Y-%m-%d_%H%M%S_EMG_export")
+            .to_string()
     }
 
     /// Ciò che va in `events.csv`: difetti, contrazioni confermate, marcatori e note.
@@ -1382,6 +1422,48 @@ impl Consultazione {
             }))
     }
 
+    /// `cartella` è quella in cui si salverebbe.
+    pub fn finestra_esporta(&self, cartella: &Path) -> Result<FinestraEsporta, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        let voci = notte.voci();
+        let numero = |genere| voci.voci.iter().filter(|v| v.genere == genere).count();
+        let conteggi = [
+            quanti(
+                voci.confermate,
+                "contrazione confermata",
+                "contrazioni confermate",
+            ),
+            quanti(numero(Genere::Difetto), "difetto", "difetti"),
+            quanti(numero(Genere::Marcatore), "marcatore", "marcatori"),
+            quanti(numero(Genere::Nota), "nota", "note"),
+        ];
+        let scarto_ns = notte.scarto.unwrap_or(0);
+        let nome = esportazione::nome_libero(cartella, &notte.nome_pacchetto(scarto_ns));
+        let fuso = match notte.nome_fuso {
+            Some(_) => None,
+            None => Some(format!(
+                "Il fuso orario della sessione non è riconosciuto: esporto con quello del computer, {}.",
+                notte.fuso_esportato()?
+            )),
+        };
+        Ok(FinestraEsporta {
+            normalizzato: (!notte.senza_riposo()).then(|| notte.nome_metodo().0),
+            voci: conteggi.join(", ") + ".",
+            da_rivedere: match voci.da_rivedere {
+                0 => None,
+                1 => Some("1 contrazione è ancora da rivedere e resta fuori.".into()),
+                n => Some(format!(
+                    "{n} contrazioni sono ancora da rivedere e restano fuori."
+                )),
+            },
+            scarto: testo_scarto(scarto_ns / 1_000_000_000),
+            nome,
+            fuso,
+            senza_eventi: notte.eventi().err(),
+            blocco: notte.scarto.err(),
+        })
+    }
+
     pub fn scarto(&self) -> Result<Shift, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         let ns = notte.scarto.unwrap_or(0);
@@ -1414,18 +1496,11 @@ impl Consultazione {
             return Err(esportazione::SOVRAPPOSTI.into());
         }
         let id = notte.cartella.file_name().unwrap_or_default();
-        let fuso = notte
-            .nome_fuso
-            .as_deref()
-            .or_else(|| notte.fuso.iana_name())
-            .ok_or("Il fuso orario del computer non ha un nome: non posso esportare.")?;
-        let inizio = notte.punti.first().map_or(0, |p| p.ms);
-        let nome = locale(&notte.fuso, inizio + scarto_ns / 1_000_000)
-            .strftime("%Y-%m-%d_%H%M%S_EMG_export");
+        let fuso = notte.fuso_esportato()?;
         let contenuto = Contenuto {
             eventi: scelte.eventi.then(|| notte.eventi()).transpose()?,
             id: &id.to_string_lossy(),
-            fuso,
+            fuso: &fuso,
             punti: &notte.punti,
             scarto_ns,
             normalizzato: (scelte.normalizzato && !notte.senza_riposo()).then(|| {
@@ -1439,7 +1514,7 @@ impl Consultazione {
                 }
             }),
         };
-        esportazione::pacchetto(contenuto, nome.to_string())
+        esportazione::pacchetto(contenuto, notte.nome_pacchetto(scarto_ns))
     }
 
     /// `finestra` sono gli estremi chiesti, in qualsiasi ordine (`None`: la notte intera).

@@ -231,6 +231,19 @@ fn percorso(cartella: &Path, nome: &str, n: u32) -> PathBuf {
     }
 }
 
+/// Il nome che il file avrebbe adesso in `cartella`.
+pub(crate) fn nome_libero(cartella: &Path, nome: &str) -> String {
+    let mut n = 1;
+    while percorso(cartella, nome, n).symlink_metadata().is_ok() {
+        n += 1;
+    }
+    let file = percorso(cartella, nome, n);
+    file.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into()
+}
+
 /// Dà a `temporaneo` il primo nome libero, senza mai sovrascrivere.
 fn pubblica(temporaneo: &Path, cartella: &Path, nome: &str) -> io::Result<PathBuf> {
     let mut n = 1;

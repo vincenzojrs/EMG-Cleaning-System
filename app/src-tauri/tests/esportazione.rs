@@ -628,3 +628,51 @@ fn sessione_json_cambiato_da_fuori_non_si_sovrascrive() {
     );
     assert_eq!(c.scarto().unwrap().secondi, 0);
 }
+
+#[test]
+fn la_finestra_ha_conteggi_nome_e_avvisi() {
+    let (mut c, dir) = con_eventi("esp_finestra");
+    let dove = dir.parent().unwrap().parent().unwrap().join("pacchetti");
+    c.salva_scarto(150).unwrap();
+    let f = c.finestra_esporta(&dove).unwrap();
+    assert_eq!(f.normalizzato, Some("volte il riposo"));
+    assert_eq!(
+        f.voci,
+        "1 contrazione confermata, 1 difetto, 1 marcatore, 2 note."
+    );
+    assert_eq!(
+        f.da_rivedere.as_deref(),
+        Some("1 contrazione è ancora da rivedere e resta fuori.")
+    );
+    assert_eq!(f.scarto, "+2 min 30 s");
+    assert_eq!(f.nome, "2026-01-15_190200_EMG_export.zip");
+    assert_eq!((f.fuso, f.senza_eventi, f.blocco), (None, None, None));
+    // Il nome detto è quello che il file avrà.
+    let (percorso, _) = esporta(&c, &dir, TUTTO);
+    assert_eq!(percorso.file_name().unwrap(), f.nome.as_str());
+    assert_eq!(
+        c.finestra_esporta(&dove).unwrap().nome,
+        "2026-01-15_190200_EMG_export_2.zip"
+    );
+    fs::write(dir.join("decisioni.json"), "rovinato").unwrap();
+    riapri(&mut c, &dir);
+    let f = c.finestra_esporta(&dove).unwrap();
+    assert!(f.senza_eventi.unwrap().contains("decisioni.json"));
+}
+
+#[test]
+fn con_un_fuso_sconosciuto_vale_quello_del_computer_e_si_dice() {
+    let (c, dir) = aperta("esp_fuso", "Marte/Olimpo", &[(valori([1380; 10]), INIZIO)]);
+    let (_, zip) = esporta(&c, &dir, SOLO);
+    assert_eq!(manifest(&zip)["time_zone"], "Europe/Rome");
+    let f = c.finestra_esporta(&dir).unwrap();
+    assert_eq!(f.normalizzato, None);
+    assert_eq!(
+        f.voci,
+        "0 contrazioni confermate, 0 difetti, 0 marcatori, 0 note."
+    );
+    assert_eq!(
+        f.fuso.as_deref(),
+        Some("Il fuso orario della sessione non è riconosciuto: esporto con quello del computer, Europe/Rome.")
+    );
+}
