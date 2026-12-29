@@ -943,12 +943,15 @@ fn il_grafico_porta_i_difetti_in_vista_e_il_riposo() {
 }
 
 #[test]
-fn la_scala_comprende_il_riposo() {
+fn la_scala_comprende_il_riposo_solo_in_revisione() {
     let c = aperta("cons_scala_riposo", &con_difetti());
     let g = c
         .grafico(Ampiezza::Secondi, Some(INIZIO + 75_000), 1000)
         .unwrap();
-    assert!(g.scala[0] <= 1380 && g.scala[g.scala.len() - 1] >= 2750);
+    // Consultazione: solo i campioni, tutti a 2750.
+    assert_eq!(g.scala, [2749, 2750, 2751]);
+    // Revisione: anche il riposo a 1380.
+    assert!(g.scala_riposo[0] <= 1380 && g.scala_riposo[g.scala_riposo.len() - 1] >= 2750);
 }
 
 #[test]

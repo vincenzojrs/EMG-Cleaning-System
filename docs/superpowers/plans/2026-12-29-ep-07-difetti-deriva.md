@@ -97,10 +97,11 @@ pub fn corretti(punti: &[Punto], difetti: &[Difetto], riposo: &Riposo) -> Vec<Op
 ```rust
 pub struct RigaDifetto { pub n: String, pub tipo: String, pub inizio: String, pub durata: String, pub inizio_ms: i64 }
 pub fn difetti(&self) -> Result<Vec<RigaDifetto>, String>  // Consultazione, comando `difetti`
-// Grafico: pub difetti: Vec<Segno> (quelli in vista, "D1"...), pub riposo: Vec<[f64; 2]>
+// Grafico: pub difetti: Vec<Segno> (quelli in vista, "D1"...), pub riposo: Vec<[f64; 2]>,
+// pub scala_riposo: Vec<i32> (scala allargata al riposo)
 ```
 
-`tipo`: "Elettrodi staccati", "Saturazione", "Salto isolato", "Campioni persi". `durata`: "un campione" per il salto, "meno di 1 s" sotto il secondo, altrimenti `importazione::durata`. `riposo`: punti `[ms, mv]`, al massimo quanti le colonne; la scala li comprende.
+`tipo`: "Elettrodi staccati", "Saturazione", "Salto isolato", "Campioni persi". `durata`: "un campione" per il salto, "meno di 1 s" sotto il secondo, altrimenti `importazione::durata`. `riposo`: punti `[ms, mv]`, al massimo quanti le colonne; la scala lo comprende solo in Revisione.
 
 - [ ] Test che falliscono in `tests/consultazione.rs`: `la_tabella_dei_difetti_ha_tipo_ora_e_durata`, `il_grafico_porta_i_difetti_in_vista_e_il_riposo`, `la_scala_comprende_il_riposo`, `una_sessione_tutta_staccata_si_apre`, `i_difetti_non_toccano_i_file` (impronte uguali prima e dopo).
 - [ ] Verificare che falliscano.

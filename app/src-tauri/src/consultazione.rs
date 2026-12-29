@@ -78,6 +78,8 @@ pub struct Grafico {
     pub tacche: Vec<Tacca>,
     /// I valori dell'asse, in mV: il primo è il fondo, l'ultimo la cima.
     pub scala: Vec<i32>,
+    /// La stessa, allargata al riposo: per la Revisione, dove la linea si vede.
+    pub scala_riposo: Vec<i32>,
     /// Punti `[ms, minimo, massimo]`, un elenco per ogni tratto senza buchi.
     pub tratti: Vec<Vec<[f64; 3]>>,
     pub marcatori: Vec<i64>,
@@ -807,7 +809,8 @@ impl Consultazione {
             buchi: testo_buchi(&notte.buchi, da, a),
             fuso: notte.nome_fuso.clone(),
             tacche: tacche(fuso, da, a),
-            scala: scala(valori.chain(riposo.iter().map(|p| p[1] as i32))),
+            scala: scala(valori.clone()),
+            scala_riposo: scala(valori.chain(riposo.iter().map(|p| p[1] as i32))),
             tratti,
             marcatori: notte
                 .marcatori

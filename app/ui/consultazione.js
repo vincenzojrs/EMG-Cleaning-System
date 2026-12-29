@@ -236,8 +236,10 @@ const vistaGrafico = {};
 
     const largo = larghezza - SINISTRA - DESTRA;
     const x = (ms) => SINISTRA + ((ms - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * largo;
-    const basso = grafico.scala[0] ?? 0;
-    const alto = grafico.scala.at(-1) ?? 1;
+    /* In Revisione c'è la linea del riposo: la scala la comprende. */
+    const scala = area === "revisione" ? grafico.scala_riposo : grafico.scala;
+    const basso = scala[0] ?? 0;
+    const alto = scala.at(-1) ?? 1;
     const y = (v) => ALTO + ALTEZZA - 6 - ((v - basso) / (alto - basso)) * (ALTEZZA - 12);
     const linea = (x1, y1, x2, y2) => {
       g.beginPath();
@@ -266,7 +268,7 @@ const vistaGrafico = {};
     g.lineWidth = 1;
     g.textAlign = "right";
     g.textBaseline = "middle";
-    for (const v of grafico.scala) {
+    for (const v of scala) {
       linea(SINISTRA, y(v), SINISTRA + largo, y(v));
       g.fillText(String(v), SINISTRA - 6, y(v));
     }
