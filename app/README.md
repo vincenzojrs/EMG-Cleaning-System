@@ -1,6 +1,6 @@
 # App EMGPAP
 
-App Tauri 2 in sviluppo. C'è una sola area, Consultazione: si importano i file del logger (l'app crea una cartella per sessione), si riapre una sessione, si guardano il segnale originale e quello normalizzato, si indica la prova di massima stretta, si confermano o scartano le contrazioni proposte e si scrivono note. L'esportazione non c'è ancora.
+App Tauri 2 in sviluppo. C'è una sola area, Consultazione: si importano i file del logger (l'app crea una cartella per sessione), si riapre una sessione, si guardano il segnale originale e quello normalizzato, si indica la prova di massima stretta, si confermano o scartano le contrazioni proposte, si scrivono note e si esporta un file ZIP per Sleep Guardian.
 
 ## Compilare e provare
 
@@ -140,7 +140,7 @@ I difetti e il riposo si ricalcolano a ogni apertura: la cartella di sessione e 
 3. Sui grafici un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. "Annota" sta accanto alle durate e il modulo sotto di loro.
 4. "Rimuovi" chiede conferma.
 
-Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv`, `decisioni.json` e i campi `prova_massimo` e `regola_contrazioni` di `sessione.json`.
+Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv`, `decisioni.json` e i campi `prova_massimo`, `regola_contrazioni` e `scarto_pap_ns` di `sessione.json`.
 
 ## Cartella di sessione (versione 1)
 
@@ -166,6 +166,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - `prova_massimo` è facoltativo e `versione` resta 1: `[{"inizio_unix_ns":"...","fine_unix_ns":"..."}]`, intervalli semiaperti, in ordine di inizio. Senza tratti il campo non c'è.
 - Salvando la prova si riscrive solo quel campo: gli altri, anche sconosciuti, restano e il file si riordina in ordine alfabetico; in un campo sconosciuto, numeri decimali o interi molto lunghi possono essere riscritti con meno cifre. Si scrive solo se `sessione.json` è ancora quello letto, con file temporaneo e rinomina. Un `prova_massimo` illeggibile non impedisce di aprire: l'app lo dice, usa "volte il riposo" e non lo sovrascrive.
 - `regola_contrazioni` è facoltativo e `versione` resta 1: `{"scatto_minimo_s":0.25,"scatto_massimo_s":2.0,"scatti_minimi":3,"stretta_oltre_s":2.0,"pausa_massima_s":3.0,"soglia_riposo":3.0,"soglia_massimo":10.0}`. Con i valori di partenza il campo non c'è. Si scrive come `prova_massimo`; se non si legge (o ha valori non validi) la notte si apre con i valori di partenza, l'app lo dice e non lo sovrascrive.
+- `scarto_pap_ns` è facoltativo e `versione` resta 1: i nanosecondi, come testo con segno, da sommare ai tempi esportati, al massimo 24 ore. Senza shift il campo non c'è. Si scrive come `prova_massimo`; se non si legge la notte si apre, l'app lo dice, non lo sovrascrive e non esporta.
 - `decisioni.json` resta `versione` 1:
 
 ```json
@@ -181,6 +182,26 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - La cartella si scrive accanto a quella finale con un nome nascosto e poi si rinomina. Ogni copia si confronta con l'impronta presa alla scelta, prima e dopo la scrittura.
 - Se una cartella con lo stesso nome c'è già non si tocca. L'app confronta solo `originali` e `accensioni` di `sessione.json` (fuso, versione e campi sconosciuti non contano) e, se coincidono, ricalcola le impronte dei file in `originali/`: dice "c'era già" solo se ci sono tutti e identici.
 - Se con più sessioni una fallisce, quelle complete restano e l'app dice quali sono.
+
+## Esportazione per Sleep Guardian
+
+"Esporta", accanto al titolo della notte, scrive un solo file ZIP nel formato di scambio dei sensori di Sleep Guardian (ADR 0004). Nella finestra si sceglie che cosa aggiungere al segnale originale (normalizzato; contrazioni, difetti e note), si vedono conteggi, contrazioni ancora da rivedere, shift, nome del file e cartella (`Documenti/SleepGuardian`; "Cambia..." vale fino alla chiusura dell'app). La scrittura ha un avanzamento e si annulla; alla fine "Mostra nella cartella".
+
+| Nel pacchetto | Contenuto |
+|---|---|
+| `manifest.json` | `format` `sleep-guardian-sensor`, `version` 1, `id` (il nome della cartella di sessione: reimportando, la registrazione si aggiorna), `source` EMGPAP e versione, `time_zone`, `applied_shift_ns`, canali ed eventi con impronte SHA-256 |
+| `originale_NNN.bin` | Canale `originale`: `int16` little-endian, mV, 100 Hz, tutti i campioni, senza `valid_range` |
+| `normalizzato_NNN.bin` | Canale `normalizzato`, a scelta: `float32`, unità `x` o `%`, il nome dice il metodo; NaN dove il segnale corretto manca, mai zero. Senza riposo stimato non si include |
+| `events.csv` | A scelta: `start_unix_ns,type,end_unix_ns,value`, con `difetto`, `contrazione` (solo confermate), `marcatore` e `nota` |
+
+- Un file per tratto. Un tratto nuovo a ogni buco (pausa oltre 15 ms, accensione, campioni persi) e quando l'ora di un campione si scosta di oltre 15 ms da `inizio + i * 10 ms`.
+- Se due tratti si sovrappongono nel tempo, o due accensioni hanno campioni nello stesso intervallo, l'esportazione si ferma e chiede di controllare le ore delle accensioni. Succede anche se i campioni di un tratto sono più fitti di uno ogni 10 ms per più di 15 ms in tutto: il formato non lo ammette.
+- In `value` le virgole diventano `;` (il decimale del picco di una contrazione ha il punto), le virgolette apici e gli a capo spazi. `annotations.csv` non cambia.
+- "Shift" (box nella notte aperta): l'orologio del PAP avanti vuol dire `+`, e tutti i tempi di canali ed eventi si spostano in avanti. Al massimo 24 ore.
+- Il nome è `AAAA-MM-GG_HHMMSS_EMG_export.zip`, con l'ora locale dell'inizio spostata; se esiste, `_2`, `_3`: non si sovrascrive mai. Si scrive un file temporaneo nella stessa cartella e poi prende il nome: annullando o con un errore non resta nulla a metà. Sui dischi senza collegamenti fisici (exFAT, rete) tra il controllo del nome e la rinomina un altro programma potrebbe creare lo stesso file.
+- Se `annotations.csv` o `decisioni.json` non si leggono, con contrazioni, difetti e note non si esporta; senza sì.
+- Se il fuso della sessione non è riconosciuto nel manifest va quello del computer, e la finestra lo dice.
+- L'importazione dentro Sleep Guardian non è ancora stata provata (EP-12).
 
 ## `annotations.csv`
 
@@ -201,7 +222,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - L'app mostra e modifica solo le righe con `type` e `quality` uguali a `manual`. Le altre restano com'erano; riscrivendo il file le righe si mettono in ordine di inizio e finiscono tutte con LF.
 - Se il file manca non ci sono note. Se non si legge (intestazione diversa, riga senza sei campi, ora non numerica, virgolette aperte) la sessione si apre lo stesso, le note non si modificano e il file non si tocca.
 - Prima di scrivere si controlla che il file sia ancora quello letto; poi si scrive un file temporaneo e si rinomina. Se non riesce, il modulo resta compilato.
-- Verso Sleep Guardian: l'ADR 0004 non legge un campo con una virgola dentro. Qui il testo resta intatto; lo adatterà l'esportazione (EP-11).
+- Verso Sleep Guardian: l'ADR 0004 non legge un campo con una virgola dentro. Qui il testo resta intatto; lo adatta l'esportazione.
 
 ## Limiti
 
@@ -213,7 +234,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Per passare una nota dalla prima alla seconda volta della stessa ora va rimossa e ricreata. Di un'ora esistita più di due volte (oltre 48 h) si scelgono solo le prime due.
 - Note troppo vicine sul grafico: si scrive il numero della prima; in tabella ci sono tutte.
 - Trascinando gli orari di una nota dentro un'ora esistita due volte, l'app chiede quale al salvataggio.
-- I gesti non hanno test automatici.
+- I gesti, la finestra "Esporta" e il box "Shift" non hanno test automatici del comportamento.
 - Le note vanno su una sessione per volta e non si annulla una rimozione.
 - La normalizzazione non è provata su strette massime vere. I valori possono superare il 100 % se i tratti scelti non sono i più forti.
 - Sulla notte intera un difetto più stretto di una colonna di pixel non interrompe la linea del normalizzato.
