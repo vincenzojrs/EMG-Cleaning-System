@@ -1,6 +1,6 @@
 # App EMGPAP
 
-App Tauri 2 in sviluppo. C'è una sola area, Consultazione: si importano i file del logger (l'app crea una cartella per sessione), si riapre una sessione, si guardano il segnale originale e quello normalizzato, si indica la prova di massima stretta e si scrivono note. L'esportazione non c'è ancora.
+App Tauri 2 in sviluppo. C'è una sola area, Consultazione: si importano i file del logger (l'app crea una cartella per sessione), si riapre una sessione, si guardano il segnale originale e quello normalizzato, si indica la prova di massima stretta, si confermano o scartano le contrazioni proposte e si scrivono note. L'esportazione non c'è ancora.
 
 ## Compilare e provare
 
@@ -29,13 +29,13 @@ L'app si apre sull'elenco delle sessioni. "Importa file EMG..." (nell'elenco e n
 
 ## Consultazione
 
-1. L'elenco mostra le sessioni della cartella di lavoro, la più recente in alto, con inizio, durata e normalizzazione ("% del massimo" o "Volte il riposo": dice solo se la prova è salvata, quindi "Non disponibile" si vede aprendo la notte). La durata si ricava dai primi e dagli ultimi 64 KB di ogni originale. Le cartelle nascoste ed estranee si ignorano; un `sessione.json` rovinato o di una versione più recente resta in elenco con il motivo, senza "Apri".
+1. L'elenco mostra le sessioni della cartella di lavoro, la più recente in alto, con inizio, durata, contrazioni ("3 da rivedere", "2 confermate" o "Da aprire", da ciò che è stato ricordato: l'elenco non analizza le notti; "-" se `decisioni.json` non si legge o la sessione non si apre) e normalizzazione ("% del massimo" o "Volte il riposo": dice solo se la prova è salvata, quindi "Non disponibile" si vede aprendo la notte). La durata si ricava dai primi e dagli ultimi 64 KB di ogni originale. Le cartelle nascoste ed estranee si ignorano; un `sessione.json` rovinato o di una versione più recente resta in elenco con il motivo, senza "Apri".
 2. "Apri" ricalcola le impronte degli originali: se uno manca o è cambiato la sessione non si apre, e resta aperta quella di prima. "Apri" sulla notte già aperta e già mostrata la rivede com'era, bozze comprese: le impronte non si ricontrollano finché non la chiudi. L'unione dei file è quella scritta in `sessione.json`.
 3. Si vede il segnale originale in mV e, sotto, quello normalizzato. Come si guardano è in "Zoom, cursore e durate".
 4. Manca il segnale dove salta un indice `campione`, passano più di 15 ms o cambia l'accensione: la linea si interrompe e un avviso dice quanti tratti sono nel tratto visibile e quanto durano. Nelle viste lunghe ogni colonna di pixel mostra minimo e massimo, e un buco tutto dentro una colonna non si vede: c'è solo nell'avviso.
 5. Gli orari sono nel fuso scritto nella sessione; se non è riconosciuto, in quello del computer. I triangoli sull'asse sono i marcatori del logger. Un marcatore fino a circa 80 secondi prima del primo campione o dopo l'ultimo (campioni persi) allarga la notte intera per mostrarlo, con l'ora calcolata; più lontano è un indice rovinato e non si vede.
 
-Aprire e guardare non scrive nulla nelle cartelle di sessione.
+Aprendo una notte l'app scrive al massimo `da_rivedere` in `decisioni.json`, se è cambiato; guardare non scrive altro.
 
 ## Zoom, cursore e durate
 
@@ -65,9 +65,9 @@ Gesti e tasti sono quelli di PolarPAP e Sleep Guardian e valgono uguali sui due 
 
 ## La notte aperta
 
-In alto: la data, i messaggi (note non leggibili, prova non usabile, nessun riposo), durata, numero dei difetti, segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra) e i dati della sessione (ora di inizio e sua origine, fuso, originali, cartella). Sotto, le box "Normalizzazione" (metodo, riposo, deriva, prova di massimo) e "Difetti, note e marcatori", chiuse all'apertura, con nel titolo il metodo e il numero delle voci; poi i due grafici.
+In alto: la data, i messaggi (note, decisioni o regola non leggibili, prova non usabile, nessun riposo), "Rivedi le N contrazioni", quante sono confermate e da rivedere, durata, numero dei difetti, segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra) e i dati della sessione (ora di inizio e sua origine, fuso, originali, cartella). Sotto, le box "Normalizzazione" (metodo, riposo, deriva, prova di massimo), "Regola delle contrazioni" e "Contrazioni, difetti, note e marcatori", chiuse all'apertura, con nel titolo il metodo, la regola in breve e il numero delle voci; poi i due grafici.
 
-La tabella di difetti, note e marcatori è in ordine di ora (alla stessa ora D, N, M), con i filtri Tutto, Difetti, Note e Marcatori. Il clic sull'ora porta i grafici lì, a 10 minuti. Difetti (fasce grigie), note e marcatori stanno su entrambi i grafici; sulla fascia degli elettrodi staccati c'è il nome.
+La tabella è una sola, in ordine di ora (alla stessa ora D, C, N, M), con i filtri Tutto, Contrazioni, Difetti, Note, Marcatori e Scartate ("Tutto" lascia fuori le scartate). Il clic sull'ora porta i grafici lì, a 10 minuti. Difetti (fasce grigie), note e marcatori stanno su entrambi i grafici; sulla fascia degli elettrodi staccati c'è il nome.
 
 La scala dell'originale segue i campioni buoni in vista e il riposo: i difettosi escono dal bordo. Se in vista non c'è nessun campione buono, li comprende.
 
@@ -87,9 +87,37 @@ Il segnale normalizzato ha lo stesso asse del tempo, gli stessi segni e lo stess
 - Un tratto salvato che non ha più 500 ms buoni (soglie cambiate) si ignora; se nessuno vale il metodo torna "volte il riposo". La colonna "Normalizzazione" dell'elenco guarda solo se la prova è salvata.
 - Senza riposo (nessun minuto con 30 s buoni) il grafico normalizzato è vuoto, ha per titolo "Non disponibile" e dice perché.
 
-## Difetti e riposo
+## Contrazioni
 
-Contrazioni e parametri non ci sono ancora.
+L'app propone i momenti in cui sembra che tu abbia stretto e decidi tu; si tengono i confermati. Non è una diagnosi. La regola è in `src/contrazioni.rs` ed è spiegata a video.
+
+| Parametro | Valore di partenza | Da dove viene |
+|---|---|---|
+| Scatto | da 0,25 a 2 s | criteri di Lavigne 1996, da fonti secondarie |
+| Serie di scatti | almeno 3 | idem |
+| Stretta prolungata | oltre 2 s | idem |
+| Mista | scatti e stretta nello stesso episodio | idem |
+| Pausa nello stesso episodio | meno di 3 s | convenzione riportata dalle fonti, non verificata sull'originale |
+| Soglia con prova di massimo | 10 % del massimo volontario | la più usata secondo uno studio del 2025 |
+| Soglia senza prova | 3 volte il riposo | scelta dell'app: le fonti usano almeno 2 volte il segnale di fondo, qui con margine |
+| Calo ignorato dentro uno scatto o una stretta | meno di 0,1 s (fisso) | scelta dell'app contro lo sfarfallio attorno alla soglia |
+
+Fonti del piano di EP-10:
+
+- Maeda e altri, J Prosthodont Res 64(1):90-97 (solo riassunto letto): scatti oltre 2 volte il fondo e da 0,25 s; prove al 5-20 % del massimo. https://www.jstage.jst.go.jp/article/jpr/64/1/64_90/_article/-char/en
+- Criteri AASM riportati in fonti secondarie (solo estratti di ricerca): ampiezza almeno doppia del fondo, 0,25-2 s, 3 scatti o 1 oltre 2 s. https://pmc.ncbi.nlm.nih.gov/articles/PMC8397703
+- Soglia al 10 % (solo estratto di ricerca): https://link.springer.com/doi/10.1007/s00784-025-06394-2
+
+- Si guarda il segnale normalizzato, sopra la soglia del metodo in uso (stretta: oltre, non uguale). La durata di un tratto va dal primo campione sopra soglia a 10 ms dopo l'ultimo.
+- Un tratto oltre il valore della stretta è una stretta; altrimenti, tra la durata minima e la massima, è uno scatto; il resto non conta, né allunga l'episodio.
+- Un episodio non attraversa difetti, buchi o punti senza riposo: lì si chiude. Stretta sola, serie (almeno 3 scatti) o mista (almeno uno scatto e una stretta).
+- "Regola delle contrazioni": i valori si cambiano e valgono per quella notte; le due soglie sono separate e si vede quella del metodo in uso. "Ricalcola le proposte" li salva.
+- Una proposta che si sovrappone a una decisione (confermata o scartata) non compare: le confermate restano con il loro intervallo, le scartate non ricompaiono, anche cambiando regola o metodo. "Annulla" toglie la decisione: torna da rivedere ciò che la regola di adesso propone.
+- Conferma e scarto dalla tabella, uno o a gruppi (tutte o per tipo), oppure con "Rivedi le N contrazioni": 30 secondi di segnale attorno (di più se l'episodio è lungo), poi la successiva da rivedere.
+- Sui due grafici: riquadro tratteggiato con "C1?" se da rivedere, pieno con "C1" se confermata; le scartate non si disegnano.
+- C1, C2... numerano in ordine di inizio tutte le righe, scartate comprese; il numero può cambiare quando cambiano le proposte.
+
+## Difetti e riposo
 
 I difetti e il riposo si ricalcolano a ogni apertura: la cartella di sessione e gli originali restano com'erano. Le soglie sono fisse (in `src/difetti.rs`) e provvisorie.
 
@@ -111,7 +139,7 @@ I difetti e il riposo si ricalcolano a ogni apertura: la cartella di sessione e 
 3. Sui grafici un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. "Annota" sta accanto alle durate e il modulo sotto di loro.
 4. "Rimuovi" chiede conferma.
 
-Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv` e il campo `prova_massimo` di `sessione.json`.
+Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv`, `decisioni.json` e i campi `prova_massimo` e `regola_contrazioni` di `sessione.json`.
 
 ## Cartella di sessione (versione 1)
 
@@ -136,6 +164,17 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - `file` è l'unione confermata: riaprendo la sessione non si ricalcola.
 - `prova_massimo` è facoltativo e `versione` resta 1: `[{"inizio_unix_ns":"...","fine_unix_ns":"..."}]`, intervalli semiaperti, in ordine di inizio. Senza tratti il campo non c'è.
 - Salvando la prova si riscrive solo quel campo: gli altri, anche sconosciuti, restano e il file si riordina in ordine alfabetico; in un campo sconosciuto, numeri decimali o interi molto lunghi possono essere riscritti con meno cifre. Si scrive solo se `sessione.json` è ancora quello letto, con file temporaneo e rinomina. Un `prova_massimo` illeggibile non impedisce di aprire: l'app lo dice, usa "volte il riposo" e non lo sovrascrive.
+- `regola_contrazioni` è facoltativo e `versione` resta 1: `{"scatto_minimo_s":0.25,"scatto_massimo_s":2.0,"scatti_minimi":3,"stretta_oltre_s":2.0,"pausa_massima_s":3.0,"soglia_riposo":3.0,"soglia_massimo":10.0}`. Con i valori di partenza il campo non c'è. Si scrive come `prova_massimo`; se non si legge (o ha valori non validi) la notte si apre con i valori di partenza, l'app lo dice e non lo sovrascrive.
+- `decisioni.json` resta `versione` 1:
+
+```json
+{"versione":1,"da_rivedere":2,
+ "decisioni":[{"inizio_unix_ns":"1768511700000000000","fine_unix_ns":"1768511704000000000",
+               "tipo":"stretta","esito":"confermata","regola":1}]}
+```
+
+- `tipo` è `scatti`, `stretta` o `mista`; `esito` è `confermata` o `scartata`; `regola` è la versione della regola (1). Intervalli semiaperti. `da_rivedere` serve solo all'elenco. I campi sconosciuti restano.
+- Si scrive solo se il file è ancora quello letto, con file temporaneo e rinomina. Se non si legge (o viene da una versione più recente) la notte si apre, le proposte si vedono ma non si decidono, l'app lo dice e il file non si tocca.
 - I marcatori restano negli originali, non si copiano in `annotations.csv`.
 - Chi riscrive `sessione.json` deve conservare i campi che non conosce.
 - La cartella si scrive accanto a quella finale con un nome nascosto e poi si rinomina. Ogni copia si confronta con l'impronta presa alla scelta, prima e dopo la scrittura.
@@ -166,6 +205,8 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 ## Limiti
 
 - Provata solo con dati sintetici.
+- Le contrazioni sono proposte, non misure: i valori della letteratura sono per EMG da laboratorio con polisonnografia, non per l'inviluppo di questo sensore. "Volte il riposo" (0 = riposo, 1 = mediana del segnale corretto) non è il "segnale di fondo" delle fonti. L'articolo originale del 1996 non è stato letto.
+- La colonna "Contrazioni" dice quante erano da rivedere all'ultima apertura o modifica.
 - Chiudendo l'app prima di "Crea sessioni" la proposta si perde; i file sulla microSD no.
 - Non si cancellano né si rinominano sessioni; per guardare il segnale non si scrivono a mano le ore di un intervallo.
 - Per passare una nota dalla prima alla seconda volta della stessa ora va rimossa e ricreata. Di un'ora esistita più di due volte (oltre 48 h) si scelgono solo le prime due.
