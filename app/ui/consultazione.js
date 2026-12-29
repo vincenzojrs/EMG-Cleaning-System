@@ -249,8 +249,11 @@ const vistaGrafico = {};
     carica();
   }
 
+  /* L'80 per cento dalla vista chiesta, non da quella disegnata: premendo in fretta nessun passo si perde. */
   function sposta(verso) {
-    if (grafico?.[verso]) vai(grafico[verso][0], grafico.a_ms - grafico.da_ms, false);
+    if (!finestra) return;
+    const lunga = finestra[1] - finestra[0];
+    vai(finestra[0] + (verso === "indietro" ? -0.8 : 0.8) * lunga, lunga, false);
   }
 
   const sceltaDurata = () => document.querySelector('[data-durata][aria-pressed="true"]')
