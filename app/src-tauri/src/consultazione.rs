@@ -273,6 +273,8 @@ struct Notte {
     a_ms: i64,
     buchi: Vec<(i64, i64)>,
     marcatori: Vec<i64>,
+    /// Due accensioni hanno campioni nello stesso intervallo di tempo.
+    sovrapposte: bool,
     annotazioni: Annotazioni,
     decisioni: Decisioni,
     /// Ciò che la regola propone, decisioni comprese: cambia con la prova e con la regola.
@@ -542,11 +544,8 @@ impl Notte {
         (da, a): (i64, i64),
         colonne: i64,
     ) -> Normalizzato {
-        let (metodo, divisore) = self.metodo;
-        let (nome, unita) = match metodo {
-            Metodo::Riposo => ("volte il riposo", "x"),
-            Metodo::Massimo => ("% del massimo volontario", "%"),
-        };
+        let divisore = self.metodo.1;
+        let (nome, unita) = self.nome_metodo();
         // Cresce a ogni campione vuoto: sommato al tratto cambia il gruppo della linea.
         let mut vuoti = 0;
         let punti = self.punti[primo..dopo]
@@ -580,6 +579,14 @@ impl Notte {
                 format!("Il segnale normalizzato è vuoto perché manca il riposo stimato: {SENZA_RIPOSO}")
             }),
             avviso: self.prova.as_ref().err().copied(),
+        }
+    }
+
+    /// Il nome del metodo in uso e l'unità sull'asse.
+    fn nome_metodo(&self) -> (&'static str, &'static str) {
+        match self.metodo.0 {
+            Metodo::Riposo => ("volte il riposo", "x"),
+            Metodo::Massimo => ("% del massimo volontario", "%"),
         }
     }
 
@@ -939,6 +946,13 @@ impl Notte {
                     .filter_map(|e| Some(inizio + scarto_ms(&unita.campioni, e.campione)?)),
             );
         }
+        // Ancora in ordine di accensione: di ognuna il primo e l'ultimo istante.
+        let mut intervalli: Vec<(i64, i64)> = campioni
+            .chunk_by(|a, b| a.1 == b.1)
+            .filter_map(|c| Some((c.first()?.0, c.last()?.0)))
+            .collect();
+        intervalli.sort_unstable();
+        let sovrapposte = intervalli.windows(2).any(|due| due[1].0 <= due[0].1);
         campioni.sort_by_key(|c| c.0);
         marcatori.sort_unstable();
         let mut punti = Vec::with_capacity(campioni.len());
@@ -1007,6 +1021,7 @@ impl Notte {
             riposo,
             da_ms,
             a_ms,
+            sovrapposte,
             annotazioni: Annotazioni::leggi(&cartella),
             decisioni: Decisioni::leggi(&cartella),
             proposte: Vec::new(),
@@ -1290,8 +1305,11 @@ impl Consultazione {
     }
 
     /// Il pacchetto per Sleep Guardian, pronto da scrivere.
-    pub fn pacchetto(&self, _scelte: Scelte) -> Result<Pacchetto, String> {
+    pub fn pacchetto(&self, scelte: Scelte) -> Result<Pacchetto, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        if notte.sovrapposte {
+            return Err(esportazione::SOVRAPPOSTI.into());
+        }
         let id = notte.cartella.file_name().unwrap_or_default();
         let fuso = notte
             .nome_fuso
@@ -1304,6 +1322,16 @@ impl Consultazione {
             id: &id.to_string_lossy(),
             fuso,
             punti: &notte.punti,
+            normalizzato: (scelte.normalizzato && !notte.senza_riposo()).then(|| {
+                let (metodo, unita) = notte.nome_metodo();
+                let divisore = notte.metodo.1;
+                let valore = |c: &Option<i16>| c.map(|c| f64::from(c) / divisore);
+                esportazione::Normalizzato {
+                    unita,
+                    metodo,
+                    valori: notte.corretti.iter().map(valore).collect(),
+                }
+            }),
         };
         esportazione::pacchetto(contenuto, nome.to_string())
     }

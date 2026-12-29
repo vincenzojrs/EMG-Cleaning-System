@@ -6,13 +6,20 @@ use serde_json::{json, Value};
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
 const PERIODO_MS: i64 = 10;
 /// Oltre tanto tra l'ora di un campione e `inizio + i * 10 ms` comincia un tratto.
 const SCOSTAMENTO_MS: i64 = 15;
-const SOVRAPPOSTI: &str = "Due tratti del segnale si sovrappongono nel tempo: controlla le ore delle accensioni. Non ho esportato nulla.";
+/// Tra un passo dell'avanzamento e il successivo si può annullare.
+const BLOCCO: usize = 64 * 1024;
+const SPAZIO: &str =
+    "Lo spazio sul disco non basta. Libera spazio o scegli un'altra cartella, poi riprova.";
+const NON_SCRITTO: &str =
+    "Non riesco a scrivere il pacchetto: controlla il disco e la cartella, poi riprova.";
+pub(crate) const SOVRAPPOSTI: &str = "Due tratti del segnale si sovrappongono nel tempo: controlla le ore delle accensioni. Non ho esportato nulla.";
 
 /// Che cosa aggiungere al segnale originale.
 #[derive(Debug, Clone, Copy)]
@@ -26,6 +33,14 @@ pub(crate) struct Contenuto<'a> {
     pub id: &'a str,
     pub fuso: &'a str,
     pub punti: &'a [Punto],
+    pub normalizzato: Option<Normalizzato>,
+}
+
+/// Il secondo canale: un valore per punto, `None` dove il segnale corretto manca.
+pub(crate) struct Normalizzato {
+    pub unita: &'static str,
+    pub metodo: &'static str,
+    pub valori: Vec<Option<f64>>,
 }
 
 /// Il pacchetto pronto in memoria: si scrive senza tenere ferma la notte.
@@ -106,6 +121,21 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
         &tratti,
         |i| c.punti[i].mv.to_le_bytes().into(),
     );
+    let mut canali = vec![originale];
+    if let Some(n) = &c.normalizzato {
+        let nome = format!("EMG massetere normalizzato ({})", n.metodo);
+        canali.push(canale(
+            &mut file,
+            ["normalizzato", &nome, n.unita, "float32"],
+            c.punti,
+            &tratti,
+            // NaN è l'assenza del formato: mai zero.
+            |i| {
+                let valore = n.valori[i].map_or(f32::NAN, |v| v as f32);
+                valore.to_le_bytes().into()
+            },
+        ));
+    }
     let manifest = json!({
         "format": "sleep-guardian-sensor",
         "version": 1,
@@ -113,34 +143,97 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
         "source": {"name": "EMGPAP", "version": env!("CARGO_PKG_VERSION")},
         "time_zone": c.fuso,
         "applied_shift_ns": "0",
-        "channels": [originale],
+        "channels": canali,
     });
     file.insert(0, ("manifest.json".into(), format!("{manifest:#}\n").into()));
     Ok(Pacchetto { nome, file })
 }
 
-fn archivio(temporaneo: &Path, file: &[(String, Vec<u8>)]) -> io::Result<()> {
+/// Scrive lo ZIP in un file nuovo; `false` se `avanza` ha annullato.
+fn archivio(
+    temporaneo: &Path,
+    file: &[(String, Vec<u8>)],
+    avanza: &mut dyn FnMut(u8) -> bool,
+) -> io::Result<bool> {
+    let totale: usize = file.iter().map(|f| f.1.len()).sum();
+    let mut fatti = 0;
     let mut zip = ZipWriter::new(BufWriter::new(File::create_new(temporaneo)?));
     for (nome, dati) in file {
         zip.start_file(nome.as_str(), SimpleFileOptions::default())?;
-        zip.write_all(dati)?;
+        for blocco in dati.chunks(BLOCCO) {
+            zip.write_all(blocco)?;
+            fatti += blocco.len();
+            // Il 100 arriva solo con il pacchetto al suo posto.
+            if !avanza((fatti * 100 / totale.max(1)).min(99) as u8) {
+                return Ok(false);
+            }
+        }
     }
-    zip.finish()?.into_inner()?.sync_all()
+    zip.finish()?.into_inner()?.sync_all()?;
+    Ok(avanza(99))
+}
+
+/// Il nome che prende il pacchetto numero `n` con quel nome di base.
+fn percorso(cartella: &Path, nome: &str, n: u32) -> PathBuf {
+    match n {
+        1 => cartella.join(format!("{nome}.zip")),
+        n => cartella.join(format!("{nome}_{n}.zip")),
+    }
+}
+
+/// Dà a `temporaneo` il primo nome libero, senza mai sovrascrivere.
+fn pubblica(temporaneo: &Path, cartella: &Path, nome: &str) -> io::Result<PathBuf> {
+    let mut n = 1;
+    loop {
+        let finale = percorso(cartella, nome, n);
+        let esito = match fs::hard_link(temporaneo, &finale) {
+            // Dischi senza collegamenti fisici (exFAT, rete).
+            // shortcut: tra il controllo e la rinomina un altro programma potrebbe creare
+            // lo stesso nome; servirebbe una chiamata diversa per ogni sistema.
+            Err(e) if e.kind() != io::ErrorKind::AlreadyExists => {
+                match finale.symlink_metadata() {
+                    Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+                    Err(_) => fs::rename(temporaneo, &finale),
+                }
+            }
+            esito => esito,
+        };
+        match esito {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
+            esito => return esito.map(|()| finale),
+        }
+    }
+}
+
+fn motivo(e: io::Error) -> String {
+    match e.kind() {
+        io::ErrorKind::StorageFull => SPAZIO.into(),
+        _ => NON_SCRITTO.into(),
+    }
 }
 
 impl Pacchetto {
-    /// Scrive lo ZIP in `cartella`. `avanza` riceve la percentuale; `false` annulla, e il
-    /// risultato è `None`.
+    /// Scrive lo ZIP in `cartella`, in un file temporaneo che prende il nome solo alla fine.
+    /// `avanza` riceve la percentuale; `false` annulla, e il risultato è `None`.
     pub fn scrivi(
         &self,
         cartella: &Path,
         avanza: &mut dyn FnMut(u8) -> bool,
     ) -> Result<Option<PathBuf>, String> {
-        let errore = |e: io::Error| e.to_string();
-        fs::create_dir_all(cartella).map_err(errore)?;
-        let finale = cartella.join(format!("{}.zip", self.nome));
-        archivio(&finale, &self.file).map_err(errore)?;
-        avanza(100);
-        Ok(Some(finale))
+        static ULTIMO: AtomicU64 = AtomicU64::new(0);
+        fs::create_dir_all(cartella).map_err(motivo)?;
+        let n = ULTIMO.fetch_add(1, Ordering::Relaxed);
+        let temporaneo = cartella.join(format!(".{}.{}-{n}.tmp", self.nome, std::process::id()));
+        let esito = archivio(&temporaneo, &self.file, avanza).and_then(|continua| {
+            continua
+                .then(|| pubblica(&temporaneo, cartella, &self.nome))
+                .transpose()
+        });
+        let _ = fs::remove_file(&temporaneo);
+        let finale = esito.map_err(motivo)?;
+        if finale.is_some() {
+            avanza(100);
+        }
+        Ok(finale)
     }
 }

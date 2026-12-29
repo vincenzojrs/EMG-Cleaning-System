@@ -191,3 +191,204 @@ fn un_tratto_nuovo_a_ogni_buco_e_quando_l_ora_si_scosta() {
         [(ns(0), 2), (ns(30), 4), (ns(86), 2)]
     );
 }
+
+fn reali(byte: &[u8]) -> Vec<f32> {
+    byte.chunks(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect()
+}
+
+/// Un minuto di riposo a 1380 mV, con uno scatto di 1 s a 1400 e un distacco di 10 ms.
+fn con_uno_scatto() -> String {
+    valori((0..6000).map(|i| match i {
+        1000..1100 => 1400,
+        3000 => 2750,
+        i => 1380 + (i % 3) as i16 * 4,
+    }))
+}
+
+#[test]
+fn il_normalizzato_ha_il_metodo_nel_nome_e_nan_dove_manca() {
+    let (c, dir) = aperta(
+        "esp_norm",
+        "Europe/Rome",
+        &[(con_uno_scatto(), INIZIO)],
+    );
+    let solo_originale = esporta(&c, &dir, SOLO).1;
+    assert_eq!(manifest(&solo_originale)["channels"].as_array().unwrap().len(), 1);
+    let (_, zip) = esporta(&c, &dir, TUTTO);
+    let m = manifest(&zip);
+    let canale = &m["channels"][1];
+    assert_eq!(canale["kind"], "regular");
+    assert_eq!(canale["dtype"], "float32");
+    assert_eq!(canale["unit"], "x");
+    assert_eq!(canale["name"], "EMG massetere normalizzato (volte il riposo)");
+    assert_eq!(canale["files"][0]["count"], 6000);
+    assert_eq!(
+        canale["files"][0]["sha256"],
+        impronta(&zip["normalizzato_001.bin"])
+    );
+    let letti = reali(&zip["normalizzato_001.bin"]);
+    assert_eq!(letti.len(), 6000);
+    // Il distacco, con 1 s per parte, è assenza e non zero.
+    assert!(letti[2900..3101].iter().all(|v| v.is_nan()));
+    assert_eq!(letti.iter().filter(|v| v.is_nan()).count(), 201);
+    // Riposo 1380, mediana dei corretti 4 mV: 20 mV sopra il riposo valgono 5.
+    assert_eq!(letti[1000], 5.0);
+    assert_eq!(letti[0], 0.0);
+}
+
+#[test]
+fn con_la_prova_il_normalizzato_e_in_percento() {
+    let (mut c, dir) = aperta(
+        "esp_prova",
+        "Europe/Rome",
+        &[(con_uno_scatto(), INIZIO)],
+    );
+    c.salva_prova(&[(INIZIO + 10_000, INIZIO + 11_000)]).unwrap();
+    let (_, zip) = esporta(&c, &dir, TUTTO);
+    let canale = &manifest(&zip)["channels"][1];
+    assert_eq!(canale["unit"], "%");
+    assert_eq!(
+        canale["name"],
+        "EMG massetere normalizzato (% del massimo volontario)"
+    );
+    assert_eq!(reali(&zip["normalizzato_001.bin"])[1000], 100.0);
+}
+
+#[test]
+fn senza_riposo_il_normalizzato_non_si_include() {
+    let (c, dir) = aperta(
+        "esp_senza_riposo",
+        "Europe/Rome",
+        &[(valori([1380; 100]), INIZIO)],
+    );
+    let (_, zip) = esporta(&c, &dir, TUTTO);
+    assert_eq!(manifest(&zip)["channels"].as_array().unwrap().len(), 1);
+}
+
+/// I nomi nella cartella, compresi i nascosti.
+fn elencati(dove: &Path) -> Vec<String> {
+    let mut nomi: Vec<String> = fs::read_dir(dove)
+        .unwrap()
+        .map(|v| v.unwrap().file_name().into_string().unwrap())
+        .collect();
+    nomi.sort();
+    nomi
+}
+
+/// Tutti i file sotto `dir` con il loro contenuto.
+fn contenuto(dir: &Path) -> Zip {
+    let mut file = Zip::new();
+    for voce in fs::read_dir(dir).unwrap() {
+        let percorso = voce.unwrap().path();
+        if percorso.is_dir() {
+            file.extend(contenuto(&percorso));
+        } else {
+            file.insert(percorso.display().to_string(), fs::read(&percorso).unwrap());
+        }
+    }
+    file
+}
+
+#[test]
+fn un_nome_gia_presente_non_si_sovrascrive_e_l_id_resta() {
+    let (c, dir) = aperta("esp_nome", "Europe/Rome", &[(valori([1380; 10]), INIZIO)]);
+    let dove = dir.parent().unwrap().parent().unwrap().join("pacchetti");
+    fs::create_dir_all(&dove).unwrap();
+    fs::write(dove.join("2026-01-15_185930_EMG_export.zip"), "di prima").unwrap();
+    let prima = contenuto(&dir);
+    let (secondo, a) = esporta(&c, &dir, TUTTO);
+    let (terzo, b) = esporta(&c, &dir, TUTTO);
+    assert_eq!(
+        secondo.file_name().unwrap(),
+        "2026-01-15_185930_EMG_export_2.zip"
+    );
+    assert_eq!(
+        terzo.file_name().unwrap(),
+        "2026-01-15_185930_EMG_export_3.zip"
+    );
+    assert_eq!(
+        fs::read_to_string(dove.join("2026-01-15_185930_EMG_export.zip")).unwrap(),
+        "di prima"
+    );
+    assert_eq!(elencati(&dove).len(), 3);
+    assert_eq!(manifest(&a)["id"], manifest(&b)["id"]);
+    // La sessione, originali compresi, resta com'era.
+    assert_eq!(contenuto(&dir), prima);
+}
+
+#[test]
+fn annullando_non_resta_nulla() {
+    // Più blocchi da scrivere: si annulla a metà.
+    let (c, dir) = aperta(
+        "esp_annulla",
+        "Europe/Rome",
+        &[(valori((0..100_000).map(|_| 1380)), INIZIO)],
+    );
+    let dove = dir.parent().unwrap().parent().unwrap().join("pacchetti");
+    let pacchetto = c.pacchetto(TUTTO).unwrap();
+    let mut visti = Vec::new();
+    let esito = pacchetto.scrivi(&dove, &mut |percento| {
+        visti.push(percento);
+        percento < 30
+    });
+    assert_eq!(esito, Ok(None));
+    assert!(visti.iter().any(|&p| (30..100).contains(&p)), "{visti:?}");
+    assert_eq!(elencati(&dove), Vec::<String>::new());
+    // Anche annullando all'ultimo, prima di dare il nome.
+    let esito = pacchetto.scrivi(&dove, &mut |percento| percento < 99);
+    assert_eq!(esito, Ok(None));
+    assert_eq!(elencati(&dove), Vec::<String>::new());
+    visti.clear();
+    let scritto = pacchetto.scrivi(&dove, &mut |percento| {
+        visti.push(percento);
+        true
+    });
+    assert!(scritto.unwrap().is_some());
+    assert_eq!(visti.last(), Some(&100));
+}
+
+#[test]
+fn se_non_si_puo_scrivere_lo_dice_in_italiano_e_non_resta_nulla() {
+    let (c, dir) = aperta("esp_errore", "Europe/Rome", &[(valori([1380; 10]), INIZIO)]);
+    let dove = dir.parent().unwrap().parent().unwrap().join("occupata");
+    fs::write(&dove, "un file al posto della cartella").unwrap();
+    let errore = c
+        .pacchetto(SOLO)
+        .unwrap()
+        .scrivi(&dove, &mut |_| true)
+        .unwrap_err();
+    assert_eq!(
+        errore,
+        "Non riesco a scrivere il pacchetto: controlla il disco e la cartella, poi riprova."
+    );
+    assert_eq!(
+        fs::read_to_string(&dove).unwrap(),
+        "un file al posto della cartella"
+    );
+}
+
+#[test]
+fn tratti_che_si_sovrappongono_fermano_l_esportazione() {
+    // Il secondo file comincia prima dell'ultimo campione del primo.
+    let (c, _) = aperta(
+        "esp_sovrapposti",
+        "Europe/Rome",
+        &[
+            (valori([1380; 100]), INIZIO),
+            (valori([1380; 100]), INIZIO + 985),
+        ],
+    );
+    let errore = c.pacchetto(SOLO).unwrap_err();
+    assert!(errore.contains("controlla le ore delle accensioni"), "{errore}");
+}
+
+#[test]
+fn campioni_piu_fitti_di_100_hz_si_sovrappongono_nel_pacchetto() {
+    // Ogni campione dopo 8 ms: il tratto nuovo comincerebbe prima della fine nominale del
+    // precedente, e il formato non lo ammette.
+    let testo = campioni((0..100).map(|i| (i, 6000 + 8 * i, 1380)));
+    let (c, _) = aperta("esp_fitti", "Europe/Rome", &[(testo, INIZIO)]);
+    assert!(c.pacchetto(SOLO).is_err());
+}
