@@ -48,6 +48,8 @@ Formato in ingresso: "CSV del logger" nell'ADR 0004 di SleepGuardian (`docs/arch
 | grezzo | tra -0,3 e 0,3 | al massimo 0,5 |
 | incerto | ogni altro caso | |
 
+**Regola aggiunta, approvata dal proprietario dopo la revisione:** `grezzo` richiede anche che la mediana di |asimmetria della singola finestra attiva|, calcolata rispetto al riposo del blocco, sia al massimo 0,3 (finestra senza scostamenti = 0). Altrimenti l'esito è `incerto`. Il motivo: in un inviluppo con poche strette e un riposo che si abbassa, salite e discese si compensano nella somma e l'asimmetria complessiva sembra quella di un grezzo.
+
 **Stampa:** percentili 5, 25, 50, 75 e 95 in mV, asimmetria, somiglianza, frequenza reale, numero e durata totale delle pause, righe scartate, finestre valide, escluse e attive, esito. Mai minimo e massimo, campioni, date, `ora_mac`, nome o percorso del file. Non scrive file.
 
 **Errori:** file illeggibile o senza intestazione `campione,tempo_ms`: messaggio senza contenuto né percorso, uscita 1. Ogni esito, anche incerto, esce con 0.

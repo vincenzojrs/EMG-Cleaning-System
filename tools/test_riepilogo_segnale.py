@@ -43,6 +43,27 @@ def movimento(attivo):
             for i, a in enumerate(attivo)]
 
 
+def analogico(caso, attivo, tau_ms):
+    """EMG a 1000 Hz raddrizzato e livellato (+67 mV in stretta), un campione ogni 10, rumore di 3 mV."""
+    peso = 1 - math.exp(-1 / tau_ms)  # passo di 1 ms
+    liscio, valori = 0.0, []
+    for a in attivo:
+        for _ in range(10):
+            x = abs(caso.gauss(0, 1)) * 67 / math.sqrt(2 / math.pi) if a else 0.0
+            liscio += peso * (x - liscio)
+        valori.append(1390 + liscio + caso.gauss(0, 3))
+    return valori
+
+
+def riposo_abbassato(strette, calo_mv):
+    """4 min con poche strette di 2 s e il riposo più basso per 25 s nel primo minuto."""
+    attivo = [False] * (60 * HZ)
+    attivo += ([True] * (2 * HZ) + [False] * (6 * HZ)) * strette
+    attivo += [False] * (240 * HZ - len(attivo))
+    valori = analogico(random.Random(4), attivo, 50)
+    return [v - calo_mv if 10 * HZ <= i < 35 * HZ else v for i, v in enumerate(valori)]
+
+
 def logger():
     """Ampiezze dell'hardware: riposo 1390 mV, strette di 2 s a circa +67 mV, inviluppo
     livellato poco (20 ms), rumore ADC di 3 mV, 30 s con ingresso scollegato a 2750 mV.
@@ -55,13 +76,7 @@ def logger():
     for _ in range(15):
         attivo += [True] * (2 * HZ) + [False] * (6 * HZ + caso.randrange(HZ))
     attivo += [False] * (60 * HZ)
-    peso = 1 - math.exp(-1 / 20)  # passo di 1 ms
-    liscio, valori = 0.0, []
-    for a in attivo:
-        for _ in range(10):  # EMG a 1000 Hz, raddrizzato, un campione salvato ogni 10
-            x = abs(caso.gauss(0, 1)) * 67 / math.sqrt(2 / math.pi) if a else 0.0
-            liscio += peso * (x - liscio)
-        valori.append(1390 + liscio + caso.gauss(0, 3))
+    valori = analogico(caso, attivo, 20)
     scollegato = [2750 + caso.gauss(0, 3) for _ in range(30 * HZ)]
     return valori[:30 * HZ] + scollegato + valori[30 * HZ:]
 
@@ -119,6 +134,14 @@ class Esito(unittest.TestCase):
         r = riepiloga(csv(logger()))
         self.assertEqual(r["esito"], "inviluppo")
         self.assertEqual(r["finestre_escluse"], 30)
+
+    def test_spostamento_del_riposo_non_fa_un_grezzo(self):
+        for strette, calo in ((3, 15), (3, 20), (4, 30)):
+            with self.subTest(calo):
+                r = riepiloga(csv(riposo_abbassato(strette, calo)))
+                # Sommate, salite e discese si compensano: conta la singola finestra.
+                self.assertLessEqual(abs(r["asimmetria"]), 0.3)
+                self.assertEqual(r["esito"], "incerto")
 
     def test_solo_riposo(self):
         r = riepiloga(csv(grezzo([False] * (240 * HZ))))

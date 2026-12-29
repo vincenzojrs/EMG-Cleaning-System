@@ -72,6 +72,13 @@ def somiglianza_vicini(valori):
     return sum(a * b for a, b in zip(scarti, scarti[1:])) / energia
 
 
+def asimmetria_di(finestre):
+    """Da -1 (solo sotto il riposo) a 1 (solo sopra), su coppie (riposo, valori); 0 senza scostamenti."""
+    sopra = sum(v - r for r, valori in finestre for v in valori if v > r)
+    sotto = sum(r - v for r, valori in finestre for v in valori if v < r)
+    return (sopra - sotto) / (sopra + sotto) if sopra + sotto else 0.0
+
+
 def riepiloga(righe):
     tratti, scartate, pause, durata_pause = leggi(righe)
 
@@ -103,13 +110,13 @@ def riepiloga(righe):
     asimmetria = somiglianza = None
     esito = "dati insufficienti"
     if len(attive) >= ATTIVE_MINIME:
-        sopra = sum(v - r for r, valori in attive for v in valori if v > r)
-        sotto = sum(r - v for r, valori in attive for v in valori if v < r)
-        asimmetria = (sopra - sotto) / (sopra + sotto)
+        asimmetria = asimmetria_di(attive)
         somiglianza = median(somiglianza_vicini(valori) for _, valori in attive)
         if asimmetria >= INVILUPPO_ASIMMETRIA and somiglianza >= INVILUPPO_SOMIGLIANZA:
             esito = "inviluppo"
-        elif abs(asimmetria) <= GREZZO_ASIMMETRIA and somiglianza <= GREZZO_SOMIGLIANZA:
+        # Il grezzo oscilla dentro ogni finestra: un riposo che si sposta si compensa solo nella somma.
+        elif (abs(asimmetria) <= GREZZO_ASIMMETRIA and somiglianza <= GREZZO_SOMIGLIANZA
+              and median(abs(asimmetria_di([f])) for f in attive) <= GREZZO_ASIMMETRIA):
             esito = "grezzo"
         else:
             esito = "incerto"
