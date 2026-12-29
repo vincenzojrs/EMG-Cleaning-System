@@ -5,7 +5,7 @@ use crate::contrazioni::{self, Contrazione, Decisioni, Episodio, Esito, Regola};
 use crate::difetti::{self, Difetto, Punto, Riposo, Tipo};
 use crate::esportazione::{self, Contenuto, Pacchetto, Scelte};
 use crate::importazione::{durata, titolo, Quale};
-use crate::logger::{scarto_ms, Campione, MARGINE_ORA};
+use crate::logger::{self, scarto_ms, Campione, MARGINE_ORA};
 use crate::normalizza::{self, Metodo};
 use crate::sessione::{self, Letta, Origine, Prova, RegolaLetta, Scarto, Sessione};
 use jiff::civil::Time;
@@ -1044,6 +1044,7 @@ impl Notte {
         } = letta;
         let mut campioni: Vec<(i64, usize, Campione)> = Vec::new();
         let mut marcatori = Vec::new();
+        let mut persi = Vec::new();
         for (n, (accensione, unita)) in sessione.accensioni.iter().zip(&unite).enumerate() {
             let Some(primo) = unita.campioni.first() else {
                 continue;
@@ -1055,6 +1056,7 @@ impl Notte {
                 let ms = inizio + i64::from(c.tempo_ms) - i64::from(primo.tempo_ms);
                 (ms, n, *c)
             }));
+            persi.extend(segnale_perso(unita, inizio));
             marcatori.extend(
                 unita
                     .eventi
@@ -1107,7 +1109,7 @@ impl Notte {
             .filter(|ms| (primo - margine..=ultimo + margine).contains(ms));
         let da_ms = vicini.clone().fold(primo, i64::min);
         let a_ms = vicini.fold(ultimo, i64::max) + PERIODO_MS;
-        let difetti = difetti::trova(&punti, &buchi);
+        let difetti = difetti::con_persi(difetti::trova(&punti, &buchi), &persi);
         let riposo = difetti::riposo(&punti, &difetti);
         let corretti = difetti::corretti(&punti, &difetti, &riposo);
         let cartella_nome = cartella.file_name().unwrap_or_default();
@@ -1156,6 +1158,28 @@ impl Notte {
         notte.decisioni.ricorda(&notte.proposte);
         Ok(notte)
     }
+}
+
+/// I tratti da `segnale_perso` a `segnale_ok` di un'accensione che comincia alle `inizio`;
+/// senza `segnale_ok` arrivano alla fine. Il margine è quello degli staccati visti dai mV e
+/// non esce dall'accensione.
+fn segnale_perso(unita: &logger::Accensione, inizio: i64) -> Vec<(i64, i64)> {
+    let fine = inizio + logger::durata_ms(&unita.campioni);
+    let (mut tratti, mut aperto) = (Vec::new(), None);
+    for e in &unita.eventi {
+        let ms = || Some((inizio + scarto_ms(&unita.campioni, e.campione)?).clamp(inizio, fine));
+        match e.tipo.as_str() {
+            "segnale_perso" => aperto = aperto.or_else(ms),
+            "segnale_ok" => tratti.extend(aperto.take().zip(ms())),
+            _ => {}
+        }
+    }
+    tratti.extend(aperto.map(|da| (da, fine)));
+    // Un evento fuori dai campioni letti non ne toglie nessuno.
+    tratti.retain(|&(da, a)| a > da);
+    let margine = difetti::MARGINE_STACCATI_MS;
+    let allargato = |(da, a): (i64, i64)| ((da - margine).max(inizio), (a + margine).min(fine));
+    tratti.into_iter().map(allargato).collect()
 }
 
 /// Titolo, ora di inizio e durata, come dopo l'importazione.

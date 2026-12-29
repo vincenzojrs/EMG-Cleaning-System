@@ -4,7 +4,7 @@
 /// Da qui in su gli elettrodi sono staccati.
 const STACCATI_MV: i16 = 2500;
 /// Il distacco si allarga di tanto prima e dopo.
-const MARGINE_STACCATI_MS: i64 = 1000;
+pub(crate) const MARGINE_STACCATI_MS: i64 = 1000;
 /// Saturazione: fino a questo valore o da quello in su.
 const SATURO_BASSO_MV: i16 = 5;
 const SATURO_ALTO_MV: i16 = 3000;
@@ -129,6 +129,18 @@ pub fn trova(punti: &[Punto], buchi: &[(i64, i64)]) -> Vec<Difetto> {
     let mut trovati = uniti(trovati);
     trovati.sort_by_key(|d| (d.da_ms, d.tipo));
     trovati
+}
+
+/// Aggiunge gli elettrodi staccati detti dal logger (`segnale_perso`), già con il margine.
+pub fn con_persi(mut difetti: Vec<Difetto>, persi: &[(i64, i64)]) -> Vec<Difetto> {
+    difetti.extend(persi.iter().map(|&(da_ms, a_ms)| Difetto {
+        tipo: Tipo::Staccati,
+        da_ms,
+        a_ms,
+    }));
+    let mut difetti = uniti(difetti);
+    difetti.sort_by_key(|d| (d.da_ms, d.tipo));
+    difetti
 }
 
 /// Un valore ogni secondo dal primo campione; vuoto se nessuna finestra è valida.

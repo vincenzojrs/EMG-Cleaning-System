@@ -2011,3 +2011,30 @@ fn una_sporgenza_piu_corta_di_uno_scatto_non_si_avvisa() {
     assert!(!avviso(240));
     assert!(avviso(250));
 }
+
+/// Gli elettrodi staccati detti dal logger, anche dove i mV sembrano buoni.
+#[test]
+fn segnale_perso_fa_una_zona_grigia_fino_a_segnale_ok() {
+    // Il primo file perde il segnale da 30 a 40 s e poi da 100 s fino alla fine.
+    let primo = valori([1380; 12_000])
+        + &evento("segnale_perso", 3000, 2750)
+        + &evento("segnale_ok", 4000, 1380)
+        + &evento("segnale_perso", 10_000, 2750);
+    let secondo = file(2, 5, 0..6000);
+    let c = aperta(
+        "cons_segnale_perso",
+        &[
+            un_file("EMG000.CSV", primo, INIZIO),
+            un_file("EMG001.CSV", secondo, INIZIO + 200_000),
+        ],
+    );
+    let zone: Vec<_> = c
+        .grafico(None, 1000)
+        .unwrap()
+        .difetti
+        .iter()
+        .filter(|d| d.nome == Some("Elettrodi staccati"))
+        .map(|d| (d.da_ms - INIZIO, d.a_ms.unwrap() - INIZIO))
+        .collect();
+    assert_eq!(zone, [(29_000, 41_000), (99_000, 120_000)]);
+}
