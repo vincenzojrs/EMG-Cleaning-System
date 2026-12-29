@@ -213,7 +213,12 @@ fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
                 candidati.find(|(_, g)| ripete(file, g, f)).map(|c| c.0)
             } else {
                 candidati
-                    .filter(|(_, g)| coerente(file, g, f))
+                    // Se i campioni in comune sono per lo più diversi è un'altra accensione;
+                    // pochi diversi sono un file rovinato.
+                    .filter(|(_, g)| {
+                        let (uguali, diversi) = confronto(file, g, f);
+                        diversi <= uguali && coerente(file, g, f)
+                    })
                     .min_by_key(|(_, g)| {
                         let fine = g.iter().filter_map(|&j| file[j].campioni.last());
                         let fine = fine.map(|c| c.campione).max().unwrap_or(0);
@@ -233,20 +238,27 @@ fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
 
 /// `f` ha campioni in comune con l'accensione, tutti identici.
 fn ripete(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> bool {
-    let mut comuni = false;
+    let (uguali, diversi) = confronto(file, gruppo, f);
+    uguali > 0 && diversi == 0
+}
+
+/// Quanti campioni di `f` con un indice già presente nell'accensione sono uguali e quanti no.
+fn confronto(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> (usize, usize) {
+    let (mut uguali, mut diversi) = (0, 0);
     for &j in gruppo {
         let altri = &file[j].campioni;
         let fine = altri.last().map_or(0, |c| c.campione);
         for c in f.campioni.iter().take_while(|c| c.campione <= fine) {
             if let Ok(k) = altri.binary_search_by_key(&c.campione, |a| a.campione) {
-                if altri[k] != *c {
-                    return false;
+                if altri[k] == *c {
+                    uguali += 1;
+                } else {
+                    diversi += 1;
                 }
-                comuni = true;
             }
         }
     }
-    comuni
+    (uguali, diversi)
 }
 
 /// Il primo campione di `f` sta alla distanza di tempo giusta (10 ms per campione, entro 1 s)

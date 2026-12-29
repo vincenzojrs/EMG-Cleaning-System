@@ -464,3 +464,21 @@ fn tempo_di_lettura_di_otto_ore() {
         inizio.elapsed()
     );
 }
+
+#[test]
+fn ripresa_con_campioni_in_maggioranza_diversi_non_si_unisce() {
+    // Una notte intera e la sola ripresa di un'altra, con la stessa causa: qualche valore
+    // coincide per caso, ma la maggior parte no.
+    assert!((2000..3000).any(|i| mv(1, i) == mv(2, i)));
+    let notte_1 = ("EMG000.CSV", file(1, 1, 0..3000));
+    let ripresa = ("EMG001.CSV", file(2, 1, 2000..3000));
+    assert_eq!(proposta(&[notte_1, ripresa]), [vec![0], vec![1]]);
+    // La ripresa va alla seconda notte, anche se la prima finisce più vicino.
+    let prima = letto("EMG000.CSV", &file(1, 1, 0..2050));
+    let seconda = letto("EMG001.CSV", &file(2, 1, 0..1000));
+    let ripresa = letto("EMG002.CSV", &file(2, 1, 2000..3000));
+    let a = ricomponi(&[&prima, &seconda, &ripresa]);
+    assert_eq!(a.len(), 2);
+    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (2050, 2000));
+    assert_eq!(a[0].doppioni_diversi + a[1].doppioni_diversi, 0);
+}
