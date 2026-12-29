@@ -1,7 +1,7 @@
 // Lettura e ricomposizione dei file del logger, solo su dati sintetici.
 mod sintetico;
 
-use emgpap::logger::{leggi, FileLogger};
+use emgpap::logger::{leggi, ricomponi, Accensione, FileLogger};
 use sintetico::*;
 
 fn letto(nome: &str, testo: &str) -> FileLogger {
@@ -87,4 +87,54 @@ fn contatori_che_restano_indietro_fanno_rifiutare_il_file() {
         let errore = leggi("EMG003.CSV", &mut testo.as_bytes()).unwrap_err();
         assert!(errore.contains("EMG003.CSV") && errore.contains("tornano indietro"), "{errore}");
     }
+}
+
+fn ricomposte(file: &[&FileLogger]) -> Vec<Accensione> {
+    ricomponi(file)
+}
+
+fn una(file: &[&FileLogger]) -> Accensione {
+    let mut a = ricomposte(file);
+    assert_eq!(a.len(), 1, "attesa una sola accensione");
+    a.remove(0)
+}
+
+fn marcatori(a: &Accensione) -> Vec<u32> {
+    a.eventi.iter().filter(|e| e.tipo == "marcatore").map(|e| e.campione).collect()
+}
+
+#[test]
+fn microsd_ripartita_i_doppioni_identici_si_tolgono() {
+    let (primo, secondo) = guasto(1, 1, 0..1000, 500);
+    // L'evento sta nel blocco riscritto, quindi in tutti e due i file; l'ultimo è sul primo
+    // campione del file dopo, scritto prima del campione.
+    let blocco = letto("EMG001.CSV", &secondo).campioni[0].campione;
+    assert!((401..500).contains(&blocco), "{blocco}");
+    let doppio = evento("marcatore", 480, 0);
+    let primo = letto("EMG000.CSV", &primo.replacen("\n480,", &format!("\n{doppio}480,"), 1));
+    let secondo = letto("EMG001.CSV", &(secondo + &doppio + &evento("marcatore", blocco, 0)));
+    let a = una(&[&primo, &secondo]);
+    assert_eq!(indici(&a.campioni), (0..1000).collect::<Vec<_>>());
+    assert_eq!(a.doppioni_identici, (500 - blocco) as usize);
+    assert_eq!((a.doppioni_diversi, a.intervallo_diversi), (0, None));
+    assert_eq!(marcatori(&a), [blocco, 480]);
+    assert_eq!(a.causa, Some(1));
+    assert_eq!(a.avvisi, ["EMG000.CSV: 1 righe illeggibili o tagliate a metà, scartate."]);
+}
+
+#[test]
+fn doppioni_diversi_vale_il_file_successivo() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let cambiato = file(1, 1, 200..400)
+        .replace(&riga(210, mv(1, 210)), &riga(210, 1000))
+        .replace(&riga(220, mv(1, 220)), &riga(220, 1001));
+    let secondo = letto("EMG001.CSV", &cambiato);
+    // L'ordine con cui si passano i file non conta.
+    let a = una(&[&secondo, &primo]);
+    assert_eq!(a.campioni.len(), 400);
+    assert_eq!((a.campioni[210].mv, a.campioni[220].mv), (1000, 1001));
+    assert_eq!((a.doppioni_identici, a.doppioni_diversi), (98, 2));
+    assert_eq!(a.intervallo_diversi, Some((210, 220)));
+    assert_eq!(a.avvisi.len(), 1);
+    assert!(a.avvisi[0].contains("valori diversi") && a.avvisi[0].contains("210"), "{}", a.avvisi[0]);
 }
