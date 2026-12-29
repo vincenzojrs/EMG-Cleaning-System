@@ -1,7 +1,7 @@
 // Lettura e ricomposizione dei file del logger, solo su dati sintetici.
 mod sintetico;
 
-use emgpap::logger::{leggi, ricomponi, Accensione, FileLogger};
+use emgpap::logger::{leggi, proponi, ricomponi, Accensione, FileLogger};
 use sintetico::*;
 
 fn letto(nome: &str, testo: &str) -> FileLogger {
@@ -225,4 +225,58 @@ fn file_con_la_sola_intestazione_valido_con_avviso() {
     // Senza campioni in comune non si può dire che sia la stessa accensione.
     let pieno = letto("EMG000.CSV", &file(1, 1, 0..300));
     assert_eq!(ricomposte(&[&pieno, &vuoto]).len(), 2);
+}
+
+fn proposta(file: &[(&str, String)]) -> Vec<Vec<usize>> {
+    let file: Vec<FileLogger> = file.iter().map(|(n, t)| letto(n, t)).collect();
+    proponi(&file)
+}
+
+#[test]
+fn riavvio_con_causa_1_propone_una_registrazione_nuova() {
+    let file = [("EMG000.CSV", file(1, 1, 0..300)), ("EMG001.CSV", file(2, 1, 0..300))];
+    assert_eq!(proposta(&file), [vec![0], vec![1]]);
+}
+
+#[test]
+fn riavvio_con_altre_cause_propone_la_stessa_notte() {
+    let file = [
+        ("EMG002.CSV", file(3, 9, 0..300)),
+        ("EMG000.CSV", file(1, 1, 0..300)),
+        ("EMG001.CSV", file(2, 5, 0..300)),
+        ("EMG1000.CSV", file(4, 1, 0..300)),
+    ];
+    // I gruppi seguono i nomi, anche oltre 999.
+    assert_eq!(proposta(&file), [vec![1, 2, 0], vec![3]]);
+}
+
+#[test]
+fn stessa_accensione_in_una_registrazione_anche_con_nomi_inversi_e_un_riavvio_in_mezzo() {
+    // La ripresa riscrive il blocco fallito: è così che si riconosce tra accensioni uguali.
+    let (primo, ripresa) = guasto(1, 1, 0..600, 300);
+    let file = [
+        ("EMG009.CSV", primo),
+        ("EMG002.CSV", ripresa),
+        ("EMG005.CSV", file(2, 1, 0..300)),
+    ];
+    assert_eq!(proposta(&file), [vec![1, 0], vec![2]]);
+}
+
+#[test]
+fn avvio_assente_propone_una_registrazione_nuova() {
+    let muto = file(2, 5, 0..300).replace(&evento("avvio", 0, 5), "");
+    let file = [("EMG000.CSV", file(1, 1, 0..300)), ("EMG001.CSV", muto)];
+    assert_eq!(proposta(&file), [vec![0], vec![1]]);
+    assert_eq!(proposta(&[]), Vec::<Vec<usize>>::new());
+}
+
+#[test]
+fn file_spostato_a_mano_e_ricomposto() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let ripresa = letto("EMG001.CSV", &file(1, 1, 250..600));
+    let altro = letto("EMG002.CSV", &file(2, 9, 0..300));
+    // Tolto il primo file, la ripresa resta leggibile da sola o accanto a un altro avvio.
+    assert_eq!(una(&[&ripresa]).campioni.len(), 350);
+    assert_eq!(ricomposte(&[&ripresa, &altro]).len(), 2);
+    assert_eq!(una(&[&ripresa, &primo]).campioni.len(), 600);
 }

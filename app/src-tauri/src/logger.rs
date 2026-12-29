@@ -153,6 +153,36 @@ pub struct Accensione {
     pub avvisi: Vec<String>,
 }
 
+/// Gruppi di indici dei file, uno per registrazione proposta. Decide comunque la persona.
+pub fn proponi(file: &[FileLogger]) -> Vec<Vec<usize>> {
+    let file: Vec<&FileLogger> = file.iter().collect();
+    let gruppi = accensioni(&file);
+    let mut per_nome: Vec<usize> = (0..file.len()).collect();
+    per_nome.sort_by_key(|&i| ordine(file[i]));
+    let mut registrazione = vec![None; gruppi.len()];
+    let mut proposta: Vec<Vec<usize>> = Vec::new();
+    let mut precedente = None;
+    for i in per_nome {
+        let Some(g) = gruppi.iter().position(|g| g.contains(&i)) else {
+            continue;
+        };
+        let r = registrazione[g].unwrap_or_else(|| {
+            // Causa 1 è l'accensione, senza `avvio` non si sa: meglio separare.
+            match (avvio(file[gruppi[g][0]]), precedente) {
+                (Some((_, causa)), Some(r)) if causa != 1 => r,
+                _ => {
+                    proposta.push(Vec::new());
+                    proposta.len() - 1
+                }
+            }
+        });
+        registrazione[g] = Some(r);
+        proposta[r].push(i);
+        precedente = Some(r);
+    }
+    proposta
+}
+
 pub fn ricomponi(file: &[&FileLogger]) -> Vec<Accensione> {
     accensioni(file)
         .iter()
