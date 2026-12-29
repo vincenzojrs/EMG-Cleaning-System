@@ -19,7 +19,9 @@
     if (testo) $("nota-errore").scrollIntoView({ block: "nearest" });
   }
 
+  /* Con il modulo aperto non si inizia un'altra nota: si perderebbe la bozza. */
   function comandi() {
+    for (const nodo of document.querySelectorAll('[data-fuoco^="modifica "]')) nodo.hidden = !modulo.hidden;
     $("nota-aggiungi").hidden = !note || Boolean(note.guasto) || !modulo.hidden;
   }
 
@@ -111,6 +113,7 @@
   }
 
   async function salva() {
+    const daScelta = $("nota-doppia").contains(document.activeElement);
     $("nota-doppia").hidden = true;
     /* Un'ora scritta a metà arriverebbe vuota, e una fine vuota vuol dire "istante". */
     if (["nota-inizio", "nota-fine"].some((id) => $(id).validity.badInput)) {
@@ -125,7 +128,11 @@
       qualeInizio: quale.inizio ?? null,
       qualeFine: quale.fine ?? null,
     });
-    if (!letto) return;
+    if (!letto) {
+      /* Il pulsante premuto è sparito: senza una nuova domanda il fuoco va a "Salva nota". */
+      if (daScelta && $("nota-doppia").hidden && !modulo.hidden) modulo.querySelector('[type="submit"]').focus();
+      return;
+    }
     chiudiModulo();
     mostraNote(letto);
     vistaGrafico.ricarica();

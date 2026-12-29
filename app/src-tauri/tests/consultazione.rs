@@ -848,3 +848,15 @@ fn il_grafico_porta_le_note_in_vista() {
     let errore = scrivi(&mut c, None, "19:00:00", "", "x").unwrap_err();
     assert!(errore.testo.contains("non si può leggere"), "{errore:?}");
 }
+
+/// La pagina capisce da qui se la sessione aperta è ancora quella.
+#[test]
+fn ogni_apertura_riuscita_ha_un_numero_nuovo() {
+    let (mut c, dir) = con_le_note("apertura", None);
+    let numero = |c: &Consultazione| c.aperta().unwrap().apertura;
+    let prima = numero(&c);
+    assert!(c.apri(dir.parent().unwrap(), "manca").is_err());
+    assert_eq!(numero(&c), prima);
+    riapri(&mut c, &dir);
+    assert_ne!(numero(&c), prima);
+}

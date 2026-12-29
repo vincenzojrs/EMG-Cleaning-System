@@ -40,7 +40,7 @@ La Consultazione non scrive nulla nelle cartelle di sessione.
 Lavora sulla sessione aperta; senza, porta a Consultazione. Per ora c'è il grafico originale (lo stesso di Consultazione) con il riquadro "Note": contrazioni, difetti e parametri non ci sono ancora.
 
 1. "Aggiungi nota": l'ora di inizio è già quella del punto scelto sul grafico. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
-2. Le ore si scrivono come `hh:mm:ss`, nel fuso della sessione, e devono cadere nella notte; la fine viene dopo l'inizio. Se un'ora c'è stata due volte (cambio d'ora, registrazione oltre 24 h) l'app chiede "La prima volta" o "La seconda volta". Un'ora saltata dal cambio d'ora si rifiuta. Modificando una nota, le ore lasciate com'erano restano le stesse.
+2. Le ore si scrivono come `hh:mm:ss`, nel fuso della sessione, e devono cadere nella notte; la fine viene dopo l'inizio. Se un'ora c'è stata due volte (cambio d'ora, registrazione oltre 24 h) l'app chiede "La prima volta" o "La seconda volta". Un'ora saltata dal cambio d'ora si rifiuta. Modificando una nota, un'ora lasciata com'era non fa domande e resta quella al millisecondo: in una nota scritta da un altro programma le frazioni sotto il millisecondo si perdono e `segment` si svuota.
 3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. Clic sulla riga: il grafico va su quel punto a 10 minuti.
 4. "Rimuovi" chiede conferma.
 

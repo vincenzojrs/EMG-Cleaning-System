@@ -18,6 +18,7 @@ const vistaGrafico = {};
   const tela = $("cons-grafico");
   let area = "importazione";
   let inGrafico = false;
+  let apertura = null; /* il numero della sessione aperta che la pagina mostra */
   let sessioni = null; /* l'ultimo elenco letto */
   let grafico = null;
   let ampiezza = "notte";
@@ -145,9 +146,9 @@ const vistaGrafico = {};
   /* Il punto scelto, se si vede; altrimenti il centro di ciò che si vede. */
   const punto = () => (visibile(scelto) ? scelto : mezzo());
 
-  function ora(ms) {
+  function ora(ms, decimi = grafico.ampiezza === "secondi") {
     const formato = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
-    if (grafico.ampiezza === "secondi") formato.fractionalSecondDigits = 1;
+    if (decimi) formato.fractionalSecondDigits = 1;
     try {
       return new Intl.DateTimeFormat("it-IT", { ...formato, timeZone: grafico.fuso ?? undefined }).format(ms);
     } catch {
@@ -157,15 +158,7 @@ const vistaGrafico = {};
   }
 
   /* `hh:mm:ss`, come si scrive in una nota. */
-  vistaGrafico.orario = () => {
-    if (!grafico) return "";
-    const formato = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
-    try {
-      return new Intl.DateTimeFormat("it-IT", { ...formato, timeZone: grafico.fuso ?? undefined }).format(punto());
-    } catch {
-      return new Intl.DateTimeFormat("it-IT", formato).format(punto());
-    }
-  };
+  vistaGrafico.orario = () => (grafico ? ora(punto(), false) : "");
   vistaGrafico.vai = (ms) => {
     scelto = ms;
     ampiezza = "minuti";
@@ -392,11 +385,11 @@ const vistaGrafico = {};
 
   /* I comandi dell'importazione possono cambiare la sessione aperta o la cartella. */
   document.addEventListener("comando", ({ detail }) => {
-    if (detail === "crea") azzera();
-    if (detail === "chiudi_sessione") {
-      azzera();
-      inGrafico = false;
-    }
+    /* "Crea sessioni" annullato o fallito lascia la sessione di prima, e la bozza della nota. */
+    const adesso = stato?.aperta?.apertura ?? null;
+    if (adesso !== apertura) azzera();
+    apertura = adesso;
+    if (detail === "chiudi_sessione") inGrafico = false;
     mostra();
     if (area === "revisione") {
       if (stato?.aperta) grafico && disegnaGrafico();

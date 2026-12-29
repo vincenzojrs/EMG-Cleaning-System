@@ -41,6 +41,8 @@ pub struct Aperta {
     pub titolo: String,
     pub inizio: String,
     pub durata: String,
+    /// Cambia a ogni apertura riuscita: la pagina sa se la sessione è ancora quella.
+    pub apertura: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -162,6 +164,7 @@ struct Notte {
 pub struct Consultazione {
     fuso: TimeZone,
     notte: Option<Notte>,
+    aperture: u64,
     /// Cartella e nome della prima sessione di "Crea sessioni": la pagina non li rimanda.
     creata: Option<(PathBuf, String)>,
 }
@@ -546,6 +549,7 @@ fn aperta(sessione: &Sessione, fuso: &TimeZone, fine: Option<i64>) -> Option<Ape
         titolo: titolo(&z),
         inizio: z.strftime("%H:%M").to_string(),
         durata: fine.map_or("-".into(), |fine| durata(fine - inizio)),
+        apertura: 0,
     })
 }
 
@@ -555,6 +559,7 @@ impl Consultazione {
         Self {
             fuso,
             notte: None,
+            aperture: 0,
             creata: None,
         }
     }
@@ -605,6 +610,7 @@ impl Consultazione {
                     titolo: voce.nome.clone(),
                     inizio: "-".into(),
                     durata: "-".into(),
+                    apertura: 0,
                 });
                 Riga {
                     nome: voce.nome,
@@ -627,7 +633,10 @@ impl Consultazione {
     pub fn apri(&mut self, cartella: &Path, nome: &str) -> Result<(), String> {
         let letta = sessione::apri(cartella, nome)?;
         let fuso = self.fuso_di(&letta.sessione);
-        self.notte = Some(Notte::new(cartella.join(nome), letta, fuso)?);
+        let mut notte = Notte::new(cartella.join(nome), letta, fuso)?;
+        self.aperture += 1;
+        notte.aperta.apertura = self.aperture;
+        self.notte = Some(notte);
         Ok(())
     }
 
