@@ -45,6 +45,7 @@ fn no_hand_written_colours_and_no_network() {
         "consultazione.js",
         "gesti.js",
         "revisione.js",
+        "esportazione.js",
     ] {
         assert_eq!(forbidden(&read(name)), None, "{name}");
     }
@@ -58,6 +59,7 @@ fn no_html_built_from_text() {
         "consultazione.js",
         "gesti.js",
         "revisione.js",
+        "esportazione.js",
     ] {
         let script = read(name);
         for part in [
@@ -130,4 +132,27 @@ fn the_contraction_rule_and_review_are_on_screen() {
         let spento = format!("$(\"{id}\").classList.toggle(\"fuori\"");
         assert!(read("consultazione.js").contains(&spento), "{id}");
     }
+}
+
+/// Il pulsante, la finestra e il box dello shift sono a video e si usano da tastiera.
+#[test]
+fn export_and_shift_are_on_screen() {
+    let page = read("index.html");
+    for part in [
+        "id=\"esporta-apri\"",
+        "<dialog class=\"ap-conferma\" id=\"esporta\"",
+        ">Segnale originale<",
+        ">Segnale normalizzato<",
+        ">Contrazioni, difetti e note<",
+        ">Annulla esportazione<",
+        ">Mostra nella cartella<",
+        ">Cambia...<",
+        "id=\"shift\"",
+        "gli orari esportati si spostano in avanti",
+    ] {
+        assert!(page.contains(part), "{part}");
+    }
+    let at = |name| page.find(name).unwrap_or_else(|| panic!("{name}"));
+    assert!(at("consultazione.js") < at("esportazione.js"));
+    assert!(at("esportazione.js") < at("revisione.js"));
 }
