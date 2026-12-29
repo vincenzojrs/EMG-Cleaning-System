@@ -1,7 +1,8 @@
 // La consultazione, su cartelle temporanee create come quelle vere e dati sintetici.
 mod sintetico;
 
-use emgpap::consultazione::{Ampiezza, Consultazione, Grafico};
+use emgpap::consultazione::{Ampiezza, Campo, Consultazione, Grafico, Note, Rifiuto};
+use emgpap::importazione::Quale;
 use emgpap::sessione::{crea, impronta, Accensione, Esito, Originale, Origine, Sessione};
 use jiff::tz::TimeZone;
 use sintetico::*;
@@ -503,4 +504,359 @@ fn otto_ore_in_consultazione() {
         "{byte} byte: elenco {elenco:?}, apertura {apertura:?}, grafico notte/10 min/10 s {tempi:?}"
     );
     fs::remove_dir_all(prova).unwrap();
+}
+
+const INTESTAZIONE: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
+
+/// La riga di una nota a `secondi` dall'inizio della notte, come la scrive l'app.
+fn riga_nota(secondi: i64, fine: Option<i64>, testo: &str) -> String {
+    let ns = |s: i64| (INIZIO + s * 1000) * 1_000_000;
+    let fine = fine.map_or(String::new(), |s| ns(s).to_string());
+    let testo = testo.replace('"', "\"\"");
+    format!("{},manual,{fine},\"{testo}\",manual,\n", ns(secondi))
+}
+
+/// La sessione di 10 minuti aperta, con la sua cartella.
+fn con_le_note(nome: &str, contenuto: Option<&[u8]>) -> (Consultazione, PathBuf) {
+    let prova = cartella_di_prova(nome);
+    let sessioni = prova.join("sessioni");
+    let gruppi = [un_file("EMG000.CSV", file(1, 1, 0..60_000), INIZIO)];
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &gruppi);
+    let dir = sessioni.join(&nome);
+    if let Some(contenuto) = contenuto {
+        fs::write(dir.join("annotations.csv"), contenuto).unwrap();
+    }
+    let mut c = roma();
+    c.apri(&sessioni, &nome).unwrap();
+    (c, dir)
+}
+
+fn annotazioni(dir: &Path) -> String {
+    fs::read_to_string(dir.join("annotations.csv")).unwrap()
+}
+
+#[test]
+fn le_note_del_file_si_leggono_e_si_rimuovono() {
+    let altra = "1768499980000000000,noise,,,automatic,3\n";
+    let contenuto = INTESTAZIONE.to_string()
+        + &riga_nota(60, Some(90), "Sveglia, \"forse\" è così")
+        + altra
+        + &riga_nota(30, None, "Acqua");
+    let (mut c, dir) = con_le_note("note_leggi", Some(contenuto.as_bytes()));
+    let elenco = c.note().unwrap();
+    assert_eq!(elenco.guasto, None);
+    let viste: Vec<_> = elenco
+        .note
+        .iter()
+        .map(|n| {
+            (
+                n.n.as_str(),
+                n.inizio.as_str(),
+                n.fine.as_str(),
+                n.testo.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        viste,
+        [
+            ("N1", "19:00:00", "", "Acqua"),
+            ("N2", "19:00:30", "19:01:00", "Sveglia, \"forse\" è così"),
+        ]
+    );
+    let acqua = elenco.note[0].id;
+    let dopo = c.rimuovi_nota(acqua).unwrap();
+    assert_eq!(dopo.note.len(), 1);
+    // Le righe che non sono note restano identiche.
+    let sveglia = riga_nota(60, Some(90), "Sveglia, \"forse\" è così");
+    assert_eq!(
+        annotazioni(&dir),
+        INTESTAZIONE.to_string() + altra + &sveglia
+    );
+    assert_eq!(
+        c.rimuovi_nota(acqua).unwrap_err(),
+        "Questa nota non c'è più."
+    );
+}
+
+#[test]
+fn senza_il_file_non_ci_sono_note() {
+    let (mut c, dir) = con_le_note("note_senza", None);
+    fs::remove_file(dir.join("annotations.csv")).unwrap();
+    let nome = dir.file_name().unwrap().to_str().unwrap();
+    c.apri(dir.parent().unwrap(), nome).unwrap();
+    let elenco = c.note().unwrap();
+    assert!(elenco.note.is_empty() && elenco.guasto.is_none());
+}
+
+#[test]
+fn un_file_rovinato_non_si_sovrascrive() {
+    let nota = riga_nota(30, None, "Acqua");
+    for (n, rovinato) in [
+        String::new(),
+        "altra,intestazione\n".into(),
+        INTESTAZIONE.to_string() + &nota + "123,manual,,\"a metà",
+        INTESTAZIONE.to_string() + "x,manual,,\"a\",manual,\n",
+        INTESTAZIONE.to_string() + "1,manual,,\"a\"\n",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (c, dir) = con_le_note(&format!("note_rovinato_{n}"), Some(rovinato.as_bytes()));
+        let elenco = c.note().unwrap();
+        assert!(elenco.note.is_empty() && elenco.guasto.is_some(), "{n}");
+        assert_eq!(annotazioni(&dir), rovinato);
+    }
+}
+
+#[test]
+fn un_file_cambiato_da_fuori_o_non_scrivibile_resta_com_e() {
+    let contenuto = INTESTAZIONE.to_string() + &riga_nota(30, None, "Acqua");
+    let (mut c, dir) = con_le_note("note_cambiato", Some(contenuto.as_bytes()));
+    let id = c.note().unwrap().note[0].id;
+    // Il file temporaneo non si può creare: la scrittura fallisce.
+    let provvisorio = dir.join(".annotations.csv.tmp");
+    fs::create_dir(&provvisorio).unwrap();
+    let errore = c.rimuovi_nota(id).unwrap_err();
+    assert!(
+        errore.starts_with("Non riesco a scrivere annotations.csv"),
+        "{errore}"
+    );
+    assert_eq!(annotazioni(&dir), contenuto);
+    assert_eq!(c.note().unwrap().note.len(), 1);
+    fs::remove_dir(provvisorio).unwrap();
+    let fuori = contenuto.clone() + &riga_nota(40, None, "Da fuori");
+    fs::write(dir.join("annotations.csv"), &fuori).unwrap();
+    let errore = c.rimuovi_nota(id).unwrap_err();
+    assert!(errore.contains("è cambiato sul disco"), "{errore}");
+    assert_eq!(annotazioni(&dir), fuori);
+}
+
+type Risposta = Result<Note, Rifiuto>;
+
+fn scrivi(
+    c: &mut Consultazione,
+    id: Option<u64>,
+    inizio: &str,
+    fine: &str,
+    testo: &str,
+) -> Risposta {
+    c.salva_nota(id, inizio, fine, testo, None, None)
+}
+
+fn ore(note: &Note) -> Vec<(&str, &str, &str)> {
+    note.note
+        .iter()
+        .map(|n| (n.inizio.as_str(), n.fine.as_str(), n.testo.as_str()))
+        .collect()
+}
+
+fn riapri(c: &mut Consultazione, dir: &Path) {
+    c.chiudi();
+    let nome = dir.file_name().unwrap().to_str().unwrap();
+    c.apri(dir.parent().unwrap(), nome).unwrap();
+}
+
+#[test]
+fn si_creano_e_si_modificano_note_in_ordine_di_ora() {
+    let (mut c, dir) = con_le_note("note_crea", None);
+    let impronte = || impronta(&fs::read(dir.join("originali/EMG000.CSV")).unwrap());
+    let prima = impronte();
+    scrivi(&mut c, None, "19:05:00", "", "Acqua").unwrap();
+    let due = scrivi(
+        &mut c,
+        None,
+        "19:01:00",
+        "19:02:30",
+        "  Sveglia, \"forse\": così  ",
+    )
+    .unwrap();
+    assert_eq!(
+        ore(&due),
+        [
+            ("19:01:00", "19:02:30", "Sveglia, \"forse\": così"),
+            ("19:05:00", "", "Acqua"),
+        ]
+    );
+    assert_eq!(
+        (due.note[0].n.as_str(), due.note[1].n.as_str()),
+        ("N1", "N2")
+    );
+    assert_eq!(
+        annotazioni(&dir),
+        INTESTAZIONE.to_string()
+            + &riga_nota(90, Some(180), "Sveglia, \"forse\": così")
+            + &riga_nota(330, None, "Acqua")
+    );
+    // Spostata in fondo: cambia il numero, non l'identificativo.
+    let id = due.note[0].id;
+    let dopo = scrivi(&mut c, Some(id), "19:06:00", "", "Sveglia").unwrap();
+    assert_eq!(
+        ore(&dopo),
+        [("19:05:00", "", "Acqua"), ("19:06:00", "", "Sveglia")]
+    );
+    assert_eq!(dopo.note[1].id, id);
+    riapri(&mut c, &dir);
+    assert_eq!(ore(&c.note().unwrap()), ore(&dopo));
+    assert_eq!(impronte(), prima);
+    // Gli identificativi di prima non valgono più.
+    assert_eq!(
+        scrivi(&mut c, Some(id), "19:06:00", "", "x")
+            .unwrap_err()
+            .testo,
+        "Questa nota non c'è più."
+    );
+}
+
+#[test]
+fn testi_e_ore_che_non_vanno_si_rifiutano() {
+    let (mut c, dir) = con_le_note("note_rifiuti", None);
+    let lungo = "è".repeat(201);
+    for (inizio, fine, testo, atteso) in [
+        ("19:05:00", "", "   ", "Scrivi il testo"),
+        ("19:05:00", "", "una\nriga", "una riga sola"),
+        ("19:05:00", "", &lungo, "200 caratteri"),
+        ("", "", "x", "hh:mm:ss"),
+        ("19:5:00", "", "x", "hh:mm:ss"),
+        ("19:05:00", "25:00:00", "x", "hh:mm:ss"),
+        ("18:59:29", "", "x", "non è nella notte"),
+        ("19:09:30", "", "x", "non è nella notte"),
+        ("19:05:00", "19:09:31", "x", "non è nella notte"),
+        ("19:05:00", "19:04:59", "x", "prima dell'inizio"),
+        ("19:05:00", "19:05:00", "x", "uguale all'inizio"),
+    ] {
+        let errore = scrivi(&mut c, None, inizio, fine, testo).unwrap_err();
+        assert!(errore.testo.contains(atteso), "{inizio} {fine}: {errore:?}");
+        assert_eq!(errore.chiedi, None);
+    }
+    assert_eq!(annotazioni(&dir), INTESTAZIONE);
+    // I bordi della notte valgono, anche senza i secondi.
+    let note = scrivi(&mut c, None, "18:59:30", "19:09:30", &"è".repeat(200)).unwrap();
+    assert_eq!(note.note[0].inizio_ms, INIZIO);
+    let note = scrivi(&mut c, None, "19:00", "", "senza secondi").unwrap();
+    assert_eq!(note.note[1].inizio, "19:00:00");
+}
+
+#[test]
+fn una_notte_a_cavallo_di_mezzanotte() {
+    // 23:59:00 a Roma, per dieci minuti.
+    let inizio = INIZIO + 17_970_000;
+    let mut c = aperta(
+        "note_mezzanotte",
+        &[un_file("EMG000.CSV", file(1, 1, 0..60_000), inizio)],
+    );
+    let note = scrivi(&mut c, None, "23:59:30", "00:01:00", "x").unwrap();
+    assert_eq!(
+        (note.note[0].inizio_ms, note.note[0].fine_ms),
+        (inizio + 30_000, Some(inizio + 120_000))
+    );
+}
+
+#[test]
+fn nell_ora_doppia_l_app_chiede_quale() {
+    let inizio = 1_792_889_970_000 - 3_600_000 + 60_000;
+    // Dalle 02:00:30 dell'ora legale, per 70 minuti: le 02:05 ci sono due volte.
+    let mut c = aperta(
+        "note_doppia",
+        &[un_file("EMG000.CSV", file(1, 1, 0..420_000), inizio)],
+    );
+    let chiesta = scrivi(&mut c, None, "02:05:00", "", "x").unwrap_err();
+    assert_eq!(chiesta.chiedi, Some(Campo::Inizio));
+    assert!(chiesta.testo.contains("due volte"), "{chiesta:?}");
+    let chiesta = c
+        .salva_nota(None, "02:05:00", "02:06:00", "x", Some(Quale::Prima), None)
+        .unwrap_err();
+    assert_eq!(chiesta.chiedi, Some(Campo::Fine));
+    let note = c
+        .salva_nota(
+            None,
+            "02:05:00",
+            "02:06:00",
+            "x",
+            Some(Quale::Prima),
+            Some(Quale::Seconda),
+        )
+        .unwrap();
+    let (primo, fine) = (note.note[0].inizio_ms, note.note[0].fine_ms.unwrap());
+    assert_eq!(fine - primo, 3_660_000);
+    // Dopo la seconda 02:05, la fine è una sola: non si chiede.
+    let note = c
+        .salva_nota(
+            None,
+            "02:05:00",
+            "02:06:00",
+            "y",
+            Some(Quale::Seconda),
+            None,
+        )
+        .unwrap();
+    assert_eq!(note.note[1].inizio_ms - primo, 3_600_000);
+    assert_eq!(note.note[1].fine_ms, Some(note.note[1].inizio_ms + 60_000));
+    // Modificando il solo testo le ore restano quelle, senza domande.
+    let id = note.note[1].id;
+    let dopo = scrivi(&mut c, Some(id), "02:05:00", "02:06:00", "z").unwrap();
+    assert_eq!(dopo.note[1].inizio_ms, note.note[1].inizio_ms);
+    // Il campo dell'ora può omettere i secondi a zero: l'ora è la stessa.
+    let dopo = scrivi(&mut c, Some(id), "02:05", "02:06", "w").unwrap();
+    assert_eq!(dopo.note[1].inizio_ms, note.note[1].inizio_ms);
+}
+
+#[test]
+fn un_ora_saltata_non_esiste() {
+    // 01:59:30 del 29 marzo 2026 a Roma: un minuto dopo sono le 03:00:30.
+    let inizio = 1_774_745_970_000;
+    let mut c = aperta(
+        "note_inesistente",
+        &[un_file("EMG000.CSV", file(1, 1, 0..60_000), inizio)],
+    );
+    let errore = scrivi(&mut c, None, "02:00:10", "", "x").unwrap_err();
+    assert!(errore.testo.contains("non esiste"), "{errore:?}");
+    let note = scrivi(&mut c, None, "01:59:40", "03:00:10", "x").unwrap();
+    assert_eq!(note.note[0].fine_ms, Some(inizio + 40_000));
+}
+
+#[test]
+fn il_grafico_porta_le_note_in_vista() {
+    let (mut c, dir) = con_le_note("note_grafico", None);
+    scrivi(&mut c, None, "19:00:00", "19:03:00", "a").unwrap();
+    scrivi(&mut c, None, "19:05:00", "", "b").unwrap();
+    let segni = |c: &Consultazione, ampiezza, centro| -> Vec<(String, i64, Option<i64>)> {
+        let g = c.grafico(ampiezza, centro, 1000).unwrap();
+        g.note
+            .into_iter()
+            .map(|s| (s.n, s.da_ms - INIZIO, s.a_ms.map(|a| a - INIZIO)))
+            .collect()
+    };
+    let tutte = [
+        ("N1".to_string(), 30_000, Some(210_000)),
+        ("N2".to_string(), 330_000, None),
+    ];
+    assert_eq!(segni(&c, Ampiezza::Notte, None), tutte);
+    // A metà dell'intervallo si vede solo lui.
+    assert_eq!(
+        segni(&c, Ampiezza::Secondi, Some(INIZIO + 100_000)),
+        tutte[..1]
+    );
+    assert_eq!(
+        segni(&c, Ampiezza::Secondi, Some(INIZIO + 330_000)),
+        tutte[1..]
+    );
+    assert!(segni(&c, Ampiezza::Secondi, Some(INIZIO + 400_000)).is_empty());
+    fs::write(dir.join("annotations.csv"), "rotto").unwrap();
+    riapri(&mut c, &dir);
+    assert!(segni(&c, Ampiezza::Notte, None).is_empty());
+    let errore = scrivi(&mut c, None, "19:00:00", "", "x").unwrap_err();
+    assert!(errore.testo.contains("non si può leggere"), "{errore:?}");
+}
+
+/// La pagina capisce da qui se la sessione aperta è ancora quella.
+#[test]
+fn ogni_apertura_riuscita_ha_un_numero_nuovo() {
+    let (mut c, dir) = con_le_note("apertura", None);
+    let numero = |c: &Consultazione| c.aperta().unwrap().apertura;
+    let prima = numero(&c);
+    assert!(c.apri(dir.parent().unwrap(), "manca").is_err());
+    assert_eq!(numero(&c), prima);
+    riapri(&mut c, &dir);
+    assert_ne!(numero(&c), prima);
 }

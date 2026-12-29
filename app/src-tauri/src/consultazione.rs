@@ -1,9 +1,11 @@
 //! La sessione aperta e ciò che la pagina disegna di lei. I testi sono già in italiano.
 
-use crate::importazione::{durata, titolo};
+use crate::annotazioni::Annotazioni;
+use crate::importazione::{durata, titolo, Quale};
 use crate::logger::{scarto_ms, Campione, MARGINE_ORA};
 use crate::sessione::{self, Letta, Origine, Sessione};
-use jiff::tz::TimeZone;
+use jiff::civil::Time;
+use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -13,6 +15,7 @@ const DIECI_SECONDI_MS: i64 = 10_000;
 const PERIODO_MS: i64 = 10;
 /// Oltre questo tempo tra due campioni c'è un buco.
 const BUCO_MS: i64 = 15;
+const CARATTERI: usize = 200;
 
 #[derive(Debug, Default, Serialize)]
 pub struct Elenco {
@@ -38,6 +41,8 @@ pub struct Aperta {
     pub titolo: String,
     pub inizio: String,
     pub durata: String,
+    /// Cambia a ogni apertura riuscita: la pagina sa se la sessione è ancora quella.
+    pub apertura: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -75,6 +80,61 @@ pub struct Grafico {
     /// Punti `[ms, minimo, massimo]`, un elenco per ogni tratto senza buchi.
     pub tratti: Vec<Vec<[f64; 3]>>,
     pub marcatori: Vec<i64>,
+    pub note: Vec<Segno>,
+}
+
+/// Le note manuali come le mostra la tabella.
+#[derive(Debug, Serialize)]
+pub struct Note {
+    pub note: Vec<Nota>,
+    /// Perché non si possono leggere né modificare.
+    pub guasto: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Nota {
+    pub id: u64,
+    /// "N1", "N2"... in ordine di inizio: lo stesso sul grafico.
+    pub n: String,
+    pub inizio: String,
+    /// Vuota per un istante.
+    pub fine: String,
+    pub testo: String,
+    pub inizio_ms: i64,
+    pub fine_ms: Option<i64>,
+}
+
+/// Quale delle due ore chiedere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Campo {
+    Inizio,
+    Fine,
+}
+
+/// Perché una nota non è stata salvata.
+#[derive(Debug, Serialize)]
+pub struct Rifiuto {
+    pub testo: String,
+    /// L'ora scritta c'è stata due volte: si sceglie e si salva di nuovo.
+    pub chiedi: Option<Campo>,
+}
+
+impl<T: Into<String>> From<T> for Rifiuto {
+    fn from(testo: T) -> Self {
+        Self {
+            testo: testo.into(),
+            chiedi: None,
+        }
+    }
+}
+
+/// Una nota sul grafico; senza `a_ms` è un istante.
+#[derive(Debug, Serialize)]
+pub struct Segno {
+    pub n: String,
+    pub da_ms: i64,
+    pub a_ms: Option<i64>,
 }
 
 /// Un campione con la sua ora; `tratto` cambia a ogni buco.
@@ -98,11 +158,13 @@ struct Notte {
     a_ms: i64,
     buchi: Vec<(i64, i64)>,
     marcatori: Vec<i64>,
+    annotazioni: Annotazioni,
 }
 
 pub struct Consultazione {
     fuso: TimeZone,
     notte: Option<Notte>,
+    aperture: u64,
     /// Cartella e nome della prima sessione di "Crea sessioni": la pagina non li rimanda.
     creata: Option<(PathBuf, String)>,
 }
@@ -222,7 +284,188 @@ fn testo_buchi(buchi: &[(i64, i64)], da: i64, a: i64) -> Option<String> {
     ))
 }
 
+fn ms(ns: i64) -> i64 {
+    ns.div_euclid(1_000_000)
+}
+
+/// Il campo dell'ora può omettere i secondi quando sono zero.
+fn completa(testo: &str) -> String {
+    match testo.len() {
+        5 => format!("{testo}:00"),
+        _ => testo.into(),
+    }
+}
+
+fn orario(intero: &str) -> Result<Time, String> {
+    let forma = intero.len() == 8
+        && intero.bytes().enumerate().all(|(i, b)| match i {
+            2 | 5 => b == b':',
+            _ => b.is_ascii_digit(),
+        });
+    let ora = forma.then(|| intero.parse().ok()).flatten();
+    ora.ok_or_else(|| "Scrivi le ore nel formato hh:mm:ss.".into())
+}
+
+fn testo_nota(testo: &str) -> Result<&str, String> {
+    let testo = testo.trim();
+    if testo.is_empty() {
+        Err("Scrivi il testo della nota.".into())
+    } else if testo
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    {
+        Err("Il testo sta su una riga sola.".into())
+    } else if testo.chars().count() > CARATTERI {
+        Err(format!(
+            "Il testo è troppo lungo: al massimo {CARATTERI} caratteri."
+        ))
+    } else {
+        Ok(testo)
+    }
+}
+
+/// Tra due istanti che hanno la stessa ora decide chi scrive.
+fn scegli(trovati: &[i64], quale: Option<Quale>, campo: Campo) -> Result<i64, Rifiuto> {
+    match (trovati, quale) {
+        ([solo], _) => Ok(*solo),
+        ([primo, ..], Some(Quale::Prima)) => Ok(*primo),
+        ([_, secondo, ..], Some(Quale::Seconda)) => Ok(*secondo),
+        _ => {
+            let quale = match campo {
+                Campo::Inizio => "di inizio",
+                Campo::Fine => "di fine",
+            };
+            Err(Rifiuto {
+                testo: format!(
+                    "L'ora {quale} c'è stata due volte in questa registrazione. Scegli quale."
+                ),
+                chiedi: Some(campo),
+            })
+        }
+    }
+}
+
 impl Notte {
+    /// Gli istanti della notte, al secondo, in cui l'orologio segna `testo`: da quello del
+    /// primo campione a quello dopo la fine. Se non ce n'è nessuno, perché.
+    fn istanti(&self, testo: &str) -> Result<Vec<i64>, String> {
+        let ora = orario(testo)?;
+        let da = self.da_ms - self.da_ms.rem_euclid(1000);
+        let a = self.a_ms + (-self.a_ms).rem_euclid(1000);
+        let dentro = |t: &i64| (da..=a).contains(t);
+        let (mut trovati, mut saltata) = (Vec::new(), false);
+        let mut data = locale(&self.fuso, da).date();
+        let ultima = locale(&self.fuso, a).date();
+        while data <= ultima {
+            let possibili = self.fuso.to_ambiguous_timestamp(data.to_datetime(ora));
+            let saltato = matches!(possibili.offset(), AmbiguousOffset::Gap { .. });
+            let ms = |t: Result<Timestamp, jiff::Error>| t.ok().map(Timestamp::as_millisecond);
+            let prima = ms(possibili.earlier());
+            let dopo = ms(possibili.later()).filter(|&t| Some(t) != prima);
+            let istanti = prima.into_iter().chain(dopo).filter(dentro);
+            if saltato {
+                // Un'ora saltata dà i due istanti attorno al salto.
+                saltata |= istanti.count() > 0;
+            } else {
+                trovati.extend(istanti);
+            }
+            let Ok(domani) = data.tomorrow() else {
+                break;
+            };
+            data = domani;
+        }
+        if !trovati.is_empty() {
+            Ok(trovati)
+        } else if saltata {
+            Err(
+                "Quest'ora non esiste: quella notte l'orologio è andato avanti per l'ora legale."
+                    .into(),
+            )
+        } else {
+            Err("L'ora non è nella notte registrata.".into())
+        }
+    }
+
+    /// Inizio e fine in ms. Un'ora lasciata com'era nella nota `id` resta la stessa.
+    fn ore(
+        &self,
+        id: Option<u64>,
+        inizio: &str,
+        fine: &str,
+        quale_inizio: Option<Quale>,
+        quale_fine: Option<Quale>,
+    ) -> Result<(i64, Option<i64>), Rifiuto> {
+        let prima = id.map(|id| self.annotazioni.nota(id)).transpose()?;
+        let uguale = |t: &i64, testo: &str| hms(&self.fuso, *t) == testo;
+        let tenuto = prima.map(|r| ms(r.inizio_ns)).filter(|t| uguale(t, inizio));
+        let da = match tenuto {
+            Some(t) => t,
+            None => {
+                let mut trovati = self.istanti(inizio)?;
+                // Il secondo dopo l'ultimo campione vale solo come fine.
+                trovati.retain(|&t| t < self.a_ms);
+                if trovati.is_empty() {
+                    return Err("L'ora non è nella notte registrata.".into());
+                }
+                scegli(&trovati, quale_inizio, Campo::Inizio)?.max(self.da_ms)
+            }
+        };
+        if fine.is_empty() {
+            return Ok((da, None));
+        }
+        let tenuta = prima.and_then(|r| r.fine_ns).map(ms);
+        if let Some(a) = tenuta.filter(|a| *a > da && uguale(a, fine)) {
+            return Ok((da, Some(a)));
+        }
+        let trovati = self.istanti(fine)?;
+        let stesso = trovati
+            .iter()
+            .any(|t| t.div_euclid(1000) == da.div_euclid(1000));
+        let dopo: Vec<i64> = trovati.into_iter().filter(|&t| t > da).collect();
+        if dopo.is_empty() {
+            return Err(if stesso {
+                "La fine è uguale all'inizio: lasciala vuota per un istante."
+            } else {
+                "La fine viene prima dell'inizio: controlla le ore."
+            }
+            .into());
+        }
+        Ok((da, Some(scegli(&dopo, quale_fine, Campo::Fine)?)))
+    }
+
+    fn segni(&self, da: i64, a: i64) -> Vec<Segno> {
+        let in_vista = |n: &Nota| match n.fine_ms {
+            Some(fine) => n.inizio_ms < a && fine > da,
+            None => (da..a).contains(&n.inizio_ms),
+        };
+        let note = self.note().note.into_iter().filter(in_vista);
+        note.map(|n| Segno {
+            n: n.n,
+            da_ms: n.inizio_ms,
+            a_ms: n.fine_ms,
+        })
+        .collect()
+    }
+
+    fn note(&self) -> Note {
+        let note = self.annotazioni.manuali().enumerate().map(|(i, r)| {
+            let (inizio_ms, fine_ms) = (ms(r.inizio_ns), r.fine_ns.map(ms));
+            Nota {
+                id: r.id,
+                n: format!("N{}", i + 1),
+                inizio: hms(&self.fuso, inizio_ms),
+                fine: fine_ms.map_or(String::new(), |f| hms(&self.fuso, f)),
+                testo: r.testo.clone(),
+                inizio_ms,
+                fine_ms,
+            }
+        });
+        Note {
+            note: note.collect(),
+            guasto: self.annotazioni.guasto(),
+        }
+    }
+
     fn new(cartella: PathBuf, letta: Letta, fuso: TimeZone) -> Result<Self, String> {
         let Letta { sessione, unite } = letta;
         let mut campioni: Vec<(i64, usize, Campione)> = Vec::new();
@@ -286,6 +529,7 @@ impl Notte {
         Ok(Self {
             da_ms,
             a_ms,
+            annotazioni: Annotazioni::leggi(&cartella),
             cartella,
             aperta,
             nome_fuso: riconosciuto(&sessione.fuso).and(Some(sessione.fuso)),
@@ -305,6 +549,7 @@ fn aperta(sessione: &Sessione, fuso: &TimeZone, fine: Option<i64>) -> Option<Ape
         titolo: titolo(&z),
         inizio: z.strftime("%H:%M").to_string(),
         durata: fine.map_or("-".into(), |fine| durata(fine - inizio)),
+        apertura: 0,
     })
 }
 
@@ -314,6 +559,7 @@ impl Consultazione {
         Self {
             fuso,
             notte: None,
+            aperture: 0,
             creata: None,
         }
     }
@@ -364,6 +610,7 @@ impl Consultazione {
                     titolo: voce.nome.clone(),
                     inizio: "-".into(),
                     durata: "-".into(),
+                    apertura: 0,
                 });
                 Riga {
                     nome: voce.nome,
@@ -386,7 +633,10 @@ impl Consultazione {
     pub fn apri(&mut self, cartella: &Path, nome: &str) -> Result<(), String> {
         let letta = sessione::apri(cartella, nome)?;
         let fuso = self.fuso_di(&letta.sessione);
-        self.notte = Some(Notte::new(cartella.join(nome), letta, fuso)?);
+        let mut notte = Notte::new(cartella.join(nome), letta, fuso)?;
+        self.aperture += 1;
+        notte.aperta.apertura = self.aperture;
+        self.notte = Some(notte);
         Ok(())
     }
 
@@ -408,6 +658,40 @@ impl Consultazione {
 
     pub fn chiudi(&mut self) {
         self.notte = None;
+    }
+
+    pub fn note(&self) -> Result<Note, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        Ok(notte.note())
+    }
+
+    /// Crea (`id` è `None`) o modifica una nota. Le ore sono `hh:mm:ss` nel fuso della
+    /// sessione; `quale_*` risponde a un rifiuto con `chiedi`.
+    pub fn salva_nota(
+        &mut self,
+        id: Option<u64>,
+        inizio: &str,
+        fine: &str,
+        testo: &str,
+        quale_inizio: Option<Quale>,
+        quale_fine: Option<Quale>,
+    ) -> Result<Note, Rifiuto> {
+        let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
+        if let Some(motivo) = notte.annotazioni.guasto() {
+            return Err(motivo.into());
+        }
+        let testo = testo_nota(testo)?;
+        let (inizio, fine) = (completa(inizio), completa(fine));
+        let (da, a) = notte.ore(id, &inizio, &fine, quale_inizio, quale_fine)?;
+        let ns = |ms: i64| ms.saturating_mul(1_000_000);
+        notte.annotazioni.salva(id, ns(da), a.map(ns), testo)?;
+        Ok(notte.note())
+    }
+
+    pub fn rimuovi_nota(&mut self, id: u64) -> Result<Note, String> {
+        let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
+        notte.annotazioni.rimuovi(id)?;
+        Ok(notte.note())
     }
 
     /// L'intervallo sta attorno a `centro_ms` e dentro la notte.
@@ -468,6 +752,7 @@ impl Consultazione {
                 .copied()
                 .filter(|&ms| ms >= da && ms < a)
                 .collect(),
+            note: notte.segni(da, a),
         })
     }
 }

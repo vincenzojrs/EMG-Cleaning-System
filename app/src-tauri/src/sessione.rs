@@ -8,7 +8,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-const ANNOTAZIONI: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
+pub(crate) const ANNOTAZIONI: &str = "start_unix_ns,type,end_unix_ns,value,quality,segment\n";
 const DECISIONI: &str = "{\"versione\":1,\"decisioni\":[]}\n";
 
 /// Un file scelto: dove sta e com'era al momento della scelta.
