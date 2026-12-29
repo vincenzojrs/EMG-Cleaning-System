@@ -81,13 +81,13 @@ async function prova(browser, archivio) {
         archive.close();
         return sensors.map(s => ({start: s.start, end: s.end, pause: s.pauses.list.map(p => [p.start, p.end]),
           canali: s.channels.map(c => `sensor:${c.unit}:${c.name}`),
-          eventi: s.events.map(e => [e.type, e.time, e.end ?? null])}));
+          eventi: s.events.map(e => [e.type, e.time, e.end ?? null, e.value])}));
       }, [env.module, key]);
       const eventi = completo ? attesi.eventi : [];
       const canali = completo ? [ORIGINALE, NORMALIZZATO] : [ORIGINALE];
       const piu = ms => ms === null ? null : ms + spostamento;
       assert.deepEqual(salvati, [{start: piu(inizio), end: piu(fine), pause: [[piu(pausaDa), piu(pausaA)]], canali,
-        eventi: eventi.map(e => [e.tipo, piu(e.inizio), piu(e.fine)])}]);
+        eventi: eventi.map(e => [e.tipo, piu(e.inizio), piu(e.fine), e.testo])}]);
       assert.equal(await page.locator('#sensor-list > li').count(), 1);
       assert.deepEqual(await page.locator('.sensor-events button').allTextContents(), righe(spostamento, eventi));
       const testo = await page.locator('#sensor-list > li').evaluate(li => li.firstChild.textContent);
