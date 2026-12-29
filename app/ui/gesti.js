@@ -38,8 +38,10 @@
       trascino = null;
       g.seleziona(null);
       if (!fatto || fatto.sposta) return;
+      const [da, a] = [Math.min(fatto.da, fatto.a), Math.max(fatto.da, fatto.a)];
       if (!fatto.mosso) g.scegli(fatto.da);
-      else g.vai(Math.min(fatto.da, fatto.a), Math.abs(fatto.a - fatto.da));
+      /* Con la nota o la prova aperta il tratto è loro; altrimenti ingrandisce. */
+      else if (!g.trascinato(da, a, fatto.disegnato.a_ms)) g.vai(da, a - da);
     });
     tela.addEventListener("pointercancel", () => {
       trascino = null;

@@ -6,7 +6,8 @@
 
 /* Ciò che gli strumenti della notte e i gesti chiedono al grafico. Gli strumenti vi mettono
    `bozza`, i tratti della prova in scelta (`null` se non si sta scegliendo), `primo`, l'inizio in
-   attesa della fine, `scelta`, chiamata con ogni punto scelto per la prova, e `apriNota`. */
+   attesa della fine, `scelta`, chiamata con ogni punto scelto per la prova, `apriNota`, `trascinato`, che si prende un
+   trascinamento, e `trascinata`, il tratto finito nella nota. */
 const vistaGrafico = {};
 
 (() => {
@@ -556,6 +557,7 @@ const vistaGrafico = {};
     };
     return {
       tela,
+      nota: aggiungi("bozza"),
       zoom: aggiungi("ingrandisci"),
       linea: aggiungi("cursore"),
       valore: aggiungi("chip"),
@@ -620,13 +622,15 @@ const vistaGrafico = {};
   function disegnaSopra() {
     const ms = mostrato();
     const letti = ms === null ? null : valori(ms);
-    strati.forEach(({ tela, zoom, linea, valore, orario }, i) => {
+    const scritta = bozza() === null ? (vistaGrafico.trascinata?.() ?? null) : null;
+    strati.forEach(({ tela, nota, zoom, linea, valore, orario }, i) => {
       const x = (t) => SINISTRA
         + ((Math.max(grafico.da_ms, Math.min(grafico.a_ms, t)) - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * largo(tela);
-      zoom.hidden = !grafico || !selezione;
-      if (!zoom.hidden) {
-        const [da, a] = selezione.map(x);
-        Object.assign(zoom.style, { left: `${da}px`, width: `${a - da}px`, top: `${ALTO}px`, height: `${ALTEZZA}px` });
+      for (const [fascia, tratto] of [[nota, scritta], [zoom, selezione]]) {
+        fascia.hidden = !grafico || !tratto || tratto[1] < grafico.da_ms || tratto[0] > grafico.a_ms;
+        if (fascia.hidden) continue;
+        const [da, a] = tratto.map(x);
+        Object.assign(fascia.style, { left: `${da}px`, width: `${a - da}px`, top: `${ALTO}px`, height: `${ALTEZZA}px` });
       }
       linea.hidden = orario.hidden = ms === null;
       valore.hidden = !letti;

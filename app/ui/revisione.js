@@ -19,6 +19,7 @@
   let bozza = null; /* i tratti in scelta; `null` se non si sta scegliendo */
   let primo = null; /* l'inizio scelto, in attesa della fine */
   let attesa = false; /* un controllo o un salvataggio della prova: i tratti non cambiano */
+  let trascinata = null; /* il tratto `[da, a]` scelto sui grafici per la nota nel modulo */
 
   function errore(testo) {
     $("nota-errore").textContent = testo ?? "";
@@ -32,8 +33,29 @@
     $("nota-aggiungi").hidden = !elenco || Boolean(elenco.guasto) || !modulo.hidden;
   }
 
+  /* La fascia sui grafici dice quale tratto è finito negli orari. */
+  function segna(tratto) {
+    if (trascinata === tratto) return;
+    trascinata = tratto;
+    vistaGrafico.aggiorna();
+  }
+
+  /* Gli orari trascinati, a secondi interi, senza superare `limite`, la fine della vista. */
+  function orari(da, a, limite) {
+    const ultimo = Math.floor(limite / 1000);
+    const inizio = Math.min(ultimo, Math.floor(da / 1000));
+    const fine = Math.min(ultimo, Math.ceil(a / 1000));
+    $("nota-inizio").value = vistaGrafico.orario(inizio * 1000);
+    $("nota-fine").value = fine > inizio ? vistaGrafico.orario(fine * 1000) : "";
+    quale = {};
+    $("nota-doppia").hidden = true;
+    errore(null);
+    segna(fine > inizio ? [inizio * 1000, fine * 1000] : null);
+  }
+
   function chiudiModulo() {
     modulo.hidden = true;
+    segna(null);
     inModifica = null;
     quale = {};
     $("nota-doppia").hidden = true;
@@ -202,7 +224,10 @@
   });
   /* Un'ora riscritta si richiede da capo. */
   for (const campo of ["inizio", "fine"]) {
-    $(`nota-${campo}`).addEventListener("input", () => delete quale[campo]);
+    $(`nota-${campo}`).addEventListener("input", () => {
+      delete quale[campo];
+      segna(null);
+    });
   }
   for (const nodo of document.querySelectorAll("[data-volta]")) {
     nodo.addEventListener("click", () => {
@@ -263,21 +288,12 @@
 
   vistaGrafico.bozza = () => bozza;
   vistaGrafico.primo = () => primo;
-  vistaGrafico.scelta = async (ms) => {
-    if (attesa) return;
-    erroreProva(null);
-    if (primo === null) {
-      primo = ms;
-      mostraBozza();
-      return;
-    }
-    const uno = primo;
+  async function aggiungi(uno, altro) {
     const mia = bozza;
-    primo = null;
     attesa = true;
     let aggiunto = "";
     try {
-      const tratto = await invoke("controlla_tratto", { uno, altro: ms });
+      const tratto = await invoke("controlla_tratto", { uno: Math.round(uno), altro: Math.round(altro) });
       /* Annullata o di un'altra sessione: la risposta si scarta. */
       if (mia !== bozza) return;
       bozza.push(tratto);
@@ -290,6 +306,35 @@
       attesa = false;
     }
     mostraBozza(aggiunto);
+  }
+
+  vistaGrafico.scelta = (ms) => {
+    if (attesa) return;
+    erroreProva(null);
+    if (primo === null) {
+      primo = ms;
+      mostraBozza();
+      return;
+    }
+    const uno = primo;
+    primo = null;
+    aggiungi(uno, ms);
+  };
+
+  vistaGrafico.trascinata = () => trascinata;
+  /* Vero se il trascinamento è della prova o della nota; l'inizio in attesa della fine resta. */
+  vistaGrafico.trascinato = (da, a, limite) => {
+    if (bozza !== null) {
+      if (!attesa) {
+        erroreProva(null);
+        aggiungi(da, a);
+      }
+    } else if (modulo.hidden) {
+      return false;
+    } else if (!occupato) {
+      orari(da, a, limite);
+    }
+    return true;
   };
 
   $("prova-apri").addEventListener("click", () => {
