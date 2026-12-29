@@ -210,20 +210,25 @@ fn con_uno_scatto() -> String {
 
 #[test]
 fn il_normalizzato_ha_il_metodo_nel_nome_e_nan_dove_manca() {
-    let (c, dir) = aperta(
-        "esp_norm",
-        "Europe/Rome",
-        &[(con_uno_scatto(), INIZIO)],
-    );
+    let (c, dir) = aperta("esp_norm", "Europe/Rome", &[(con_uno_scatto(), INIZIO)]);
     let solo_originale = esporta(&c, &dir, SOLO).1;
-    assert_eq!(manifest(&solo_originale)["channels"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        manifest(&solo_originale)["channels"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
     let (_, zip) = esporta(&c, &dir, TUTTO);
     let m = manifest(&zip);
     let canale = &m["channels"][1];
     assert_eq!(canale["kind"], "regular");
     assert_eq!(canale["dtype"], "float32");
     assert_eq!(canale["unit"], "x");
-    assert_eq!(canale["name"], "EMG massetere normalizzato (volte il riposo)");
+    assert_eq!(
+        canale["name"],
+        "EMG massetere normalizzato (volte il riposo)"
+    );
     assert_eq!(canale["files"][0]["count"], 6000);
     assert_eq!(
         canale["files"][0]["sha256"],
@@ -241,12 +246,9 @@ fn il_normalizzato_ha_il_metodo_nel_nome_e_nan_dove_manca() {
 
 #[test]
 fn con_la_prova_il_normalizzato_e_in_percento() {
-    let (mut c, dir) = aperta(
-        "esp_prova",
-        "Europe/Rome",
-        &[(con_uno_scatto(), INIZIO)],
-    );
-    c.salva_prova(&[(INIZIO + 10_000, INIZIO + 11_000)]).unwrap();
+    let (mut c, dir) = aperta("esp_prova", "Europe/Rome", &[(con_uno_scatto(), INIZIO)]);
+    c.salva_prova(&[(INIZIO + 10_000, INIZIO + 11_000)])
+        .unwrap();
     let (_, zip) = esporta(&c, &dir, TUTTO);
     let canale = &manifest(&zip)["channels"][1];
     assert_eq!(canale["unit"], "%");
@@ -382,7 +384,10 @@ fn tratti_che_si_sovrappongono_fermano_l_esportazione() {
         ],
     );
     let errore = c.pacchetto(SOLO).unwrap_err();
-    assert!(errore.contains("controlla le ore delle accensioni"), "{errore}");
+    assert!(
+        errore.contains("controlla le ore delle accensioni"),
+        "{errore}"
+    );
 }
 
 #[test]
@@ -417,7 +422,12 @@ fn con_eventi(nome: &str) -> (Consultazione, PathBuf) {
         .unwrap();
     c.salva_nota(None, "18:59:55", "", "poi", None, None)
         .unwrap();
-    assert!(c.voci().unwrap().voci.iter().any(|v| v.genere == Genere::Nota));
+    assert!(c
+        .voci()
+        .unwrap()
+        .voci
+        .iter()
+        .any(|v| v.genere == Genere::Nota));
     (c, dir)
 }
 
@@ -488,4 +498,133 @@ fn note_o_decisioni_illeggibili_bloccano_solo_gli_eventi() {
         assert!(errore.contains(file), "{errore}");
         assert!(c.pacchetto(SOLO).is_ok());
     }
+}
+
+fn sessione_json(dir: &Path) -> Value {
+    serde_json::from_str(&fs::read_to_string(dir.join("sessione.json")).unwrap()).unwrap()
+}
+
+fn riapri(c: &mut Consultazione, dir: &Path) {
+    let nome = dir.file_name().unwrap().to_str().unwrap();
+    c.apri(dir.parent().unwrap(), nome).unwrap();
+}
+
+#[test]
+fn lo_scarto_sposta_in_avanti_e_indietro_canali_eventi_e_nome() {
+    let (mut c, dir) = con_eventi("esp_scarto");
+    let base = esporta(&c, &dir, TUTTO).1;
+    for (secondi, nome, testo) in [
+        (150, "2026-01-15_190200_EMG_export.zip", "+2 min 30 s"),
+        (-3601, "2026-01-15_175929_EMG_export.zip", "-1 h 1 s"),
+    ] {
+        c.salva_scarto(secondi).unwrap();
+        // Ricordato nella sessione, in nanosecondi scritti come testo.
+        let ns = secondi * 1_000_000_000;
+        assert_eq!(sessione_json(&dir)["scarto_pap_ns"], ns.to_string());
+        riapri(&mut c, &dir);
+        let scarto = c.scarto().unwrap();
+        assert_eq!((scarto.secondi, scarto.testo.as_str()), (secondi, testo));
+        let (percorso, zip) = esporta(&c, &dir, TUTTO);
+        assert_eq!(percorso.file_name().unwrap(), nome);
+        let m = manifest(&zip);
+        assert_eq!(m["applied_shift_ns"], ns.to_string());
+        for canale in 0..2 {
+            assert_eq!(
+                tratti(&m, canale)[0].0,
+                (alle(0) + ns).to_string(),
+                "canale {canale}"
+            );
+        }
+        let spostate: Vec<(i64, Option<i64>)> = righe_eventi(&base)[1..]
+            .iter()
+            .map(|riga| {
+                let campi: Vec<&str> = riga.split(',').collect();
+                let t = |i: usize| campi[i].parse::<i64>().ok().map(|t| t + ns);
+                (t(0).unwrap(), t(2))
+            })
+            .collect();
+        let lette: Vec<(i64, Option<i64>)> = righe_eventi(&zip)[1..]
+            .iter()
+            .map(|riga| {
+                let campi: Vec<&str> = riga.split(',').collect();
+                (campi[0].parse().unwrap(), campi[2].parse().ok())
+            })
+            .collect();
+        assert_eq!(lette, spostate);
+    }
+    c.salva_scarto(0).unwrap();
+    assert!(sessione_json(&dir).get("scarto_pap_ns").is_none());
+}
+
+#[test]
+fn lo_scarto_dice_il_nuovo_inizio_e_la_nuova_fine() {
+    let (mut c, _) = aperta(
+        "esp_estremi",
+        "Europe/Rome",
+        &[(valori([1380; 6000]), INIZIO)],
+    );
+    let scarto = c.scarto().unwrap();
+    assert_eq!(
+        (
+            scarto.testo.as_str(),
+            scarto.inizio.as_str(),
+            scarto.fine.as_str()
+        ),
+        ("Nessuno", "18:59:30", "19:00:30")
+    );
+    c.salva_scarto(150).unwrap();
+    let scarto = c.scarto().unwrap();
+    assert_eq!(
+        (scarto.inizio.as_str(), scarto.fine.as_str()),
+        ("19:02:00", "19:03:00")
+    );
+    assert_eq!(
+        c.salva_scarto(86_401).unwrap_err(),
+        "Lo shift è al massimo di 24 ore."
+    );
+    assert_eq!(
+        c.salva_scarto(-86_401).unwrap_err(),
+        "Lo shift è al massimo di 24 ore."
+    );
+    c.salva_scarto(-86_400).unwrap();
+}
+
+#[test]
+fn uno_scarto_illeggibile_non_si_sovrascrive_e_blocca_l_esportazione() {
+    for valore in ["12", "\"domani\"", "\"999999999999999\""] {
+        let (mut c, dir) = aperta(
+            "esp_illeggibile",
+            "Europe/Rome",
+            &[(valori([1380; 10]), INIZIO)],
+        );
+        let testo = fs::read_to_string(dir.join("sessione.json")).unwrap();
+        let rotto = testo.replacen('{', &format!("{{\"scarto_pap_ns\": {valore},"), 1);
+        fs::write(dir.join("sessione.json"), &rotto).unwrap();
+        riapri(&mut c, &dir);
+        let guasto = c.scarto().unwrap().guasto.unwrap();
+        assert!(guasto.contains("scarto_pap_ns"), "{guasto}");
+        assert_eq!(c.salva_scarto(60).unwrap_err(), guasto);
+        assert_eq!(c.pacchetto(SOLO).unwrap_err(), guasto);
+        assert_eq!(
+            fs::read_to_string(dir.join("sessione.json")).unwrap(),
+            rotto
+        );
+    }
+}
+
+#[test]
+fn sessione_json_cambiato_da_fuori_non_si_sovrascrive() {
+    let (mut c, dir) = aperta(
+        "esp_cambiato",
+        "Europe/Rome",
+        &[(valori([1380; 10]), INIZIO)],
+    );
+    let testo = fs::read_to_string(dir.join("sessione.json")).unwrap() + " ";
+    fs::write(dir.join("sessione.json"), &testo).unwrap();
+    assert!(c.salva_scarto(60).unwrap_err().contains("cambiato"));
+    assert_eq!(
+        fs::read_to_string(dir.join("sessione.json")).unwrap(),
+        testo
+    );
+    assert_eq!(c.scarto().unwrap().secondi, 0);
 }

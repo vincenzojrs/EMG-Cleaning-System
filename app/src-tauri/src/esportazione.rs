@@ -33,6 +33,8 @@ pub(crate) struct Contenuto<'a> {
     pub id: &'a str,
     pub fuso: &'a str,
     pub punti: &'a [Punto],
+    /// Sommato a tutti i tempi.
+    pub scarto_ns: i64,
     pub normalizzato: Option<Normalizzato>,
     pub eventi: Option<Vec<Evento>>,
 }
@@ -86,15 +88,15 @@ fn tratti(punti: &[Punto]) -> Result<Vec<(usize, usize)>, &'static str> {
     }
 }
 
-fn ns(ms: i64) -> String {
-    (i128::from(ms) * 1_000_000).to_string()
+fn ns(ms: i64, scarto_ns: i64) -> String {
+    (i128::from(ms) * 1_000_000 + i128::from(scarto_ns)).to_string()
 }
 
 /// Un canale regolare a 100 Hz: aggiunge i suoi file e restituisce la voce del manifest.
 fn canale(
     file: &mut Vec<(String, Vec<u8>)>,
     [id, nome, unita, dtype]: [&str; 4],
-    punti: &[Punto],
+    (punti, scarto_ns): (&[Punto], i64),
     tratti: &[(usize, usize)],
     byte: impl Fn(usize) -> Vec<u8>,
 ) -> Value {
@@ -107,7 +109,7 @@ fn canale(
             let voce = json!({
                 "path": percorso,
                 "sha256": impronta(&dati),
-                "start_unix_ns": ns(punti[primo].ms),
+                "start_unix_ns": ns(punti[primo].ms, scarto_ns),
                 "count": dopo - primo,
             });
             file.push((percorso, dati));
@@ -134,14 +136,18 @@ fn campo(valore: &str) -> String {
         .collect()
 }
 
-fn csv(eventi: &[Evento]) -> String {
+fn csv(eventi: &[Evento], scarto_ns: i64) -> String {
     let mut righe: Vec<&Evento> = eventi.iter().collect();
     righe.sort_by_key(|e| e.inizio_ns);
     let mut testo = String::from("start_unix_ns,type,end_unix_ns,value\n");
     for e in righe {
-        let fine = e.fine_ns.map_or(String::new(), |ns| ns.to_string());
+        let spostato = |ns: i64| i128::from(ns) + i128::from(scarto_ns);
+        let inizio = spostato(e.inizio_ns);
+        let fine = e
+            .fine_ns
+            .map_or(String::new(), |ns| spostato(ns).to_string());
         let valore = campo(&e.valore);
-        testo += &format!("{},{},{fine},{valore}\n", e.inizio_ns, e.tipo);
+        testo += &format!("{inizio},{},{fine},{valore}\n", e.tipo);
     }
     testo
 }
@@ -152,7 +158,7 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
     let originale = canale(
         &mut file,
         ["originale", "EMG massetere", "mV", "int16"],
-        c.punti,
+        (c.punti, c.scarto_ns),
         &tratti,
         |i| c.punti[i].mv.to_le_bytes().into(),
     );
@@ -162,7 +168,7 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
         canali.push(canale(
             &mut file,
             ["normalizzato", &nome, n.unita, "float32"],
-            c.punti,
+            (c.punti, c.scarto_ns),
             &tratti,
             // NaN è l'assenza del formato: mai zero.
             |i| {
@@ -177,16 +183,19 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
         "id": c.id,
         "source": {"name": "EMGPAP", "version": env!("CARGO_PKG_VERSION")},
         "time_zone": c.fuso,
-        "applied_shift_ns": "0",
+        "applied_shift_ns": c.scarto_ns.to_string(),
         "channels": canali,
     });
     if let Some(eventi) = &c.eventi {
-        let dati = csv(eventi).into_bytes();
+        let dati = csv(eventi, c.scarto_ns).into_bytes();
         manifest["events"] =
             json!({"path": "events.csv", "sha256": impronta(&dati), "rows": eventi.len()});
         file.push(("events.csv".into(), dati));
     }
-    file.insert(0, ("manifest.json".into(), format!("{manifest:#}\n").into()));
+    file.insert(
+        0,
+        ("manifest.json".into(), format!("{manifest:#}\n").into()),
+    );
     Ok(Pacchetto { nome, file })
 }
 
@@ -231,12 +240,10 @@ fn pubblica(temporaneo: &Path, cartella: &Path, nome: &str) -> io::Result<PathBu
             // Dischi senza collegamenti fisici (exFAT, rete).
             // shortcut: tra il controllo e la rinomina un altro programma potrebbe creare
             // lo stesso nome; servirebbe una chiamata diversa per ogni sistema.
-            Err(e) if e.kind() != io::ErrorKind::AlreadyExists => {
-                match finale.symlink_metadata() {
-                    Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
-                    Err(_) => fs::rename(temporaneo, &finale),
-                }
-            }
+            Err(e) if e.kind() != io::ErrorKind::AlreadyExists => match finale.symlink_metadata() {
+                Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+                Err(_) => fs::rename(temporaneo, &finale),
+            },
             esito => esito,
         };
         match esito {

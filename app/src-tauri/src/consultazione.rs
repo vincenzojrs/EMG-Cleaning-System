@@ -7,7 +7,7 @@ use crate::esportazione::{self, Contenuto, Pacchetto, Scelte};
 use crate::importazione::{durata, titolo, Quale};
 use crate::logger::{scarto_ms, Campione, MARGINE_ORA};
 use crate::normalizza::{self, Metodo};
-use crate::sessione::{self, Letta, Origine, Prova, RegolaLetta, Sessione};
+use crate::sessione::{self, Letta, Origine, Prova, RegolaLetta, Scarto, Sessione};
 use jiff::civil::Time;
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ZonedDateTime};
@@ -260,6 +260,34 @@ pub struct Segno {
     pub nome: Option<&'static str>,
 }
 
+/// Lo shift della notte aperta e gli estremi che ne risultano.
+#[derive(Debug, Serialize)]
+pub struct Shift {
+    pub secondi: i64,
+    /// "+2 min 30 s", "Nessuno".
+    pub testo: String,
+    /// `hh:mm:ss` del primo campione e della fine dell'ultimo, spostati.
+    pub inizio: String,
+    pub fine: String,
+    /// Perché quello salvato non si può leggere né modificare.
+    pub guasto: Option<&'static str>,
+}
+
+fn testo_scarto(secondi: i64) -> String {
+    if secondi == 0 {
+        return "Nessuno".into();
+    }
+    let verso = if secondi < 0 { '-' } else { '+' };
+    let s = secondi.unsigned_abs();
+    let parti = [(s / 3600, "h"), (s / 60 % 60, "min"), (s % 60, "s")];
+    let parti: Vec<String> = parti
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, unita)| format!("{n} {unita}"))
+        .collect();
+    format!("{verso}{}", parti.join(" "))
+}
+
 /// La sessione aperta, pronta da disegnare.
 struct Notte {
     cartella: PathBuf,
@@ -281,6 +309,7 @@ struct Notte {
     /// Ciò che la regola propone, decisioni comprese: cambia con la prova e con la regola.
     proposte: Vec<Episodio>,
     regola: RegolaLetta,
+    scarto: Scarto,
     difetti: Vec<Difetto>,
     /// Quali punti stanno fuori dai difetti.
     buoni: Vec<bool>,
@@ -970,6 +999,7 @@ impl Notte {
             unite,
             prova,
             regola,
+            scarto,
             testo,
         } = letta;
         let mut campioni: Vec<(i64, usize, Campione)> = Vec::new();
@@ -1073,6 +1103,7 @@ impl Notte {
             decisioni: Decisioni::leggi(&cartella),
             proposte: Vec::new(),
             regola,
+            scarto,
             cartella,
             aperta,
             nome_fuso: riconosciuto(&sessione.fuso).and(Some(sessione.fuso)),
@@ -1351,9 +1382,34 @@ impl Consultazione {
             }))
     }
 
+    pub fn scarto(&self) -> Result<Shift, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        let ns = notte.scarto.unwrap_or(0);
+        let ora = |i: Option<&Punto>, dopo| {
+            let ms = i.map_or(0, |p| p.ms) + dopo + ns / 1_000_000;
+            hms(&notte.fuso, ms)
+        };
+        Ok(Shift {
+            secondi: ns / 1_000_000_000,
+            testo: testo_scarto(ns / 1_000_000_000),
+            inizio: ora(notte.punti.first(), 0),
+            fine: ora(notte.punti.last(), PERIODO_MS),
+            guasto: notte.scarto.err(),
+        })
+    }
+
+    /// Ricorda lo scarto di questa notte; zero lo toglie.
+    pub fn salva_scarto(&mut self, secondi: i64) -> Result<(), String> {
+        let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
+        notte.scritto = sessione::scrivi_scarto(&notte.cartella, &notte.scritto, secondi)?;
+        notte.scarto = Ok(secondi * 1_000_000_000);
+        Ok(())
+    }
+
     /// Il pacchetto per Sleep Guardian, pronto da scrivere.
     pub fn pacchetto(&self, scelte: Scelte) -> Result<Pacchetto, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        let scarto_ns = notte.scarto?;
         if notte.sovrapposte {
             return Err(esportazione::SOVRAPPOSTI.into());
         }
@@ -1364,12 +1420,14 @@ impl Consultazione {
             .or_else(|| notte.fuso.iana_name())
             .ok_or("Il fuso orario del computer non ha un nome: non posso esportare.")?;
         let inizio = notte.punti.first().map_or(0, |p| p.ms);
-        let nome = locale(&notte.fuso, inizio).strftime("%Y-%m-%d_%H%M%S_EMG_export");
+        let nome = locale(&notte.fuso, inizio + scarto_ns / 1_000_000)
+            .strftime("%Y-%m-%d_%H%M%S_EMG_export");
         let contenuto = Contenuto {
             eventi: scelte.eventi.then(|| notte.eventi()).transpose()?,
             id: &id.to_string_lossy(),
             fuso,
             punti: &notte.punti,
+            scarto_ns,
             normalizzato: (scelte.normalizzato && !notte.senza_riposo()).then(|| {
                 let (metodo, unita) = notte.nome_metodo();
                 let divisore = notte.metodo.1;
