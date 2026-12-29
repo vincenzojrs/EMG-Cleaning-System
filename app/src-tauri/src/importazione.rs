@@ -151,7 +151,7 @@ impl Ricomposta {
     }
 }
 
-fn durata(ms: i64) -> String {
+pub(crate) fn durata(ms: i64) -> String {
     let s = ms / 1000;
     match (s / 3600, s / 60 % 60) {
         (0, 0) => format!("{s} s"),
@@ -182,7 +182,7 @@ fn mese(giorno: &ZonedDateTime) -> &'static str {
 }
 
 /// Dalle 18:00 o prima delle 05:00 è una notte, con la data della sera.
-fn titolo(inizio: &ZonedDateTime) -> String {
+pub(crate) fn titolo(inizio: &ZonedDateTime) -> String {
     let sera = match inizio.hour() {
         18.. => Some(inizio.clone()),
         0..5 => inizio.yesterday().ok(),
