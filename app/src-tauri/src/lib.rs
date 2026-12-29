@@ -1,6 +1,7 @@
 pub mod annotazioni;
 pub mod cartella;
 pub mod consultazione;
+pub mod contrazioni;
 mod csv;
 pub mod difetti;
 pub mod importazione;

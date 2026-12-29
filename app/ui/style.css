@@ -52,6 +52,11 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 dialog.ap-conferma:not([open]) { display: none; }
 dialog.ap-conferma { color: var(--testo); }
 dialog.ap-conferma::backdrop { background: var(--velo); }
+/* La regola: campi in griglia. La revisione resta in basso mentre si guardano i grafici. */
+.regola-campi { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--spazio-3); width: 100%; align-items: end; }
+#rev-contrazioni { position: sticky; bottom: 0; }
+#rivedi-apri.fuori, #rev-contrazioni.fuori { display: none; }
+.cella-ora { display: flex; align-items: center; gap: var(--spazio-2); }
 /* Finestra stretta: il menu "Sta in" deve stare a schermo. */
 @media (max-width: 1040px) {
   main { padding-left: var(--spazio-5); padding-right: var(--spazio-5); }

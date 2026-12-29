@@ -105,3 +105,29 @@ fn charts_do_not_shadow_the_import_screen() {
         assert_ne!(name.flatten(), Some("vista"), "{line}");
     }
 }
+
+/// La regola delle contrazioni è spiegata a video, con i limiti, e si decide da tastiera:
+/// tutto è fatto di pulsanti, caselle e campi.
+#[test]
+fn the_contraction_rule_and_review_are_on_screen() {
+    let page = read("index.html");
+    for part in [
+        ">Regola delle contrazioni<",
+        ">Ricalcola le proposte<",
+        "è uno scatto",
+        "stretta prolungata",
+        "né scatto né stretta",
+        "id=\"nascoste\"",
+        "Non è una diagnosi.",
+        "id=\"rivedi-apri\"",
+        "data-filtro=\"scartata\"",
+    ] {
+        assert!(page.contains(part), "{part}");
+    }
+    assert!(read("consultazione.js").contains("\"Contrazioni\""));
+    // Scegliendo la prova non si decide: né il pulsante né il riquadro.
+    for id in ["rivedi-apri", "rev-contrazioni"] {
+        let spento = format!("$(\"{id}\").classList.toggle(\"fuori\"");
+        assert!(read("consultazione.js").contains(&spento), "{id}");
+    }
+}

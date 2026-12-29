@@ -1,8 +1,8 @@
 "use strict";
 
-/* La notte aperta: dati, prova di massimo, tabella di difetti, note e marcatori, moduli e
-   conferma.
-   Ore e tratti li controlla Rust. */
+/* La notte aperta: dati, prova di massimo, regola e revisione delle contrazioni, tabella,
+   moduli e conferma.
+   Ore, tratti e regola li controlla Rust. */
 
 (() => {
   const modulo = $("nota-modulo");
@@ -20,6 +20,12 @@
   let primo = null; /* l'inizio scelto, in attesa della fine */
   let attesa = false; /* un controllo o un salvataggio della prova: i tratti non cambiano */
   let trascinata = null; /* il tratto `[da, a]` scelto sui grafici per la nota nel modulo */
+  const scelte = new Set(); /* le contrazioni da rivedere spuntate, per `chiave` */
+  let inRevisione = null; /* la contrazione nel riquadro di revisione; `null` se è chiuso */
+  let mostrata = null; /* la sua chiave, e da quando è a schermo */
+  let daQuando = 0;
+  const ASSESTA = 500; /* ms: un clic subito dopo il cambio era per la contrazione di prima */
+  let regola = null; /* l'ultima regola letta */
 
   function errore(testo) {
     $("nota-errore").textContent = testo ?? "";
@@ -76,6 +82,147 @@
     $("nota-testo").focus();
   }
 
+  const chiave = (v) => v.contrazione.join(":");
+  const daRivedere = () => (elenco?.voci ?? []).filter((v) => v.stato === "Da rivedere");
+  const TIPI = [
+    ["scatti", "Serie di scatti"],
+    ["stretta", "Strette prolungate"],
+    ["mista", "Miste"],
+  ];
+
+  function erroreContrazioni(testo) {
+    for (const id of ["contr-errore", "rivedi-errore"]) {
+      $(id).textContent = testo ?? "";
+      $(id).hidden = !testo;
+    }
+  }
+
+  /* Conferma (`"confermata"`), scarta (`"scartata"`) o annulla (`null`); un errore si porta a
+     schermo in `dove`, accanto a dove si è premuto. */
+  async function decidi(voci, esito, dove = "contr-errore") {
+    if (occupato || !voci.length) return false;
+    occupato = true;
+    const mia = sessione;
+    erroreContrazioni(null);
+    let letto = null;
+    try {
+      letto = await invoke("decidi", { intervalli: voci.map((v) => v.contrazione), esito });
+    } catch (e) {
+      if (mia === sessione) {
+        erroreContrazioni(String(e));
+        $(dove).scrollIntoView({ block: "nearest" });
+      }
+    }
+    occupato = false;
+    if (mia !== sessione || !letto) return false;
+    for (const v of voci) scelte.delete(chiave(v));
+    mostraVoci(letto);
+    vistaGrafico.ricarica();
+    return true;
+  }
+
+  /* Il pulsante premuto sparisce con la riga: il fuoco va sull'ora della stessa voce. */
+  async function decidiInTabella(voci, esito) {
+    const n = voci[0]?.n;
+    if (!(await decidi(voci, esito))) return;
+    (document.querySelector(`[data-fuoco="vai ${n}"]`) ?? $("titolo-voci")).focus();
+  }
+
+  function azioniContrazione(v) {
+    if (elenco.decisioni_guasto) return [];
+    const comandi = v.stato === "Da rivedere"
+      ? [["Conferma", "confermata"], ["Scarta", "scartata"]]
+      : [["Annulla", null]];
+    return comandi.map(([testo, esito]) => {
+      const nodo = pulsante(testo, `${testo} ${v.n}`, () => decidiInTabella([v], esito));
+      nodo.setAttribute("aria-label", `${testo} ${v.n}`);
+      return nodo;
+    });
+  }
+
+  /* Le caselle "Tutte" e per tipo, e i due pulsanti del gruppo. */
+  function mostraGruppi() {
+    const tutte = daRivedere();
+    const inVista = filtro === "tutto" || filtro === "contrazione";
+    $("gruppi").hidden = !inVista || !tutte.length || Boolean(elenco.decisioni_guasto);
+    const gruppi = [["tutte", "Tutte", tutte], ...TIPI.map(([tipo, nome]) => [tipo, nome, tutte.filter((v) => v.tipo === tipo)])];
+    const fuoco = document.activeElement?.dataset.fuoco;
+    $("gruppi-scelte").replaceChildren(
+      ...gruppi.filter(([, , voci]) => voci.length).map(([tipo, nome, voci]) => {
+        const casella = el("input");
+        casella.type = "checkbox";
+        casella.dataset.fuoco = `gruppo ${tipo}`;
+        const spuntate = voci.filter((v) => scelte.has(chiave(v))).length;
+        casella.checked = spuntate === voci.length;
+        casella.indeterminate = spuntate > 0 && spuntate < voci.length;
+        casella.addEventListener("change", () => {
+          for (const v of voci) casella.checked ? scelte.add(chiave(v)) : scelte.delete(chiave(v));
+          mostraVoci();
+        });
+        const etichetta = el("label", undefined, "ap-casella");
+        etichetta.append(casella, `${nome} ${voci.length}`);
+        return etichetta;
+      }),
+    );
+    if (fuoco?.startsWith("gruppo ")) document.querySelector(`[data-fuoco="${fuoco}"]`)?.focus();
+    $("gruppi-quante").textContent = `${scelte.size} selezionate`;
+    $("gruppi-conferma").disabled = $("gruppi-scarta").disabled = !scelte.size;
+  }
+
+  /* Il riquadro di revisione segue la tabella: se la sua contrazione è decisa passa oltre. */
+  function mostraRevisione(inquadra = false) {
+    const attesa = daRivedere();
+    if (attesa.length) $("rivedi-finito").textContent = "";
+    if (inRevisione && !attesa.some((v) => chiave(v) === chiave(inRevisione))) {
+      inRevisione = attesa.find((v) => v.inizio_ms > inRevisione.inizio_ms) ?? attesa[0] ?? null;
+      inquadra = true;
+      if (!inRevisione) $("rivedi-finito").textContent = "Non ci sono altre contrazioni da rivedere.";
+    }
+    $("rev-contrazioni").hidden = !inRevisione;
+    if (!inRevisione) {
+      mostrata = null;
+      return;
+    }
+    inRevisione = attesa.find((v) => chiave(v) === chiave(inRevisione));
+    const v = inRevisione;
+    if (chiave(v) !== mostrata) {
+      mostrata = chiave(v);
+      daQuando = performance.now();
+    }
+    $("rivedi-titolo").textContent = `${v.n} - ${v.dettaglio.split(",")[0]}`;
+    const picco = v.dettaglio.includes(", ") ? `, ${v.dettaglio.slice(v.dettaglio.indexOf(", ") + 2)}` : "";
+    $("rivedi-testo").textContent = `${v.n}: dalle ${v.inizio}, durata ${v.durata}${picco}.`;
+    $("rivedi-quante").textContent = `${attesa.length} ancora da rivedere`;
+    $("rivedi-precedente").disabled = $("rivedi-successiva").disabled = attesa.length < 2;
+    if (inquadra) vistaGrafico.inquadra(...v.contrazione);
+  }
+
+  function passa(verso) {
+    const attesa = daRivedere();
+    const qui = attesa.findIndex((v) => chiave(v) === chiave(inRevisione));
+    inRevisione = attesa[(qui + verso + attesa.length) % attesa.length];
+    erroreContrazioni(null);
+    mostraRevisione(true);
+  }
+
+  function chiudiRevisione() {
+    inRevisione = null;
+    erroreContrazioni(null);
+    mostraRevisione();
+  }
+
+  function mostraContrazioni() {
+    const quante = daRivedere().length;
+    $("notte-confermate").textContent = elenco?.confermate ?? "";
+    $("notte-da-rivedere").textContent = elenco?.da_rivedere ?? "";
+    $("nascoste").textContent = elenco?.nascoste ?? "";
+    $("nascoste").hidden = !elenco?.nascoste;
+    $("decisioni-guasto").textContent = elenco?.decisioni_guasto ?? "";
+    $("decisioni-guasto").hidden = !elenco?.decisioni_guasto;
+    $("rivedi-apri").hidden = !quante || Boolean(elenco.decisioni_guasto);
+    $("rivedi-apri").textContent = quante === 1 ? "Rivedi la contrazione" : `Rivedi le ${quante} contrazioni`;
+  }
+
   function riga(v) {
     const vai = pulsante(v.inizio, `vai ${v.n}`, () => vistaGrafico.vai(v.inizio_ms));
     vai.setAttribute("aria-label", `Vai alle ${v.inizio} nei grafici: ${v.n}`);
@@ -87,7 +234,31 @@
       rimuovi.setAttribute("aria-label", `Rimuovi ${v.n}`);
       azioni.append(modifica, rimuovi);
     }
-    return [vai, v.n, v.durata, el("span", v.dettaglio, "testo-nota"), v.stato, azioni];
+    const ora = el("div", undefined, "cella-ora");
+    if (v.contrazione) {
+      azioni.append(...azioniContrazione(v));
+      if (v.stato === "Da rivedere" && !elenco.decisioni_guasto) {
+        const casella = el("input");
+        casella.type = "checkbox";
+        casella.checked = scelte.has(chiave(v));
+        casella.dataset.fuoco = `scegli ${v.n}`;
+        casella.setAttribute("aria-label", `Seleziona ${v.n}`);
+        casella.addEventListener("change", () => {
+          casella.checked ? scelte.add(chiave(v)) : scelte.delete(chiave(v));
+          mostraGruppi();
+        });
+        ora.append(casella);
+      }
+    }
+    ora.append(vai);
+    return [ora, v.n, v.durata, el("span", v.dettaglio, "testo-nota"), v.stato, azioni];
+  }
+
+  /* "Tutto" lascia fuori le scartate, che hanno il loro filtro. */
+  function nelFiltro(v, quale) {
+    const scartata = v.stato === "Scartata";
+    if (quale === "scartata") return scartata;
+    return !scartata && (quale === "tutto" || v.genere === quale);
   }
 
   function mostraVoci(letto = elenco) {
@@ -95,13 +266,16 @@
     const tutte = elenco?.voci ?? [];
     for (const nodo of document.querySelectorAll("[data-filtro]")) {
       const quale = nodo.dataset.filtro;
-      const quante = tutte.filter((v) => quale === "tutto" || v.genere === quale).length;
+      const quante = tutte.filter((v) => nelFiltro(v, quale)).length;
       nodo.setAttribute("aria-pressed", String(quale === filtro));
       /* Note illeggibili: non si sa quante sono. */
       const ignote = quale === "nota" && elenco?.guasto;
       nodo.textContent = `${nodo.dataset.nome} ${ignote ? "-" : quante}`;
     }
-    const viste = tutte.filter((v) => filtro === "tutto" || v.genere === filtro);
+    const viste = tutte.filter((v) => nelFiltro(v, filtro));
+    /* Una scelta che non è più da rivedere cade. */
+    const attesa = new Set(daRivedere().map(chiave));
+    for (const k of scelte) if (!attesa.has(k)) scelte.delete(k);
     $("tabella-voci").replaceChildren(
       ...(viste.length
         ? [tabella(["Inizio", "Voce", "Durata", "Dettaglio", "Stato", "Azioni"], viste.map(riga))]
@@ -110,9 +284,16 @@
     $("voci-nessuna").hidden = !elenco || viste.length > 0;
     const senzaNote = elenco?.guasto && (filtro === "tutto" || filtro === "nota");
     $("voci-nessuna").textContent = senzaNote ? "Le note non si possono leggere." : "Non ci sono voci.";
-    $("voci-riassunto").textContent = elenco ? `${tutte.length} ${tutte.length === 1 ? "voce" : "voci"}` : "";
+    const quante = tutte.filter((v) => nelFiltro(v, "tutto")).length;
+    const inAttesa = attesa.size ? `, ${attesa.size} da rivedere` : "";
+    /* La box è chiusa all'apertura: l'avviso si annuncia anche nel titolo. */
+    const coperte = elenco?.nascoste ? ", con proposte nascoste" : "";
+    $("voci-riassunto").textContent = elenco ? `${quante} ${quante === 1 ? "voce" : "voci"}${inAttesa}${coperte}` : "";
     $("note-guasto").textContent = elenco?.guasto ?? "";
     $("note-guasto").hidden = !elenco?.guasto;
+    mostraGruppi();
+    mostraContrazioni();
+    mostraRevisione();
     comandi();
   }
 
@@ -123,6 +304,96 @@
       mostraVoci();
     });
   }
+
+  $("gruppi-conferma").addEventListener("click", () => decidiInTabella(daRivedere().filter((v) => scelte.has(chiave(v))), "confermata"));
+  $("gruppi-scarta").addEventListener("click", () => decidiInTabella(daRivedere().filter((v) => scelte.has(chiave(v))), "scartata"));
+  $("rivedi-apri").addEventListener("click", () => {
+    inRevisione = daRivedere()[0];
+    erroreContrazioni(null);
+    mostraRevisione(true);
+    $("rivedi-conferma").focus();
+  });
+  /* Il fuoco resta sul pulsante premuto; a revisione finita torna in cima. */
+  for (const [id, esito] of [["rivedi-conferma", "confermata"], ["rivedi-scarta", "scartata"]]) {
+    /* Doppio clic e Invio tenuto premuto deciderebbero anche la successiva, mai vista. */
+    $(id).addEventListener("keydown", (evento) => {
+      if (evento.repeat) evento.preventDefault();
+    });
+    $(id).addEventListener("click", async (evento) => {
+      if (evento.detail > 1 || performance.now() - daQuando < ASSESTA) return;
+      if (!(await decidi([inRevisione], esito, "rivedi-errore"))) return;
+      if (!inRevisione) $("titolo-cons-grafico").focus();
+    });
+  }
+  $("rivedi-precedente").addEventListener("click", () => passa(-1));
+  $("rivedi-successiva").addEventListener("click", () => passa(1));
+  $("rivedi-chiudi").addEventListener("click", () => {
+    chiudiRevisione();
+    $("rivedi-apri").focus();
+  });
+
+  const SOGLIE = {
+    false: ["soglia_riposo", "Soglia (volte il riposo)", "volte il riposo"],
+    true: ["soglia_massimo", "Soglia (% del massimo volontario)", "% del massimo"],
+  };
+  const CAMPI = ["scatto_minimo_s", "scatto_massimo_s", "scatti_minimi", "stretta_oltre_s", "pausa_massima_s"];
+  const conVirgola = (v) => String(v).replace(".", ",");
+
+  function erroreRegola(testo) {
+    $("regola-errore").textContent = testo ?? "";
+    $("regola-errore").hidden = !testo;
+  }
+
+  function mostraRegola(letto) {
+    regola = letto;
+    const [soglia, nome, unita] = SOGLIE[Boolean(letto?.massimo)];
+    for (const campo of CAMPI) $(`regola-${campo}`).value = letto ? conVirgola(letto.regola[campo]) : "";
+    $("regola-soglia").value = letto ? conVirgola(letto.regola[soglia]) : "";
+    $("regola-soglia-nome").textContent = nome;
+    $("regola-riassunto").textContent = letto
+      ? `Da ${letto.regola.scatti_minimi} scatti, stretta oltre ${conVirgola(letto.regola.stretta_oltre_s)} s, soglia ${conVirgola(letto.regola[soglia])} ${unita}`
+      : "";
+    $("regola-guasto").textContent = letto?.guasto ?? "";
+    $("regola-guasto").hidden = !letto?.guasto;
+    $("regola-salva").disabled = !letto || Boolean(letto.guasto);
+  }
+
+  $("regola-modulo").addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    if (occupato || !regola || regola.guasto) return;
+    const [soglia] = SOGLIE[regola.massimo];
+    const numero = (id) => {
+      const testo = $(id).value.trim().replace(",", ".");
+      return testo === "" ? NaN : Number(testo);
+    };
+    const nuova = { ...regola.regola, [soglia]: numero("regola-soglia") };
+    for (const campo of CAMPI) nuova[campo] = numero(`regola-${campo}`);
+    $("regola-esito").textContent = "";
+    if (!Object.values(nuova).every(Number.isFinite)) {
+      erroreRegola("Scrivi in ogni campo un numero, per esempio 0,25.");
+      return;
+    }
+    /* Il limite è quello del numero in Rust: oltre, l'errore arriverebbe in inglese. */
+    if (!Number.isInteger(nuova.scatti_minimi) || nuova.scatti_minimi < 1 || nuova.scatti_minimi > 4294967295) {
+      erroreRegola("Gli scatti in una serie sono un numero intero da 1 a 4294967295.");
+      return;
+    }
+    occupato = true;
+    const mia = sessione;
+    erroreRegola(null);
+    let letto = null;
+    try {
+      letto = await invoke("salva_regola", { regola: nuova });
+    } catch (e) {
+      if (mia === sessione) erroreRegola(String(e));
+    }
+    occupato = false;
+    if (mia !== sessione || !letto) return;
+    mostraRegola({ ...regola, regola: nuova });
+    mostraVoci(letto);
+    vistaGrafico.ricarica();
+    $("regola-esito").textContent = `Proposte ricalcolate. Le confermate restano, le scartate non ricompaiono.${letto.nascoste ? ` ${letto.nascoste}` : ""}`;
+  });
 
   function mostraDati(dati) {
     for (const [id, testo] of [
@@ -382,12 +653,16 @@
     mostraProva({ tratti, guasto: null });
     chiudiProva();
     vistaGrafico.ricarica();
+    /* Con la prova cambiano soglia e proposte. */
+    leggi("regola", mostraRegola);
+    leggi("voci", mostraVoci);
     tornaAllaProva();
   });
 
   document.addEventListener("notte", () => {
     leggi("prova", mostraProva);
     leggi("dati", mostraDati);
+    leggi("regola", mostraRegola);
     leggi("voci", mostraVoci);
   });
   document.addEventListener("sessione", () => {
@@ -402,6 +677,13 @@
     $("prova-apri").hidden = true;
     if (conferma.open) conferma.close();
     filtro = "tutto";
+    scelte.clear();
+    inRevisione = null;
+    erroreContrazioni(null);
+    erroreRegola(null);
+    $("rivedi-finito").textContent = "";
+    $("regola-esito").textContent = "";
+    mostraRegola(null);
     for (const nodo of document.querySelectorAll("details")) nodo.open = false;
     mostraDati(null);
     mostraVoci(null);
