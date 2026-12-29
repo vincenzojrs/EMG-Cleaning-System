@@ -2,7 +2,8 @@
 // sintetici.
 mod sintetico;
 
-use emgpap::consultazione::Consultazione;
+use emgpap::consultazione::{Consultazione, Genere};
+use emgpap::contrazioni::Esito as Parere;
 use emgpap::esportazione::Scelte;
 use emgpap::sessione::{crea, impronta, Accensione, Esito, Originale, Origine, Sessione};
 use jiff::tz::TimeZone;
@@ -391,4 +392,100 @@ fn campioni_piu_fitti_di_100_hz_si_sovrappongono_nel_pacchetto() {
     let testo = campioni((0..100).map(|i| (i, 6000 + 8 * i, 1380)));
     let (c, _) = aperta("esp_fitti", "Europe/Rome", &[(testo, INIZIO)]);
     assert!(c.pacchetto(SOLO).is_err());
+}
+
+/// Due serie di scatti (10 s e 40 s), un marcatore a 20 s e un distacco a 30 s.
+fn notte_con_eventi() -> String {
+    let testo = valori((0..6000).map(|i| match i {
+        1000..1050 | 1100..1150 | 1200..1250 => 1506,
+        4000..4050 | 4100..4150 | 4200..4250 => 1500,
+        3000 => 2750,
+        i => 1380 + (i % 3) as i16 * 4,
+    }));
+    testo + &evento("marcatore", 2000, 0)
+}
+
+/// La notte con una contrazione confermata, una da rivedere e due note.
+fn con_eventi(nome: &str) -> (Consultazione, PathBuf) {
+    let (mut c, dir) = aperta(nome, "Europe/Rome", &[(notte_con_eventi(), INIZIO)]);
+    let voci = c.voci().unwrap().voci;
+    let proposte: Vec<(i64, i64)> = voci.iter().filter_map(|v| v.contrazione).collect();
+    assert_eq!(proposte.len(), 2);
+    c.decidi(&proposte[..1], Some(Parere::Confermata)).unwrap();
+    let testo = "Sveglio, ho detto \"acqua\": 3,5";
+    c.salva_nota(None, "18:59:45", "18:59:46", testo, None, None)
+        .unwrap();
+    c.salva_nota(None, "18:59:55", "", "poi", None, None)
+        .unwrap();
+    assert!(c.voci().unwrap().voci.iter().any(|v| v.genere == Genere::Nota));
+    (c, dir)
+}
+
+/// Il nanosecondo a `ms` dall'inizio.
+fn alle(ms: i64) -> i64 {
+    (INIZIO + ms) * 1_000_000
+}
+
+fn righe_eventi(zip: &Zip) -> Vec<String> {
+    let testo = String::from_utf8(zip["events.csv"].clone()).unwrap();
+    testo.lines().map(String::from).collect()
+}
+
+#[test]
+fn gli_eventi_hanno_solo_le_confermate_e_nessuna_virgola_nel_valore() {
+    let (c, dir) = con_eventi("esp_eventi");
+    let annotazioni = fs::read(dir.join("annotations.csv")).unwrap();
+    let (_, zip) = esporta(&c, &dir, TUTTO);
+    assert_eq!(
+        righe_eventi(&zip),
+        [
+            "start_unix_ns,type,end_unix_ns,value".to_string(),
+            format!(
+                "{},contrazione,{},Serie di scatti; picco 31.5 volte il riposo",
+                alle(10_000),
+                alle(12_500)
+            ),
+            format!(
+                "{},nota,{},Sveglio; ho detto 'acqua': 3;5",
+                alle(15_000),
+                alle(16_000)
+            ),
+            format!("{},marcatore,,Pulsante dell'apparecchio", alle(20_000)),
+            format!("{},nota,,poi", alle(25_000)),
+            format!(
+                "{},difetto,{},Elettrodi staccati",
+                alle(29_000),
+                alle(31_010)
+            ),
+        ]
+    );
+    let m = manifest(&zip);
+    assert_eq!(
+        m["events"],
+        serde_json::json!({
+            "path": "events.csv",
+            "sha256": impronta(&zip["events.csv"]),
+            "rows": 5,
+        })
+    );
+    assert_eq!(fs::read(dir.join("annotations.csv")).unwrap(), annotazioni);
+    let senza = esporta(&c, &dir, SOLO).1;
+    assert!(!senza.contains_key("events.csv"));
+}
+
+#[test]
+fn note_o_decisioni_illeggibili_bloccano_solo_gli_eventi() {
+    for file in ["annotations.csv", "decisioni.json"] {
+        let (mut c, dir) = aperta(
+            &format!("esp_guasto_{file}"),
+            "Europe/Rome",
+            &[(valori([1380; 10]), INIZIO)],
+        );
+        fs::write(dir.join(file), "rovinato").unwrap();
+        let nome = dir.file_name().unwrap().to_str().unwrap();
+        c.apri(dir.parent().unwrap(), nome).unwrap();
+        let errore = c.pacchetto(TUTTO).unwrap_err();
+        assert!(errore.contains(file), "{errore}");
+        assert!(c.pacchetto(SOLO).is_ok());
+    }
 }

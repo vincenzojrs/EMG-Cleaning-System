@@ -24,6 +24,7 @@ const PERIODO_MS: i64 = 10;
 /// Oltre questo tempo tra due campioni c'è un buco.
 const BUCO_MS: i64 = 15;
 const CARATTERI: usize = 200;
+const PULSANTE: &str = "Pulsante dell'apparecchio";
 const SENZA_RIPOSO: &str = "in nessun minuto ci sono almeno 30 s di segnale buono.";
 
 #[derive(Debug, Default, Serialize)]
@@ -611,6 +612,54 @@ impl Notte {
             contrazioni::proposte(&self.punti, &self.corretti, divisore, soglia, &regola);
     }
 
+    /// I marcatori dentro la notte: fuori (indice rovinato) non hanno dove portare.
+    fn marcatori_dentro(&self) -> impl Iterator<Item = i64> + '_ {
+        let dentro = |ms: &i64| (self.da_ms..self.a_ms).contains(ms);
+        self.marcatori.iter().copied().filter(dentro)
+    }
+
+    /// Ciò che va in `events.csv`: difetti, contrazioni confermate, marcatori e note.
+    fn eventi(&self) -> Result<Vec<esportazione::Evento>, String> {
+        if let Some(motivo) = self.annotazioni.guasto().or(self.decisioni.guasto()) {
+            return Err(format!(
+                "{motivo} Per esportare togli la spunta a contrazioni, difetti e note."
+            ));
+        }
+        let ns = |ms: i64| ms.saturating_mul(1_000_000);
+        let evento = |inizio_ns, tipo, fine_ns, valore: &str| esportazione::Evento {
+            inizio_ns,
+            tipo,
+            fine_ns,
+            valore: valore.into(),
+        };
+        let difetti = self.difetti.iter().map(|d| {
+            let nome = nome_difetto(d.tipo);
+            evento(ns(d.da_ms), "difetto", Some(ns(d.a_ms)), nome)
+        });
+        let contrazioni = self.decisioni.contrazioni(&self.proposte).into_iter();
+        let confermate = contrazioni
+            .filter(|(_, esito)| *esito == Some(Esito::Confermata))
+            .map(|(e, _)| {
+                // Il decimale del picco ha il punto; la virgola dopo il nome diventa poi ";".
+                let testo = self.dettaglio(e);
+                let parti: Vec<&str> = testo.splitn(2, ", ").collect();
+                let valore = match parti[..] {
+                    [nome, picco] => format!("{nome}, {}", picco.replace(',', ".")),
+                    _ => testo.clone(),
+                };
+                evento(ns(e.da_ms), "contrazione", Some(ns(e.a_ms)), &valore)
+            });
+        let marcatori = self
+            .marcatori_dentro()
+            .map(|ms| evento(ns(ms), "marcatore", None, PULSANTE));
+        let note = self
+            .annotazioni
+            .manuali()
+            .map(|r| evento(r.inizio_ns, "nota", r.fine_ns, &r.testo));
+        let tutti = difetti.chain(confermate).chain(marcatori).chain(note);
+        Ok(tutti.collect())
+    }
+
     /// Le righe delle contrazioni con il loro numero.
     fn contrazioni(&self) -> impl Iterator<Item = (String, Contrazione)> {
         let tutte = self.decisioni.contrazioni(&self.proposte).into_iter();
@@ -812,17 +861,15 @@ impl Notte {
             contrazione: None,
             tipo: None,
         });
-        // Un marcatore fuori dalla notte (indice rovinato) non ha dove portare.
-        let dentro = |ms: &&i64| (self.da_ms..self.a_ms).contains(*ms);
-        let marcatori = self.marcatori.iter().filter(dentro).enumerate();
-        let marcatori = marcatori.map(|(i, &ms)| Voce {
+        let marcatori = self.marcatori_dentro().enumerate();
+        let marcatori = marcatori.map(|(i, ms)| Voce {
             genere: Genere::Marcatore,
             n: format!("M{}", i + 1),
             inizio: hms(&self.fuso, ms),
             inizio_ms: ms,
             fine: String::new(),
             durata: "-".into(),
-            dettaglio: "Pulsante dell'apparecchio".into(),
+            dettaglio: PULSANTE.into(),
             stato: "Marcatore",
             id: None,
             contrazione: None,
@@ -1319,6 +1366,7 @@ impl Consultazione {
         let inizio = notte.punti.first().map_or(0, |p| p.ms);
         let nome = locale(&notte.fuso, inizio).strftime("%Y-%m-%d_%H%M%S_EMG_export");
         let contenuto = Contenuto {
+            eventi: scelte.eventi.then(|| notte.eventi()).transpose()?,
             id: &id.to_string_lossy(),
             fuso,
             punti: &notte.punti,

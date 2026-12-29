@@ -34,6 +34,15 @@ pub(crate) struct Contenuto<'a> {
     pub fuso: &'a str,
     pub punti: &'a [Punto],
     pub normalizzato: Option<Normalizzato>,
+    pub eventi: Option<Vec<Evento>>,
+}
+
+/// Una riga di `events.csv`, con i tempi della registrazione; senza `fine_ns` è un istante.
+pub(crate) struct Evento {
+    pub inizio_ns: i64,
+    pub tipo: &'static str,
+    pub fine_ns: Option<i64>,
+    pub valore: String,
 }
 
 /// Il secondo canale: un valore per punto, `None` dove il segnale corretto manca.
@@ -111,6 +120,32 @@ fn canale(
     })
 }
 
+/// Il lettore di Sleep Guardian divide a ogni virgola e toglie le virgolette: la virgola
+/// diventa `;`, le virgolette apici, gli a capo spazi.
+fn campo(valore: &str) -> String {
+    valore
+        .chars()
+        .map(|c| match c {
+            ',' => ';',
+            '"' => '\'',
+            c if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') => ' ',
+            c => c,
+        })
+        .collect()
+}
+
+fn csv(eventi: &[Evento]) -> String {
+    let mut righe: Vec<&Evento> = eventi.iter().collect();
+    righe.sort_by_key(|e| e.inizio_ns);
+    let mut testo = String::from("start_unix_ns,type,end_unix_ns,value\n");
+    for e in righe {
+        let fine = e.fine_ns.map_or(String::new(), |ns| ns.to_string());
+        let valore = campo(&e.valore);
+        testo += &format!("{},{},{fine},{valore}\n", e.inizio_ns, e.tipo);
+    }
+    testo
+}
+
 pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String> {
     let tratti = tratti(c.punti)?;
     let mut file = Vec::new();
@@ -136,7 +171,7 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
             },
         ));
     }
-    let manifest = json!({
+    let mut manifest = json!({
         "format": "sleep-guardian-sensor",
         "version": 1,
         "id": c.id,
@@ -145,6 +180,12 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
         "applied_shift_ns": "0",
         "channels": canali,
     });
+    if let Some(eventi) = &c.eventi {
+        let dati = csv(eventi).into_bytes();
+        manifest["events"] =
+            json!({"path": "events.csv", "sha256": impronta(&dati), "rows": eventi.len()});
+        file.push(("events.csv".into(), dati));
+    }
     file.insert(0, ("manifest.json".into(), format!("{manifest:#}\n").into()));
     Ok(Pacchetto { nome, file })
 }
