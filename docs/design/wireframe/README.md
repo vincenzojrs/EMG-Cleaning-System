@@ -13,6 +13,8 @@ Menu a sinistra con riquadro "Sessione aperta". Le quattro viste sono approvate.
 | Revisione | Si confermano o scartano le contrazioni, si vedono i difetti, si scrivono note, si indica la prova di massimo |
 | Esportazione | Si controllano metodo, scarto e contenuto, si sceglie la destinazione e si crea la cartella |
 
+Limiti del disegno: ogni riga di contrazione ingrandisce C3 e i pulsanti portano a un esempio fisso.
+
 ## Stati di Importazione
 
 | Stato | Ancora |
@@ -22,6 +24,8 @@ Menu a sinistra con riquadro "Sessione aperta". Le quattro viste sono approvate.
 | 3. Proposta con avvisi | `#importa-avvisi` |
 | 4. Ora sconosciuta | `#importa-ora` |
 | 5. Sessioni create | `#importa-fatto` |
+
+Dopo "Conferma l'ora" la proposta, le sessioni create e l'elenco mostrano "ora inserita a mano" (`#importa-mano`, `#importa-fatto-mano`, `#consultazione-mano`).
 
 ## Stati di Consultazione
 
