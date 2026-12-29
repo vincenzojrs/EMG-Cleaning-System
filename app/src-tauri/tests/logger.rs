@@ -15,8 +15,15 @@ fn campioni_ed_eventi_per_indice_anche_se_scritti_prima() {
     assert_eq!(file.nome, "EMG000.CSV");
     assert_eq!(file.campioni.len(), 3);
     let ultimo = file.campioni[2];
-    assert_eq!((ultimo.campione, ultimo.tempo_ms, ultimo.mv), (2, 6020, mv(1, 2)));
-    let tipi: Vec<_> = file.eventi.iter().map(|e| (e.tipo.as_str(), e.campione, e.valore.as_str())).collect();
+    assert_eq!(
+        (ultimo.campione, ultimo.tempo_ms, ultimo.mv),
+        (2, 6020, mv(1, 2))
+    );
+    let tipi: Vec<_> = file
+        .eventi
+        .iter()
+        .map(|e| (e.tipo.as_str(), e.campione, e.valore.as_str()))
+        .collect();
     assert_eq!(tipi, [("avvio", 0, "1"), ("marcatore", 2, "0")]);
     assert_eq!(file.scartate, 0);
 }
@@ -30,11 +37,11 @@ fn righe_illeggibili_scartate_e_contate() {
     let mut testo = intestazione(0, 1).into_bytes();
     for riga in [
         "0,6000,1380\n",
-        "1,6010\n",             // campi mancanti
-        "2,6020,1380,7\n",      // un campo di troppo
-        "3,6030,40000\n",       // fuori scala
-        "-4,6040,1380\n",       // fuori scala
-        "5,9999999999,1380\n",  // fuori scala
+        "1,6010\n",            // campi mancanti
+        "2,6020,1380,7\n",     // un campo di troppo
+        "3,6030,40000\n",      // fuori scala
+        "-4,6040,1380\n",      // fuori scala
+        "5,9999999999,1380\n", // fuori scala
         "# evento,ora_mac,5,domani\n",
         "# evento,avvio,x,1\n",
         "# evento,persi,5\n",
@@ -51,9 +58,17 @@ fn righe_illeggibili_scartate_e_contate() {
 
 #[test]
 fn intestazione_diversa_rifiutata_e_sola_intestazione_valida() {
-    for testo in ["", "# commento\n", "a,b,c\n0,6000,1380\n", "campione,tempo_ms,mV,altro\n"] {
+    for testo in [
+        "",
+        "# commento\n",
+        "a,b,c\n0,6000,1380\n",
+        "campione,tempo_ms,mV,altro\n",
+    ] {
         let errore = leggi("EMG001.CSV", &mut testo.as_bytes()).unwrap_err();
-        assert!(errore.contains("EMG001.CSV") && errore.contains("campione,tempo_ms,mV"), "{errore}");
+        assert!(
+            errore.contains("EMG001.CSV") && errore.contains("campione,tempo_ms,mV"),
+            "{errore}"
+        );
     }
     let file = letto("EMG002.CSV", &intestazione(0, 1));
     assert!(file.campioni.is_empty());
@@ -64,10 +79,10 @@ fn intestazione_diversa_rifiutata_e_sola_intestazione_valida() {
 fn riga_singola_con_contatore_sbagliato_scartata() {
     let prima = intestazione(0, 1) + &righe(1, 0..3);
     for sbagliata in [
-        "1,6010,1380\n",           // torna indietro
-        "900000,9006000,1380\n",   // salta avanti
-        "3,100,1380\n",            // solo il tempo torna indietro
-        "3,400000000,1380\n",      // solo il tempo salta avanti
+        "1,6010,1380\n",         // torna indietro
+        "900000,9006000,1380\n", // salta avanti
+        "3,100,1380\n",          // solo il tempo torna indietro
+        "3,400000000,1380\n",    // solo il tempo salta avanti
     ] {
         let file = letto("EMG000.CSV", &(prima.clone() + sbagliata + &righe(1, 3..6)));
         assert_eq!(indici(&file.campioni), [0, 1, 2, 3, 4, 5], "{sbagliata}");
@@ -85,7 +100,10 @@ fn contatori_che_restano_indietro_fanno_rifiutare_il_file() {
     for dopo in [0..3, 500..503] {
         let testo = intestazione(0, 1) + &righe(1, 0..1000) + &righe(1, dopo);
         let errore = leggi("EMG003.CSV", &mut testo.as_bytes()).unwrap_err();
-        assert!(errore.contains("EMG003.CSV") && errore.contains("tornano indietro"), "{errore}");
+        assert!(
+            errore.contains("EMG003.CSV") && errore.contains("tornano indietro"),
+            "{errore}"
+        );
     }
 }
 
@@ -100,7 +118,11 @@ fn una(file: &[&FileLogger]) -> Accensione {
 }
 
 fn marcatori(a: &Accensione) -> Vec<u32> {
-    a.eventi.iter().filter(|e| e.tipo == "marcatore").map(|e| e.campione).collect()
+    a.eventi
+        .iter()
+        .filter(|e| e.tipo == "marcatore")
+        .map(|e| e.campione)
+        .collect()
 }
 
 #[test]
@@ -111,15 +133,24 @@ fn microsd_ripartita_i_doppioni_identici_si_tolgono() {
     let blocco = letto("EMG001.CSV", &secondo).campioni[0].campione;
     assert!((401..500).contains(&blocco), "{blocco}");
     let doppio = evento("marcatore", 480, 0);
-    let primo = letto("EMG000.CSV", &primo.replacen("\n480,", &format!("\n{doppio}480,"), 1));
-    let secondo = letto("EMG001.CSV", &(secondo + &doppio + &evento("marcatore", blocco, 0)));
+    let primo = letto(
+        "EMG000.CSV",
+        &primo.replacen("\n480,", &format!("\n{doppio}480,"), 1),
+    );
+    let secondo = letto(
+        "EMG001.CSV",
+        &(secondo + &doppio + &evento("marcatore", blocco, 0)),
+    );
     let a = una(&[&primo, &secondo]);
     assert_eq!(indici(&a.campioni), (0..1000).collect::<Vec<_>>());
     assert_eq!(a.doppioni_identici, (500 - blocco) as usize);
     assert_eq!((a.doppioni_diversi, a.intervallo_diversi), (0, None));
     assert_eq!(marcatori(&a), [blocco, 480]);
     assert_eq!(a.causa, Some(1));
-    assert_eq!(a.avvisi, ["EMG000.CSV: 1 riga illeggibile o tagliata a metà, scartata."]);
+    assert_eq!(
+        a.avvisi,
+        ["EMG000.CSV: 1 riga illeggibile o tagliata a metà, scartata."]
+    );
 }
 
 #[test]
@@ -136,7 +167,11 @@ fn doppioni_diversi_vale_il_file_successivo() {
     assert_eq!((a.doppioni_identici, a.doppioni_diversi), (98, 2));
     assert_eq!(a.intervallo_diversi, Some((210, 220)));
     assert_eq!(a.avvisi.len(), 1);
-    assert!(a.avvisi[0].contains("valori diversi") && a.avvisi[0].contains("210"), "{}", a.avvisi[0]);
+    assert!(
+        a.avvisi[0].contains("valori diversi") && a.avvisi[0].contains("210"),
+        "{}",
+        a.avvisi[0]
+    );
 }
 
 #[test]
@@ -159,7 +194,10 @@ fn errore_nel_primo_blocco() {
     let secondo = letto("EMG001.CSV", &secondo);
     assert_eq!(secondo.campioni[0].campione, 0);
     let a = una(&[&primo, &secondo]);
-    assert_eq!((a.campioni.len(), a.doppioni_identici, a.doppioni_diversi), (1000, 50, 0));
+    assert_eq!(
+        (a.campioni.len(), a.doppioni_identici, a.doppioni_diversi),
+        (1000, 50, 0)
+    );
 }
 
 #[test]
@@ -234,7 +272,10 @@ fn proposta(file: &[(&str, String)]) -> Vec<Vec<usize>> {
 
 #[test]
 fn riavvio_con_causa_1_propone_una_registrazione_nuova() {
-    let file = [("EMG000.CSV", file(1, 1, 0..300)), ("EMG001.CSV", file(2, 1, 0..300))];
+    let file = [
+        ("EMG000.CSV", file(1, 1, 0..300)),
+        ("EMG001.CSV", file(2, 1, 0..300)),
+    ];
     assert_eq!(proposta(&file), [vec![0], vec![1]]);
 }
 
@@ -254,7 +295,10 @@ fn riavvio_con_altre_cause_propone_la_stessa_notte() {
 fn stessa_accensione_in_una_registrazione_anche_con_nomi_inversi_e_un_riavvio_in_mezzo() {
     // La ripresa riscrive il blocco fallito: è così che si riconosce tra accensioni uguali.
     let (primo, ripresa) = guasto(1, 1, 0..600, 400);
-    assert!(letto("EMG002.CSV", &ripresa).campioni[0].campione < 400, "serve un campione ripetuto");
+    assert!(
+        letto("EMG002.CSV", &ripresa).campioni[0].campione < 400,
+        "serve un campione ripetuto"
+    );
     let file = [
         ("EMG009.CSV", primo),
         ("EMG002.CSV", ripresa),
@@ -299,6 +343,7 @@ fn ora_di(campioni: &[std::ops::Range<u32>], ora_mac: &[(u32, i64)]) -> (Option<
 }
 
 #[test]
+#[allow(clippy::single_range_in_vec_init)] // è un elenco di tratti
 fn ora_mac_assente_e_ripetuta() {
     let tutti = [0..3000];
     assert_eq!(ora_di(&tutti, &[]), (None, None));
@@ -306,10 +351,14 @@ fn ora_mac_assente_e_ripetuta() {
     // Vale la prima; l'ultima dice solo di quanto si discosta.
     let ripetute = [(2000, ORA + 9_000), (1000, ORA), (2500, ORA + 16_800)];
     assert_eq!(ora_di(&tutti, &ripetute), (Some(ORA - 10_000), Some(1_800)));
-    assert_eq!(ora_di(&tutti, &[(1000, ORA), (2000, ORA + 9_500)]).1, Some(-500));
+    assert_eq!(
+        ora_di(&tutti, &[(1000, ORA), (2000, ORA + 9_500)]).1,
+        Some(-500)
+    );
 }
 
 #[test]
+#[allow(clippy::single_range_in_vec_init)] // è un elenco di tratti
 fn ora_mac_su_un_campione_che_manca() {
     // Perso: vale il successivo (il 200), con 500 ms in più.
     let con_buco = [0..100, 200..300];
@@ -322,7 +371,10 @@ fn ora_mac_su_un_campione_che_manca() {
 #[test]
 fn ora_mac_nel_secondo_file_vale_per_l_accensione_e_non_per_il_riavvio() {
     let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
-    let secondo = letto("EMG001.CSV", &(file(1, 1, 250..600) + &evento("ora_mac", 500, ORA)));
+    let secondo = letto(
+        "EMG001.CSV",
+        &(file(1, 1, 250..600) + &evento("ora_mac", 500, ORA)),
+    );
     let riavvio = letto("EMG002.CSV", &file(2, 5, 0..300));
     let a = ricomposte(&[&primo, &secondo, &riavvio]);
     assert_eq!(a[0].inizio_ms, Some(ORA - 5_000));
@@ -343,15 +395,27 @@ fn elettrodi_staccati_per_ore_e_cambio_ora_legale() {
     let a = una(&[&file]);
     assert_eq!(a.campioni.len(), 720_000);
     assert!(a.campioni.iter().all(|c| c.mv == 2750));
-    assert!(a.campioni.windows(2).all(|c| c[1].tempo_ms - c[0].tempo_ms == 10));
+    assert!(a
+        .campioni
+        .windows(2)
+        .all(|c| c[1].tempo_ms - c[0].tempo_ms == 10));
     assert_eq!(a.inizio_ms, Some(CAMBIO - 3_600_000));
-    assert_eq!(a.eventi.iter().filter(|e| e.tipo == "segnale_perso").count(), 1);
+    assert_eq!(
+        a.eventi
+            .iter()
+            .filter(|e| e.tipo == "segnale_perso")
+            .count(),
+        1
+    );
     assert!(a.avvisi.is_empty());
 }
 
 #[test]
 fn evento_scritto_nel_file_prima_del_suo_campione() {
-    let primo = letto("EMG000.CSV", &(file(1, 1, 0..300) + &evento("marcatore", 300, 0)));
+    let primo = letto(
+        "EMG000.CSV",
+        &(file(1, 1, 0..300) + &evento("marcatore", 300, 0)),
+    );
     let secondo = letto("EMG001.CSV", &file(1, 1, 300..600));
     let a = una(&[&primo, &secondo]);
     assert_eq!(marcatori(&a), [300]);
@@ -367,9 +431,18 @@ fn notte_sintetica_completa() {
     assert_eq!(a.len(), 2);
     assert!(a[0].doppioni_identici > 0 && a[0].doppioni_diversi == 0);
     // Mezz'ora, meno il secondo di campioni persi.
-    assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (179_900, 60_000));
+    assert_eq!(
+        (a[0].campioni.len(), a[1].campioni.len()),
+        (179_900, 60_000)
+    );
     assert!(a[0].inizio_ms.is_some() && a[1].inizio_ms.is_none());
-    for tipo in ["marcatore", "persi", "segnale_perso", "segnale_ok", "ora_mac"] {
+    for tipo in [
+        "marcatore",
+        "persi",
+        "segnale_perso",
+        "segnale_ok",
+        "ora_mac",
+    ] {
         assert!(a[0].eventi.iter().any(|e| e.tipo == tipo), "{tipo}");
     }
     assert!(a[0].campioni.iter().any(|c| c.mv >= 2700));
@@ -386,5 +459,8 @@ fn tempo_di_lettura_di_otto_ore() {
     assert_eq!(proponi(&letti), [vec![0]]);
     let a = una(&[&letti[0]]);
     assert_eq!(a.campioni.len(), 2_880_000);
-    println!("lettura {lettura:?}, con proposta e ricomposizione {:?}", inizio.elapsed());
+    println!(
+        "lettura {lettura:?}, con proposta e ricomposizione {:?}",
+        inizio.elapsed()
+    );
 }

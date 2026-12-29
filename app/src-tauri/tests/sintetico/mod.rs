@@ -68,7 +68,10 @@ pub fn guasto(seme: u64, causa: u32, campioni: Range<u32>, guasto: u32) -> (Stri
 
 /// Scrive la riga di un evento subito prima del campione `prima_di`.
 fn inserisci(testo: &mut String, prima_di: u32, evento: String) {
-    let dove = testo.find(&format!("\n{prima_di},")).expect("campione assente") + 1;
+    let dove = testo
+        .find(&format!("\n{prima_di},"))
+        .expect("campione assente")
+        + 1;
     testo.insert_str(dove, &evento);
 }
 

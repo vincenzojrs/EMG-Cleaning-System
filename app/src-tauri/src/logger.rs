@@ -204,9 +204,10 @@ fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
     for i in scrittura {
         let f = file[i];
         let trovato = avvio(f).and_then(|(da, causa)| {
-            let mut candidati = gruppi.iter().enumerate().filter(|(_, g)| {
-                avvio(file[g[0]]).is_some_and(|a| a.1 == causa)
-            });
+            let mut candidati = gruppi
+                .iter()
+                .enumerate()
+                .filter(|(_, g)| avvio(file[g[0]]).is_some_and(|a| a.1 == causa));
             if da == 0 {
                 // Errore nel primo blocco: anche il file nuovo riparte da zero.
                 candidati.find(|(_, g)| ripete(file, g, f)).map(|c| c.0)
@@ -281,7 +282,10 @@ fn avvio(f: &FileLogger) -> Option<(u32, u32)> {
 }
 
 fn unisci(file: &[&FileLogger]) -> Accensione {
-    let mut tutti: Vec<Campione> = file.iter().flat_map(|f| f.campioni.iter().copied()).collect();
+    let mut tutti: Vec<Campione> = file
+        .iter()
+        .flat_map(|f| f.campioni.iter().copied())
+        .collect();
     tutti.sort_by_key(|c| c.campione); // stabile: a pari indice resta l'ordine dei file
     let mut campioni: Vec<Campione> = Vec::with_capacity(tutti.len());
     let (mut identici, mut diversi, mut intervallo) = (0, 0, None);
@@ -345,7 +349,7 @@ fn unisci(file: &[&FileLogger]) -> Accensione {
         .filter(|e| e.tipo == "ora_mac")
         .filter_map(|e| inizio(&campioni, e.campione, ora(e)?));
     let primo_inizio = inizi.next();
-    let scostamento = inizi.last().zip(primo_inizio).map(|(u, p)| u - p);
+    let scostamento = inizi.next_back().zip(primo_inizio).map(|(u, p)| u - p);
 
     Accensione {
         inizio_ms: primo_inizio,
