@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>EMGPAP - Importa: controlla la proposta</title>
+<link rel="stylesheet" href="../../../app/ui/tokens.css">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<div class="app">
+<aside><p class="marchio">EMGPAP</p><nav aria-label="Aree"><a href="Elenco.html" aria-current="page">Consultazione</a></nav>
+<section class="card" aria-label="Sessione aperta"><h2>Sessione aperta</h2><p class="soft">Nessuna sessione aperta</p></section><div class="piede-app"><p class="soft">Non è per diagnosi.</p><p class="soft">Su Windows è solo compilata, non provata.</p></div></aside>
+<main><div class="cons-header"><h1>Importa i file della notte</h1><a class="btn" href="Elenco.html">Torna all'elenco</a></div><div>
+<div class="testa">
+<section class="msg stato-pannello"><div class="dice"><p class="soft">Proposta</p><h2 id="titolo">3 file, 2 registrazioni</h2><p>Abbiamo riunito i file della stessa accensione. Controlla, sposta un file se serve, poi crea le sessioni.</p></div><div class="comando"><dl><dt>Verranno create</dt><dd class="big">2 sessioni</dd></dl><a class="btn main" href="Imp-Fatto.html">Crea sessioni</a><button type="button">Scegli altri file</button></div></section>
+<section class="card fianco larga"><div><h2>Cartella di lavoro</h2><p class="forte path">Documenti/EMGPAP</p><p class="soft">Copiamo qui gli originali, senza modificarli.</p></div><button type="button">Cambia cartella</button></section></div>
+<section class="card"><div class="reg-testa"><div><h2>Registrazione 1 - notte tra 15 e 16 gennaio 2026</h2><p>Inizio 15/01/2026, 22:15:00 <span class="badge">Ora ricevuta da internet</span></p></div><button type="button">Correggi l'ora</button></div><div class="table-wrap">
+<table class="tabella-file"><thead>
+<tr><th scope="col">File</th><th scope="col">Orario</th><th scope="col">Durata</th><th scope="col">Campioni</th><th scope="col">Marcatori</th><th scope="col">Sta in</th></tr></thead><tbody>
+<tr><th scope="row"><strong>EMG012.CSV</strong></th><td>22:15:00 - 00:45:00</td><td>2 h 30 min</td><td>900.000</td><td>1</td><td><select aria-label="Sta in, EMG012.CSV"><option selected="">Registrazione 1</option><option>Registrazione 2</option><option>Nuova registrazione</option><option>Non importare</option></select></td></tr>
+<tr><th scope="row"><strong>EMG013.CSV</strong></th><td>00:44:58 - 06:15:00</td><td>5 h 30 min</td><td>1.980.050</td><td>2</td><td><select aria-label="Sta in, EMG013.CSV"><option selected="">Registrazione 1</option><option>Registrazione 2</option><option>Nuova registrazione</option><option>Non importare</option></select></td></tr></tbody></table></div><p class="soft">I due file si sovrappongono per 200 campioni identici: togliamo i doppioni.</p></section>
+<section class="card"><div class="reg-testa"><div><h2>Registrazione 2 - 16/01/2026 alle 06:40</h2><p>Inizio 16/01/2026, 06:40:00 <span class="badge">Ora ricevuta da internet</span></p></div><button type="button">Correggi l'ora</button></div><p>L'apparecchio è stato spento e riacceso: proponiamo una registrazione nuova.</p><div class="table-wrap">
+<table class="tabella-file"><thead>
+<tr><th scope="col">File</th><th scope="col">Orario</th><th scope="col">Durata</th><th scope="col">Campioni</th><th scope="col">Marcatori</th><th scope="col">Sta in</th></tr></thead><tbody>
+<tr><th scope="row"><strong>EMG014.CSV</strong></th><td>06:40:00 - 07:00:00</td><td>20 min</td><td>120.000</td><td>0</td><td><select aria-label="Sta in, EMG014.CSV"><option selected="">Registrazione 2</option><option>Registrazione 1</option><option>Registrazione 2</option><option>Nuova registrazione</option><option>Non importare</option></select></td></tr></tbody></table></div></section></div></main></div>
+</body>
+</html>

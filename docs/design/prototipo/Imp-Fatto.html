@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>EMGPAP - Importa: sessioni create</title>
+<link rel="stylesheet" href="../../../app/ui/tokens.css">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<div class="app">
+<aside><p class="marchio">EMGPAP</p><nav aria-label="Aree"><a href="Elenco.html" aria-current="page">Consultazione</a></nav>
+<section class="card" aria-label="Sessione aperta"><h2>Sessione aperta</h2><div id="sessione-info"><p class="forte">15/01/2026</p><p>Inizio 22:15:00</p><p class="soft">Durata 8 h 0 min</p><a class="btn" href="Elenco.html" id="chiudi-sessione">Chiudi sessione</a></div></section><div class="piede-app"><p class="soft">Non è per diagnosi.</p><p class="soft">Su Windows è solo compilata, non provata.</p></div></aside>
+<main><div class="cons-header"><h1>Importa i file della notte</h1><a class="btn" href="Elenco.html">Torna all'elenco</a></div><div>
+<div class="testa">
+<section class="msg stato-pannello"><div class="dice" role="status"><p class="soft">Informazione</p><h2 id="titolo">2 sessioni create</h2><p>La prima è già aperta. Gli originali sono stati copiati senza modifiche.</p></div><div class="comando"><a class="btn main" href="Notte.html">Apri la notte</a><button type="button">Importa altri file</button></div></section></div>
+<section class="card"><h2 id="tab-create">Cartelle</h2><div class="table-wrap">
+<table aria-labelledby="tab-create"><thead>
+<tr><th scope="col">Sessione</th><th scope="col">Cartella</th><th scope="col">File copiati</th><th scope="col">Stato</th></tr></thead><tbody>
+<tr><th scope="row"><strong class="riga-data">15/01/2026</strong>Inizio 22:15:00</th><td>EMGPAP-2026-01-15T21-15-00.000Z-000000</td><td>EMG012.CSV, EMG013.CSV</td><td>Aperta</td></tr>
+<tr><th scope="row"><strong class="riga-data">16/01/2026</strong>Inizio 06:40:00</th><td>EMGPAP-2026-01-16T05-40-00.000Z-000001</td><td>EMG014.CSV</td><td>Salvata</td></tr></tbody></table></div><p class="soft">Il nome della cartella usa l'ora universale (UTC); nell'app vedi l'ora locale.</p></section></div></main></div>
+</body>
+</html>
