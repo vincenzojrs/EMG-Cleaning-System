@@ -1,6 +1,7 @@
 // Importazione: file scelti, spostamenti, ore e creazione, solo su dati sintetici.
 mod sintetico;
 
+use emgpap::consultazione::Consultazione;
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
 use jiff::{tz::TimeZone, Timestamp};
 use sintetico::*;
@@ -12,6 +13,14 @@ const NOTTE: [&str; 3] = ["EMG000.CSV", "EMG001.CSV", "EMG002.CSV"];
 /// 20 gennaio 2027: dopo ogni ora usata nei test.
 fn adesso() -> Timestamp {
     "2027-01-20T12:00:00Z".parse().unwrap()
+}
+
+/// La consultazione dopo "Crea sessioni", come la apre l'app.
+fn aperta(dir: &Path, s: &Stato) -> Consultazione {
+    let mut c = Consultazione::new(TimeZone::get("Europe/Rome").unwrap());
+    let nome = s.da_aprire.as_deref().expect("nessuna sessione da aprire");
+    c.apri(&dir.join("sessioni"), nome).unwrap();
+    c
 }
 
 fn nuova() -> Importazione {
@@ -53,7 +62,7 @@ fn gruppi(s: &Stato) -> Vec<Vec<Vec<&str>>> {
 fn all_inizio_non_c_e_nulla() {
     let s = nuova().stato();
     assert_eq!(s.fase, "vuoto");
-    assert!(s.registrazioni.is_empty() && s.aperta.is_none() && s.errore.is_none());
+    assert!(s.registrazioni.is_empty() && s.da_aprire.is_none() && s.errore.is_none());
 }
 
 #[test]
@@ -358,7 +367,7 @@ fn una_notte_a_cavallo_del_cambio_d_ora() {
     assert!(s.fatte[0]
         .cartella
         .starts_with("EMGPAP-2026-10-25T00-59-30.000Z-"));
-    assert_eq!(s.aperta.unwrap().durata, "1 min");
+    assert_eq!(aperta(&dir, &s).aperta().unwrap().durata, "1 min");
 }
 
 #[test]
@@ -404,7 +413,9 @@ fn due_sessioni_copie_identiche_e_originali_intatti() {
             ("16/01/2026 alle 06:40", "EMG002.CSV", "Salvata"),
         ]
     );
-    let aperta = s.aperta.unwrap();
+    let mut consultazione = aperta(&dir, &s);
+    assert_eq!(s.da_aprire.as_ref(), Some(&s.fatte[0].cartella));
+    let aperta = consultazione.aperta().unwrap();
     assert_eq!(
         (
             aperta.titolo.as_str(),
@@ -421,7 +432,10 @@ fn due_sessioni_copie_identiche_e_originali_intatti() {
         assert_eq!(fs::read(dir.join("sd").join(nome)).unwrap(), prima[k]);
         assert_eq!(originali(k / 2, nome), prima[k]);
     }
-    assert!(i.chiudi_sessione().aperta.is_none());
+    // "Chiudi sessione" la chiude ovunque.
+    consultazione.chiudi();
+    assert!(consultazione.aperta().is_none());
+    assert!(i.chiudi_sessione().da_aprire.is_none());
     assert_eq!(i.stato().fase, "vuoto");
 }
 
@@ -445,7 +459,7 @@ fn seconda_sessione_fallita_la_prima_resta_e_riprovando_c_era_gia() {
         "{errore}"
     );
     assert_eq!(voci(&dir.join("sessioni")).len(), 1);
-    assert!(s.aperta.is_none());
+    assert!(s.da_aprire.is_none());
 
     fs::write(&terzo, buono).unwrap();
     let s = i.crea(&dir.join("sessioni"));
@@ -470,6 +484,7 @@ fn correggere_l_ora_di_un_accensione_successiva_crea_un_altra_cartella() {
     let s = crea("06:40");
     assert_eq!(s.fatte[0].stato, "Aperta, c'era già");
     assert_eq!(s.fatte[0].cartella, prima);
+    assert_eq!(s.da_aprire.as_ref(), Some(&prima));
     let s = crea("06:45");
     assert_eq!(s.fatte[0].stato, "Aperta");
     assert_ne!(s.fatte[0].cartella, prima);
@@ -502,7 +517,7 @@ fn stessa_cartella_con_dati_diversi_si_dice_e_non_si_apre() {
         "Non creata: c'è già una cartella con lo stesso nome e dati diversi, non modificata"
     );
     assert_eq!(s.fatte[0].file, "");
-    assert!(s.aperta.is_none());
+    assert!(s.da_aprire.is_none());
     assert_eq!(fs::read_to_string(&file).unwrap(), cambiata);
     assert_eq!(voci(&dir.join("sessioni")).len(), 1);
 }
@@ -636,7 +651,7 @@ fn una_copia_alterata_si_dice_e_non_si_apre() {
          o è diverso dall'originale. Non è stata modificata: controllala"
     );
     assert_eq!(s.fatte[0].file, "");
-    assert!(s.aperta.is_none());
+    assert!(s.da_aprire.is_none());
 }
 
 #[test]

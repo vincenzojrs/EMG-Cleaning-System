@@ -136,6 +136,7 @@ function fatte() {
   const create = stato.fatte.filter((f) => !f.stato.startsWith("Non creata"));
   $("titolo-fatto").textContent = create.length ? "Sessioni create" : "Nessuna sessione creata";
   $("copiati").hidden = create.length < stato.fatte.length;
+  $("apri-consultazione").hidden = !(stato.aperta && stato.fatte[0]?.stato.startsWith("Aperta"));
   $("tabella-fatte").replaceChildren(
     tabella(
       ["Sessione", "Cartella", "File copiati", "Stato"],
@@ -185,9 +186,9 @@ function mostraErrore(testo) {
   if (testo) $("errore").scrollIntoView({ block: "nearest" });
 }
 
-/* Un comando alla volta: finché non risponde i controlli restano fermi. */
+/* Un comando alla volta: finché non risponde i controlli restano fermi. Vero se è riuscito. */
 async function chiama(comando, argomenti) {
-  if (occupato) return;
+  if (occupato) return false;
   occupato = true;
   const fuoco = document.activeElement?.dataset.fuoco;
   const controlli = document.querySelectorAll("button:not([data-spento]), select, input");
@@ -213,6 +214,8 @@ async function chiama(comando, argomenti) {
     if (fuoco) document.querySelector(`[data-fuoco="${CSS.escape(fuoco)}"]`)?.focus();
   }
   mostraErrore(errore);
+  document.dispatchEvent(new CustomEvent("comando", { detail: comando }));
+  return !errore;
 }
 
 function conferma(quale) {

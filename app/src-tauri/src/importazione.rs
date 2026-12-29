@@ -1,6 +1,7 @@
 //! I file scelti prima di diventare sessioni. Ogni metodo restituisce lo stato completo, già in
 //! italiano: la pagina disegna e basta. I file si aprono soltanto in lettura.
 
+use crate::consultazione::Aperta;
 use crate::logger::{durata_ms, leggi, proponi, ricomponi, FileLogger};
 use crate::sessione::{self, impronta, Esito, Origine};
 use jiff::civil::DateTime;
@@ -61,6 +62,10 @@ pub struct Stato {
     pub blocco: Option<String>,
     pub conclusione: String,
     pub fatte: Vec<Fatta>,
+    /// Dopo "Crea sessioni": la cartella da aprire. La apre chi ha la consultazione.
+    #[serde(skip)]
+    pub da_aprire: Option<String>,
+    /// La sessione aperta: la riempie la consultazione.
     pub aperta: Option<Aperta>,
     /// La cartella di lavoro ricordata: la riempie chi la conosce.
     pub cartella: Option<String>,
@@ -106,13 +111,6 @@ pub struct Fatta {
     pub ora_a_mano: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub struct Aperta {
-    pub titolo: String,
-    pub inizio: String,
-    pub durata: String,
-}
-
 struct Scelto {
     log: FileLogger,
     percorso: PathBuf,
@@ -132,7 +130,6 @@ pub struct Importazione {
     /// File la cui ora a mano è caduta e non è ancora stata ricontrollata.
     perse: BTreeSet<String>,
     fatte: Vec<Fatta>,
-    aperta: Option<Aperta>,
 }
 
 /// Un'accensione ricomposta con la sua ora.
@@ -222,7 +219,6 @@ impl Importazione {
             ore: HashMap::new(),
             perse: BTreeSet::new(),
             fatte: Vec::new(),
-            aperta: None,
         }
     }
 
@@ -421,7 +417,7 @@ impl Importazione {
         if let Some(motivo) = self.blocco(&ricomposte) {
             return self.con_errore(motivo);
         }
-        let (mut fatte, mut aperta, mut riuscite) = (Vec::new(), None, Vec::new());
+        let (mut fatte, mut da_aprire, mut riuscite) = (Vec::new(), None, Vec::new());
         for (n, (gruppo, accensioni)) in self.registrazioni.iter().zip(&ricomposte).enumerate() {
             let sessione = self.sessione(gruppo, accensioni);
             // `blocco` garantisce che almeno un'accensione abbia l'ora.
@@ -457,17 +453,8 @@ impl Importazione {
             if creata {
                 riuscite.push(nome_sessione.clone());
             }
-            if let Some(z) = inizio.filter(|_| apri) {
-                let fine = accensioni
-                    .iter()
-                    .filter_map(|a| Some(a.inizio_ms? + a.durata_ms()))
-                    .max()
-                    .unwrap_or_default();
-                aperta = Some(Aperta {
-                    titolo: nome_sessione.clone(),
-                    inizio: z.strftime("%H:%M").to_string(),
-                    durata: durata(fine - z.timestamp().as_millisecond()),
-                });
+            if apri {
+                da_aprire = Some(nome.clone());
             }
             fatte.push(Fatta {
                 sessione: nome_sessione,
@@ -491,10 +478,10 @@ impl Importazione {
         self.ore.clear();
         self.perse.clear();
         self.fatte = fatte;
-        if aperta.is_some() {
-            self.aperta = aperta;
+        Stato {
+            da_aprire,
+            ..self.stato()
         }
-        self.stato()
     }
 
     fn sessione(&self, gruppo: &[usize], accensioni: &[Ricomposta]) -> sessione::Sessione {
@@ -524,7 +511,6 @@ impl Importazione {
     }
 
     pub fn chiudi_sessione(&mut self) -> Stato {
-        self.aperta = None;
         self.fatte.clear();
         self.stato()
     }
@@ -794,7 +780,8 @@ impl Importazione {
                 ),
             },
             registrazioni,
-            aperta: self.aperta.clone(),
+            da_aprire: None,
+            aperta: None,
             cartella: None,
         }
     }

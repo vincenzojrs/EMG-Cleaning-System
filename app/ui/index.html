@@ -5,13 +5,14 @@
   <title>EMGPAP</title>
   <link rel="stylesheet" href="style.css">
   <script src="importazione.js" defer></script>
+  <script src="consultazione.js" defer></script>
 </head>
 <body class="ap">
   <aside>
     <p class="ap-nome">EMGPAP</p>
     <nav aria-label="Aree">
-      <button type="button" aria-current="page">Importazione</button>
-      <button type="button" disabled data-spento>Consultazione</button>
+      <button type="button" data-area="importazione" aria-current="page">Importazione</button>
+      <button type="button" data-area="consultazione">Consultazione</button>
       <button type="button" disabled data-spento>Revisione</button>
       <button type="button" disabled data-spento>Esportazione</button>
     </nav>
@@ -35,67 +36,113 @@
     <div class="ap-errore" id="errore" role="alert" hidden></div>
     <p class="ap-nota" id="attesa" role="status" hidden>Un momento: sto lavorando sui file.</p>
 
-    <section id="vuoto" aria-labelledby="titolo-vuoto">
-      <h1 class="ap-titolo" id="titolo-vuoto" tabindex="-1">Importazione</h1>
-      <div class="ap-scheda">
-        <p>Scegli i file della notte presi dalla scheda microSD dell'apparecchio. Si chiamano EMG seguito da tre cifre, per esempio EMG012.CSV.</p>
-        <p>Ti proponiamo noi come riunirli; prima di salvare controlli tu.</p>
-        <button type="button" class="ap-btn ap-btn--principale" data-scegli>Scegli i file...</button>
-      </div>
-    </section>
+    <div class="gruppo" id="area-importazione">
+      <section id="vuoto" aria-labelledby="titolo-vuoto">
+        <h1 class="ap-titolo" id="titolo-vuoto" tabindex="-1">Importazione</h1>
+        <div class="ap-scheda">
+          <p>Scegli i file della notte presi dalla scheda microSD dell'apparecchio. Si chiamano EMG seguito da tre cifre, per esempio EMG012.CSV.</p>
+          <p>Ti proponiamo noi come riunirli; prima di salvare controlli tu.</p>
+          <button type="button" class="ap-btn ap-btn--principale" data-scegli>Scegli i file...</button>
+        </div>
+      </section>
 
-    <section id="proposta" aria-labelledby="titolo-proposta" hidden>
-      <h1 class="ap-titolo" id="titolo-proposta" tabindex="-1">Controlla la proposta</h1>
-      <p id="riassunto"></p>
-      <div class="ap-avviso" id="rifiutati" hidden>
-        <h2 class="ap-sezione">File non letti</h2>
-        <ul id="elenco-rifiutati"></ul>
-      </div>
-      <p class="ap-avviso" id="ore-perse" role="status" hidden></p>
-      <div class="gruppo" id="registrazioni"></div>
-      <div class="ap-scheda" id="esclusi" hidden>
-        <h2 class="ap-sezione">Non importati</h2>
-        <div class="scorre" id="tabella-esclusi"></div>
-      </div>
-      <p id="conclusione"></p>
-      <p class="ap-avviso" id="blocco" hidden></p>
-      <div class="ap-comandi">
-        <button type="button" class="ap-btn ap-btn--principale" id="crea">Crea sessioni</button>
-        <button type="button" class="ap-btn" data-scegli>Scegli altri file</button>
-      </div>
-    </section>
-
-    <section id="ora" aria-labelledby="titolo-ora" hidden>
-      <h1 class="ap-titolo" id="titolo-ora" tabindex="-1">A che ora è iniziata?</h1>
-      <p id="domanda"></p>
-      <form class="ap-scheda" id="modulo">
-        <h2 class="ap-sezione" id="di-quale"></h2>
-        <ul id="file-ora"></ul>
+      <section id="proposta" aria-labelledby="titolo-proposta" hidden>
+        <h1 class="ap-titolo" id="titolo-proposta" tabindex="-1">Controlla la proposta</h1>
+        <p id="riassunto"></p>
+        <div class="ap-avviso" id="rifiutati" hidden>
+          <h2 class="ap-sezione">File non letti</h2>
+          <ul id="elenco-rifiutati"></ul>
+        </div>
+        <p class="ap-avviso" id="ore-perse" role="status" hidden></p>
+        <div class="gruppo" id="registrazioni"></div>
+        <div class="ap-scheda" id="esclusi" hidden>
+          <h2 class="ap-sezione">Non importati</h2>
+          <div class="scorre" id="tabella-esclusi"></div>
+        </div>
+        <p id="conclusione"></p>
+        <p class="ap-avviso" id="blocco" hidden></p>
         <div class="ap-comandi">
-          <label class="ap-campo">Data di inizio <input type="date" id="data"></label>
-          <label class="ap-campo">Ora di inizio <input type="time" step="1" id="orario"></label>
+          <button type="button" class="ap-btn ap-btn--principale" id="crea">Crea sessioni</button>
+          <button type="button" class="ap-btn" data-scegli>Scegli altri file</button>
         </div>
-        <p class="ap-nota">La sessione sarà segnata come "ora inserita a mano".</p>
-        <div class="ap-comandi" id="doppia" hidden>
-          <button type="button" class="ap-btn" data-quale="prima">La prima volta</button>
-          <button type="button" class="ap-btn" data-quale="seconda">La seconda volta</button>
+      </section>
+
+      <section id="ora" aria-labelledby="titolo-ora" hidden>
+        <h1 class="ap-titolo" id="titolo-ora" tabindex="-1">A che ora è iniziata?</h1>
+        <p id="domanda"></p>
+        <form class="ap-scheda" id="modulo">
+          <h2 class="ap-sezione" id="di-quale"></h2>
+          <ul id="file-ora"></ul>
+          <div class="ap-comandi">
+            <label class="ap-campo">Data di inizio <input type="date" id="data"></label>
+            <label class="ap-campo">Ora di inizio <input type="time" step="1" id="orario"></label>
+          </div>
+          <p class="ap-nota">La sessione sarà segnata come "ora inserita a mano".</p>
+          <div class="ap-comandi" id="doppia" hidden>
+            <button type="button" class="ap-btn" data-quale="prima">La prima volta</button>
+            <button type="button" class="ap-btn" data-quale="seconda">La seconda volta</button>
+          </div>
+          <div class="ap-comandi">
+            <button type="submit" class="ap-btn ap-btn--principale">Conferma l'ora</button>
+            <button type="button" class="ap-btn" id="indietro">Indietro</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="fatto" aria-labelledby="titolo-fatto" hidden>
+        <h1 class="ap-titolo" id="titolo-fatto" tabindex="-1">Sessioni create</h1>
+        <div class="ap-scheda">
+          <div class="scorre" id="tabella-fatte"></div>
+          <p id="copiati">I file originali sono stati copiati nelle cartelle senza modifiche.</p>
+          <p class="ap-nota">Il nome della cartella usa l'ora universale (UTC); nell'app vedi l'ora locale.</p>
         </div>
         <div class="ap-comandi">
-          <button type="submit" class="ap-btn ap-btn--principale">Conferma l'ora</button>
-          <button type="button" class="ap-btn" id="indietro">Indietro</button>
+          <button type="button" class="ap-btn ap-btn--principale" id="apri-consultazione" hidden>Apri in Consultazione</button>
+          <button type="button" class="ap-btn" data-scegli>Scegli altri file</button>
         </div>
-      </form>
-    </section>
+      </section>
+    </div>
 
-    <section id="fatto" aria-labelledby="titolo-fatto" hidden>
-      <h1 class="ap-titolo" id="titolo-fatto" tabindex="-1">Sessioni create</h1>
-      <div class="ap-scheda">
-        <div class="scorre" id="tabella-fatte"></div>
-        <p id="copiati">I file originali sono stati copiati nelle cartelle senza modifiche.</p>
-        <p class="ap-nota">Il nome della cartella usa l'ora universale (UTC); nell'app vedi l'ora locale.</p>
-      </div>
-      <button type="button" class="ap-btn" data-scegli>Scegli altri file</button>
-    </section>
+    <div class="gruppo" id="area-consultazione" hidden>
+      <section id="cons-elenco" aria-labelledby="titolo-cons-elenco" hidden>
+        <h1 class="ap-titolo" id="titolo-cons-elenco" tabindex="-1">Consultazione</h1>
+        <p>Le sessioni salvate. Aprine una per vedere il segnale.</p>
+        <div class="ap-scheda">
+          <div class="scorre" id="tabella-sessioni"></div>
+        </div>
+      </section>
+
+      <section id="cons-vuoto" aria-labelledby="titolo-cons-vuoto" hidden>
+        <h1 class="ap-titolo" id="titolo-cons-vuoto" tabindex="-1">Consultazione</h1>
+        <div class="ap-scheda">
+          <p>Non ci sono ancora sessioni. Per crearne una importa i file della notte.</p>
+          <button type="button" class="ap-btn ap-btn--principale" data-area="importazione">Vai a Importazione</button>
+        </div>
+      </section>
+
+      <section id="cons-grafico-vista" aria-labelledby="titolo-cons-grafico" hidden>
+        <button type="button" class="ap-btn" id="cons-torna">Torna all'elenco</button>
+        <h1 class="ap-titolo" id="titolo-cons-grafico" tabindex="-1"></h1>
+        <div class="ap-comandi">
+          <div class="ap-selettore" role="group" aria-label="Ampiezza">
+            <button type="button" data-ampiezza="notte">Notte intera</button>
+            <button type="button" data-ampiezza="minuti">10 minuti</button>
+            <button type="button" data-ampiezza="secondi">10 secondi</button>
+          </div>
+          <button type="button" class="ap-btn" id="cons-indietro">&larr; Indietro</button>
+          <button type="button" class="ap-btn" id="cons-avanti">Avanti &rarr;</button>
+        </div>
+        <p id="cons-vedi"></p>
+        <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
+        <div class="ap-scheda">
+          <h2 class="ap-sezione">Segnale originale (mV, 100 Hz)</h2>
+          <canvas id="cons-grafico" tabindex="0" role="slider" aria-valuemin="0"></canvas>
+          <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
+          <p id="cons-punto"></p>
+          <p class="ap-nota">Clic sul grafico, oppure frecce, Inizio e Fine, per scegliere il punto su cui ingrandire.</p>
+        </div>
+      </section>
+    </div>
 
     <div class="ap-comandi" id="destinazione">
       <p class="ap-nota" id="cartella"></p>
