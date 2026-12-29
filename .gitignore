@@ -1,0 +1,4 @@
+# Registrazioni vere e cartelle di lavoro: mai in Git
+EMG*.CSV
+EMGPAP-*/
+.DS_Store
