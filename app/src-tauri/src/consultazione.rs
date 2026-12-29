@@ -516,7 +516,9 @@ impl Notte {
     }
 
     fn new(cartella: PathBuf, letta: Letta, fuso: TimeZone) -> Result<Self, String> {
-        let Letta { sessione, unite } = letta;
+        let Letta {
+            sessione, unite, ..
+        } = letta;
         let mut campioni: Vec<(i64, usize, Campione)> = Vec::new();
         let mut marcatori = Vec::new();
         for (n, (accensione, unita)) in sessione.accensioni.iter().zip(&unite).enumerate() {

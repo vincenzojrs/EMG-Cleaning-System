@@ -97,8 +97,9 @@ fn righe(contenuto: &[u8]) -> Option<Vec<Riga>> {
 }
 
 /// Un file temporaneo nella stessa cartella, poi il cambio di nome.
-fn sostituisci(file: &Path, contenuto: &[u8]) -> io::Result<()> {
-    let provvisorio = file.with_file_name(".annotations.csv.tmp");
+pub(crate) fn sostituisci(file: &Path, contenuto: &[u8]) -> io::Result<()> {
+    let nome = file.file_name().unwrap_or_default().to_string_lossy();
+    let provvisorio = file.with_file_name(format!(".{nome}.tmp"));
     let esito = File::create(&provvisorio)
         .and_then(|mut f| {
             f.write_all(contenuto)?;
