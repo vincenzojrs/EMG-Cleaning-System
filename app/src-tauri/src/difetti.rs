@@ -146,6 +146,18 @@ impl Riposo {
 
 /// Dove la finestra ha meno di metà dei campioni vale il riposo valido più vicino.
 pub fn riposo(punti: &[Punto], difetti: &[Difetto]) -> Riposo {
+    mobile(punti, difetti, FINESTRA_MS, PERCENTILE, BUONI_MINIMI)
+}
+
+/// Il percentile dei campioni buoni in una finestra centrata, ogni secondo. Dove ce ne sono
+/// meno di `buoni_minimi` vale il valore valido più vicino.
+pub(crate) fn mobile(
+    punti: &[Punto],
+    difetti: &[Difetto],
+    finestra_ms: i64,
+    percentile: usize,
+    buoni_minimi: usize,
+) -> Riposo {
     let inizio_ms = punti.first().map_or(0, |p| p.ms);
     let ultimo_ms = punti.last().map_or(-PASSO_MS, |p| p.ms);
     let fuori = buoni(punti, difetti);
@@ -158,24 +170,24 @@ pub fn riposo(punti: &[Punto], difetti: &[Difetto]) -> Riposo {
     let valori: Vec<Option<i16>> = (0..secondi)
         .map(|secondo| {
             let centro = inizio_ms + secondo * PASSO_MS;
-            while entra < punti.len() && punti[entra].ms < centro + FINESTRA_MS / 2 {
+            while entra < punti.len() && punti[entra].ms < centro + finestra_ms / 2 {
                 if let Some(mv) = casella(entra) {
                     istogramma[mv] += 1;
                     quanti += 1;
                 }
                 entra += 1;
             }
-            while esce < entra && punti[esce].ms < centro - FINESTRA_MS / 2 {
+            while esce < entra && punti[esce].ms < centro - finestra_ms / 2 {
                 if let Some(mv) = casella(esce) {
                     istogramma[mv] -= 1;
                     quanti -= 1;
                 }
                 esce += 1;
             }
-            if quanti < BUONI_MINIMI {
+            if quanti < buoni_minimi {
                 return None;
             }
-            let posto = (quanti - 1) * PERCENTILE / 100;
+            let posto = (quanti - 1) * percentile / 100;
             let mut fino = 0;
             let valore = istogramma.iter().position(|&n| {
                 fino += n as usize;
