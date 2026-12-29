@@ -32,7 +32,7 @@ const vistaGrafico = {};
   let grafico = null;
   /* Gli estremi `[da, a]`: la notte intera, la vista chiesta e quelle di prima degli ingrandimenti. */
   let notte = null;
-  let vista = null;
+  let finestra = null;
   let storia = [];
   let mostrati = null; /* la vista e la storia di ciò che è disegnato: un errore le rimette */
   let inCorso = false;
@@ -146,7 +146,7 @@ const vistaGrafico = {};
     caricata = null;
     grafico = null;
     scelto = sopra = selezione = letto = null;
-    notte = vista = mostrati = null;
+    notte = finestra = mostrati = null;
     storia = [];
     daRifare = false;
     mostraErroreZoom(null);
@@ -203,15 +203,15 @@ const vistaGrafico = {};
     while (daRifare) {
       daRifare = false;
       const mia = richiesta;
-      const chiesta = { vista, storia };
+      const chiesta = { finestra, storia };
       larghezzaDisegnata = tela.clientWidth;
       let nuovo;
       try {
-        nuovo = await invoke("grafico", { finestra: chiesta.vista, colonne: colonne() });
+        nuovo = await invoke("grafico", { finestra: chiesta.finestra, colonne: colonne() });
       } catch (e) {
         if (mia !== richiesta || daRifare) continue;
         /* Resta la vista di prima. */
-        if (mostrati) ({ vista, storia } = mostrati);
+        if (mostrati) ({ finestra, storia } = mostrati);
         mostraErroreZoom(String(e));
         if (grafico) disegnaGrafico();
         continue;
@@ -220,31 +220,31 @@ const vistaGrafico = {};
       grafico = nuovo;
       const disegnata = [grafico.da_ms, grafico.a_ms];
       notte ??= disegnata;
-      if (vista === chiesta.vista) vista = disegnata;
-      mostrati = { vista: disegnata, storia: chiesta.storia };
+      if (finestra === chiesta.finestra) finestra = disegnata;
+      mostrati = { finestra: disegnata, storia: chiesta.storia };
       if (erroreZoom) mostraErroreZoom(null);
       disegnaGrafico();
     }
     inCorso = false;
   }
 
-  const intera = () => !vista || vista[1] - vista[0] >= notte[1] - notte[0];
+  const intera = () => !finestra || finestra[1] - finestra[0] >= notte[1] - notte[0];
 
   /* La vista lunga `larga` da `da`, dentro la notte. `ricorda`: è un ingrandimento, non uno spostamento. */
   function vai(da, larga, ricorda = true) {
-    if (!vista) return false;
+    if (!finestra) return false;
     const lunga = Math.min(notte[1] - notte[0], Math.max(MINIMA, Math.round(larga)));
     const inizio = Math.max(notte[0], Math.min(notte[1] - lunga, Math.round(da)));
-    if (inizio === vista[0] && inizio + lunga === vista[1]) return false;
-    if (ricorda) storia = [...storia, vista].slice(-50);
-    vista = [inizio, inizio + lunga];
+    if (inizio === finestra[0] && inizio + lunga === finestra[1]) return false;
+    if (ricorda) storia = [...storia, finestra].slice(-50);
+    finestra = [inizio, inizio + lunga];
     carica();
     return true;
   }
 
   function annulla() {
     if (!storia.length) return;
-    vista = storia.at(-1);
+    finestra = storia.at(-1);
     storia = storia.slice(0, -1);
     carica();
   }
@@ -262,7 +262,7 @@ const vistaGrafico = {};
     const tutta = intera();
     for (const nodo of document.querySelectorAll("[data-durata]")) {
       const larga = Number(nodo.dataset.durata) || null; /* `null`: la notte intera */
-      nodo.setAttribute("aria-pressed", String(Boolean(vista) && (tutta ? !larga : vista[1] - vista[0] === larga)));
+      nodo.setAttribute("aria-pressed", String(Boolean(finestra) && (tutta ? !larga : finestra[1] - finestra[0] === larga)));
       nodo.disabled = !grafico || larga > grafico.notte_ms;
     }
     $("cons-zoom").hidden = tutta;
@@ -659,7 +659,7 @@ const vistaGrafico = {};
 
   Object.assign(vistaGrafico, {
     disegnato: () => grafico,
-    vista: () => vista,
+    finestra: () => finestra,
     punto: () => scelto,
     istante: timeAt,
     largo,

@@ -15,7 +15,7 @@
       tela.setPointerCapture(evento.pointerId);
       const da = g.istante(tela, evento, disegnato);
       trascino = {
-        x: evento.clientX, disegnato, vista: g.vista(), sposta: evento.shiftKey, da, a: da, mosso: false,
+        x: evento.clientX, disegnato, finestra: g.finestra(), sposta: evento.shiftKey, da, a: da, mosso: false,
       };
     });
     tela.addEventListener("pointermove", (evento) => {
@@ -24,7 +24,7 @@
       if (trascino && (trascino.mosso || Math.abs(evento.clientX - trascino.x) >= PARTENZA)) {
         trascino.mosso = true;
         if (trascino.sposta) {
-          const [da, a] = trascino.vista;
+          const [da, a] = trascino.finestra;
           g.zoom(da - ((evento.clientX - trascino.x) / g.largo(tela)) * (a - da), a - da, false);
         } else {
           trascino.a = g.istante(tela, evento, trascino.disegnato);

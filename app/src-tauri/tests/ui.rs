@@ -90,3 +90,18 @@ fn gestures_are_loaded_between_charts_and_review() {
     assert!(at("consultazione.js") < at("gesti.js"));
     assert!(at("gesti.js") < at("revisione.js"));
 }
+
+/// `vista` è la schermata di `importazione.js`, che `consultazione.js` legge: una sua
+/// variabile con lo stesso nome la coprirebbe.
+#[test]
+fn charts_do_not_shadow_the_import_screen() {
+    assert!(read("importazione.js").contains("\nlet vista = "));
+    let script = read("consultazione.js");
+    for line in script.lines().map(str::trim_start) {
+        let declared = ["let ", "const "]
+            .iter()
+            .find_map(|keyword| line.strip_prefix(keyword));
+        let name = declared.map(|rest| rest.split(|c: char| !c.is_alphanumeric()).next());
+        assert_ne!(name.flatten(), Some("vista"), "{line}");
+    }
+}
