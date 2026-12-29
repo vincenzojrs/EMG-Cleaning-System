@@ -105,13 +105,24 @@ Metodo sempre scritto; scarto in minuti e secondi con il segno (+ vuol dire orol
 9. Titolo: inizio dalle 18:00 o prima delle 05:00 = "Notte tra ..."; altrimenti data e ora.
 10. Dopo la creazione la prima sessione compare in "Sessione aperta", con "Chiudi sessione". "Apri in Consultazione" arriva con EP-06.
 
+## Scelte di Consultazione (EP-06)
+
+1. Elenco con colonne Sessione, Inizio, Durata, Apri. "Inizio" non è nel disegno: distingue due sessioni della stessa notte. "Normalizzazione" arriva con EP-08.
+2. La cartella dell'elenco è quella di lavoro; "Cambia cartella" vale anche qui. Senza cartella o senza sessioni c'è lo stato vuoto, con "Vai a Importazione".
+3. Le sessioni non leggibili restano in elenco con il motivo, senza "Apri".
+4. All'apertura si ricalcolano le impronte: se un originale manca o è diverso la sessione non si apre e l'app dice quale.
+5. C'è un buco quando manca un indice `campione`, passano oltre 15 ms o cambia l'accensione. La linea si interrompe e un avviso dice quanti sono nel tratto visibile e quanto durano.
+6. Nelle viste lunghe, minimo e massimo per colonna di pixel.
+7. Orari nel fuso della sessione; se non è riconosciuto, in quello del computer.
+8. Notte più corta dell'ampiezza: il pulsante è spento.
+9. Una sola sessione aperta per tutta l'app. Dopo "Crea sessioni" la prima è aperta e compare "Apri in Consultazione".
+10. Ora solo il segnale originale; il normalizzato arriva con EP-08.
+11. Lo zoom si apre sul punto scelto con clic o frecce, se è visibile; altrimenti al centro.
+12. Tre ampiezze: notte intera, 10 minuti, 10 secondi.
+
 ## Punti aperti
 
 - Ora di fine di marcatori e note che non l'hanno, nel file eventi (EP-11).
 - Cosa distingue una contrazione "mista" (EP-10, con le fonti).
 - Soglia sullo scostamento dell'ora del Mac.
 
-Dettagli di disegno non ancora discussi:
-
-- Come ridurre i campioni nelle viste lunghe (nel disegno: minimo e massimo per colonna).
-- Dove si apre lo zoom in Consultazione (inizio, centro, punto cliccato).

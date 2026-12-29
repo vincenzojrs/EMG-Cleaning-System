@@ -1,6 +1,6 @@
 # App EMGPAP
 
-App Tauri 2 in sviluppo. Funziona la vista Importazione: si scelgono i file del logger e l'app crea una cartella per sessione. Consultazione, Revisione ed Esportazione sono ancora disattivate.
+App Tauri 2 in sviluppo. Funzionano Importazione (si scelgono i file del logger e l'app crea una cartella per sessione) e Consultazione (si riapre una sessione e si guarda il segnale). Revisione ed Esportazione sono ancora disattivate.
 
 ## Compilare e provare
 
@@ -12,7 +12,7 @@ Da `app/src-tauri/`:
 cargo test --locked                  # test
 cargo run --locked                   # apre l'app
 cargo tauri build --bundles app      # crea target/release/bundle/macos/EMGPAP.app
-cargo run --example genera_notte -- <cartella>   # file sintetici per provare l'importazione
+cargo run --example genera_notte -- <cartella>   # file sintetici per provare l'app
 cargo test --release --locked otto_ore -- --ignored --nocapture   # tempi su 8 ore sintetiche
 ```
 
@@ -21,9 +21,19 @@ cargo test --release --locked otto_ore -- --ignored --nocapture   # tempi su 8 o
 1. "Scegli i file...": i CSV `EMGnnn.CSV` della microSD. L'app li apre in sola lettura.
 2. Controlla la proposta. "Sta in" sposta un file intero in un'altra registrazione, in una nuova o in "Non importare". I file che il lettore rifiuta sono elencati con il motivo; gli altri proseguono. Due file con lo stesso nome (anche con maiuscole diverse) non si accettano.
 3. L'ora vale per accensione e per il primo campione letto. "Scrivi l'ora" o "Correggi l'ora" la segnano come inserita a mano; resta finché l'accensione ha gli stessi file, e quando cade l'app avvisa di ricontrollarla. Confermare l'ora del Mac senza cambiarla la lascia com'è. L'ora è quella del fuso del computer: se quella notte è esistita due volte l'app chiede quale. Rifiuta un'ora che non è esistita, che precede il 2000 o con cui la registrazione finirebbe dopo adesso. Con gli stessi limiti l'ora del Mac non si propone: va scritta, e l'app lo dice.
-4. "Crea sessioni": al primo uso si sceglie la cartella di lavoro, che viene ricordata (`preferenze.json` nella cartella di configurazione) e si cambia con "Cambia cartella". La prima sessione resta in "Sessione aperta" fino a "Chiudi sessione".
+4. "Crea sessioni": al primo uso si sceglie la cartella di lavoro, che viene ricordata (`preferenze.json` nella cartella di configurazione) e si cambia con "Cambia cartella". La prima sessione si apre, resta in "Sessione aperta" fino a "Chiudi sessione" e si vede con "Apri in Consultazione".
 
 "Crea sessioni" è fermo, con il motivo scritto, se manca un'ora, se due accensioni della stessa registrazione si sovrappongono o se una registrazione non ha campioni.
+
+## Consultazione
+
+1. L'elenco mostra le sessioni della cartella di lavoro, la più recente in alto, con inizio e durata. La durata si ricava dai primi e dagli ultimi 64 KB di ogni originale. Le cartelle nascoste ed estranee si ignorano; un `sessione.json` rovinato o di una versione più recente resta in elenco con il motivo, senza "Apri".
+2. "Apri" ricalcola le impronte degli originali: se uno manca o è cambiato la sessione non si apre, e resta aperta quella di prima. L'unione dei file è quella scritta in `sessione.json`.
+3. Si vede il segnale originale in mV: notte intera, 10 minuti o 10 secondi. Un'ampiezza più lunga della notte è spenta. Il punto su cui ingrandire si sceglie con un clic o con le frecce (Inizio e Fine per i bordi); se non si vede vale il centro. "Indietro" e "Avanti" spostano di mezza schermata.
+4. Manca il segnale dove salta un indice `campione`, passano più di 15 ms o cambia l'accensione: la linea si interrompe e un avviso dice quanti tratti sono nel tratto visibile e quanto durano. Nelle viste lunghe ogni colonna di pixel mostra minimo e massimo, e un buco tutto dentro una colonna non si vede: c'è solo nell'avviso.
+5. Gli orari sono nel fuso scritto nella sessione; se non è riconosciuto, in quello del computer. I triangoli sull'asse sono i marcatori del logger.
+
+La Consultazione non scrive nulla nelle cartelle di sessione.
 
 ## Cartella di sessione (versione 1)
 
@@ -56,7 +66,10 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 
 - Provata solo con dati sintetici.
 - Chiudendo l'app prima di "Crea sessioni" la proposta si perde; i file sulla microSD no.
-- Non si elencano né si riaprono le sessioni, e non si vedono grafici.
+- Non si cancellano né si rinominano sessioni; non si scrivono a mano le ore di un intervallo e non si ingrandisce trascinando.
+- Il segnale normalizzato non c'è ancora.
+- Gli elettrodi staccati si vedono nell'originale (circa 2750 mV) e allargano la scala.
+- Con più di 64 KB di righe illeggibili in testa o in coda a un originale la durata in elenco può essere sbagliata.
 - La chiusura forzata durante la creazione può lasciare nella cartella di lavoro una cartella nascosta `.EMGPAP-....tmp`, che si può eliminare.
 - I file scelti stanno in memoria fino alla creazione.
 - Windows viene solo compilato nei controlli automatici: non è stato provato.
@@ -67,3 +80,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 ## File copiati da Sleep Guardian
 
 `ui/tokens.css`, `ui/componenti.css` e `ui/fonts/` sono copie identiche di `app/tokens.css`, `app/componenti.css` e `app/fonts/` di [vincenzojrs/SleepGuardian](https://github.com/vincenzojrs/SleepGuardian), commit `83521bd87461920cc550ae6792fc077f6e6fb0d5`. Non si modificano qui: si cambiano là e si ricopiano. Il carattere ha la sua licenza in `ui/fonts/OFL.txt`.
+
+## Codice adattato da PolarPAP
+
+Da [vincenzojrs/ECG-Polar-Recording-System](https://github.com/vincenzojrs/ECG-Polar-Recording-System), commit `00271a6`: la riduzione a minimo e massimo per colonna (`Grid::curve`), `ticks` e `hms` di `app/src-tauri/src/view.rs` sono in `src/consultazione.rs`; `paint`, `timeAt` e il ridisegno per larghezza e tema di `app/ui/consultazione.js` sono in `ui/consultazione.js`. Qui si possono modificare.
