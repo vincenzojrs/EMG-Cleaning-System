@@ -647,3 +647,30 @@ fn ripartendo_da_zero_i_campioni_in_comune_devono_essere_tutti_identici() {
     let diverso = file(1, 1, 0..200).replace(&riga(10, mv(1, 10)), &riga(10, 1000));
     assert_eq!(con_la_notte(diverso), 2);
 }
+
+#[test]
+fn tra_due_accensioni_provate_vale_quella_con_piu_campioni_identici() {
+    // La prima notte coincide per caso nel solo campione 950, la seconda in 50.
+    let prima = file(1, 1, 0..951).replace(&riga(950, mv(1, 950)), &riga(950, mv(2, 950)));
+    let prima = letto("EMG000.CSV", &prima);
+    let seconda = letto("EMG001.CSV", &file(2, 1, 0..1000));
+    let ripresa = letto("EMG002.CSV", &file(2, 1, 950..1300));
+    let lunghezze =
+        |a: Vec<Accensione>| -> Vec<usize> { a.iter().map(|a| a.campioni.len()).collect() };
+    assert_eq!(
+        lunghezze(ricomponi(&[&prima, &seconda, &ripresa])),
+        [951, 1300]
+    );
+    // A pari campioni identici vale quella senza campioni diversi.
+    let rovinata = file(2, 1, 0..1000).replace(&riga(960, mv(2, 960)), &riga(960, 1000));
+    let intera = file(2, 1, 0..1000).replace(&riga(960, mv(2, 960)), "");
+    let a = ricomponi(&[
+        &letto(
+            "EMG000.CSV",
+            &rovinata.replace(&riga(5, mv(2, 5)), &riga(5, 1000)),
+        ),
+        &letto("EMG001.CSV", &intera),
+        &ripresa,
+    ]);
+    assert_eq!(lunghezze(a), [1000, 1300]);
+}

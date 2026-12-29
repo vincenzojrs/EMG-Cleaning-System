@@ -1,5 +1,6 @@
 //! Lettura dei CSV del logger versione 2. I file si leggono soltanto.
 
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::io::BufRead;
 
@@ -221,22 +222,17 @@ fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
     for i in scrittura {
         let f = file[i];
         let trovato = avvio(f).and_then(|(da, causa)| {
-            let mut candidati = gruppi
+            gruppi
                 .iter()
                 .enumerate()
-                .filter(|(_, g)| avvio(file[g[0]]).is_some_and(|a| a.1 == causa));
-            // Causa e tempi non bastano: servono campioni ripetuti.
-            if da == 0 {
+                .filter(|(_, g)| avvio(file[g[0]]).is_some_and(|a| a.1 == causa))
+                // Causa e tempi non bastano: servono campioni ripetuti.
+                .filter_map(|(n, g)| Some((n, prova(file, g, f)?)))
                 // Errore nel primo blocco: anche il file nuovo riparte da zero, tutto uguale.
-                candidati
-                    .find(|(_, g)| prova(file, g, f) == Some(0))
-                    .map(|c| c.0)
-            } else {
-                candidati
-                    .filter_map(|(n, g)| Some((n, prova(file, g, f)?)))
-                    .min_by_key(|&(_, diversi)| diversi > 0)
-                    .map(|c| c.0)
-            }
+                .filter(|&(_, (_, diversi))| da > 0 || diversi == 0)
+                // Più campioni identici, poi meno diversi.
+                .min_by_key(|&(_, (uguali, diversi))| (Reverse(uguali), diversi))
+                .map(|c| c.0)
         });
         match trovato {
             Some(g) => gruppi[g].push(i),
@@ -248,12 +244,12 @@ fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
 }
 
 /// Se i campioni ripetuti provano che `f` continua l'accensione, quanti di quelli in comune
-/// sono diversi. Pochi diversi sono un file rovinato, la maggioranza un'altra accensione.
-fn prova(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> Option<usize> {
+/// sono identici e quanti diversi. Pochi diversi sono un file rovinato, la maggioranza un'altra accensione.
+fn prova(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> Option<(usize, usize)> {
     let gruppo = || gruppo.iter().map(|&j| &file[j].campioni);
     // La copia di un file è la stessa accensione, per quanto sia lunga.
     if !f.campioni.is_empty() && gruppo().any(|altri| *altri == f.campioni) {
-        return Some(0);
+        return Some((f.campioni.len(), 0));
     }
     let primo = gruppo()
         .filter_map(|a| a.first())
@@ -285,7 +281,7 @@ fn prova(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> Option<usize
             return None;
         }
     }
-    (uguali > 0 && diversi <= uguali).then_some(diversi)
+    (uguali > 0 && diversi <= uguali).then_some((uguali, diversi))
 }
 
 /// Ordine dei nomi: la lunghezza prima, così EMG1000 viene dopo EMG999.
