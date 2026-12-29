@@ -48,13 +48,13 @@ Gesti e tasti sono quelli di PolarPAP e Sleep Guardian e valgono uguali sui due 
 | Maiusc e trascinare | Sposta la vista senza cambiare durata |
 | Vista ingrandita | "Dalle ... alle ..." (con i secondi sotto i 10 minuti), "Indietro" e "Avanti" (80 per cento della vista), "Annulla zoom" (ultimi 50 ingrandimenti; gli spostamenti non contano) |
 | Passaggio del mouse | Linea con ora e valore, su entrambi i grafici |
-| Clic | Fissa il punto: ora e valore restano. "Annota" apre la nota a quell'ora |
-| Doppio clic | Apre una nota in quel punto (non durante la prova di massimo, né con una nota già aperta) |
+| Clic | Fissa il punto: ora e valore restano. "Annota" apre la nota a quell'ora. Con la nota aperta scrive invece l'ora nella nota |
+| Doppio clic | Apre una nota in quel punto (non durante la prova di massimo; con una nota già aperta non la riapre né la azzera) |
 | Esc | Libera il punto, poi torna alla notte intera. Non agisce nei campi né con un dialogo aperto |
 | Frecce | Sinistra e destra spostano la vista. Non nei campi |
 | Maiusc e frecce, Invio | Spostano il punto di 1/100 della vista (almeno 1 s); Invio sul grafico lo fissa, al centro se non c'è |
 | Inizio, Fine | Sul grafico, portano il punto ai bordi |
-| Nota aperta | Trascinare ne compila inizio e fine, a secondi interi |
+| Nota aperta | Un clic, o Invio sul grafico, scrive l'inizio e svuota la fine; trascinare compila inizio e fine. A secondi interi |
 | Prova di massimo aperta | Trascinare aggiunge un tratto; due clic o Invio restano |
 
 - Il valore è quello del campione più vicino all'ora del cursore, non della riga disegnata: nelle viste sopra i 30 secondi una colonna riunisce più campioni. In un buco, e nel normalizzato anche nei difetti, è "non disponibile".
@@ -106,7 +106,7 @@ I difetti e il riposo si ricalcolano a ogni apertura: la cartella di sessione e 
 
 ## Le note
 
-1. "Annota": l'ora di inizio è già quella del punto fissato sul grafico (senza punto, il centro della vista). Con il modulo aperto, trascinare su un grafico compila inizio e fine, e una fascia mostra il tratto. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
+1. "Annota": l'ora di inizio è già quella del punto fissato sul grafico (senza punto, il centro della vista). Con il modulo aperto, un clic su un grafico scrive l'inizio e svuota la fine, trascinare compila inizio e fine; sui grafici si vede il tratto o l'istante scelto. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
 2. Le ore si scrivono come `hh:mm:ss`, nel fuso della sessione, e devono cadere nella notte; la fine viene dopo l'inizio. Se un'ora c'è stata due volte (cambio d'ora, registrazione oltre 24 h) l'app chiede "La prima volta" o "La seconda volta". Un'ora saltata dal cambio d'ora si rifiuta. Modificando una nota, un'ora lasciata com'era non fa domande e resta quella al millisecondo: in una nota scritta da un altro programma le frazioni sotto il millisecondo si perdono e `segment` si svuota.
 3. Sui grafici un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. "Annota" sta accanto alle durate e il modulo sotto di loro.
 4. "Rimuovi" chiede conferma.
@@ -170,7 +170,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Non si cancellano né si rinominano sessioni; per guardare il segnale non si scrivono a mano le ore di un intervallo.
 - Per passare una nota dalla prima alla seconda volta della stessa ora va rimossa e ricreata. Di un'ora esistita più di due volte (oltre 48 h) si scelgono solo le prime due.
 - Note troppo vicine sul grafico: si scrive il numero della prima; in tabella ci sono tutte.
-- Trascinando gli orari di una nota dentro un'ora esistita due volte, l'app chiede quale al salvataggio. Con la nota aperta un clic fissa il punto ma non scrive l'ora.
+- Trascinando gli orari di una nota dentro un'ora esistita due volte, l'app chiede quale al salvataggio.
 - I gesti non hanno test automatici.
 - Le note vanno su una sessione per volta e non si annulla una rimozione.
 - La normalizzazione non è provata su strette massime vere. I valori possono superare il 100 % se i tratti scelti non sono i più forti.

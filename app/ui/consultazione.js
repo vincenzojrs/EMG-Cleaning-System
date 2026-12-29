@@ -7,7 +7,7 @@
 /* Ciò che gli strumenti della notte e i gesti chiedono al grafico. Gli strumenti vi mettono
    `bozza`, i tratti della prova in scelta (`null` se non si sta scegliendo), `primo`, l'inizio in
    attesa della fine, `scelta`, chiamata con ogni punto scelto per la prova, `apriNota`, `trascinato`, che si prende un
-   trascinamento, e `trascinata`, il tratto finito nella nota. */
+   clic o un trascinamento per la nota o la prova, e `trascinata`, ciò che è finito nella nota. */
 const vistaGrafico = {};
 
 (() => {
@@ -685,11 +685,18 @@ const vistaGrafico = {};
       selezione = tratto;
       disegnaSopra();
     },
+    /* Il clic: scegliendo la prova ne fa un estremo; con la nota aperta ne scrive l'ora, senza
+       fissare il punto; altrimenti fissa il punto. */
     scegli: (ms) => {
-      fissa(ms);
-      if (bozza()) vistaGrafico.scelta(scelto);
+      if (!grafico) return;
+      if (bozza()) {
+        fissa(ms);
+        vistaGrafico.scelta(scelto);
+      } else if (!vistaGrafico.trascinato?.(ms, null, grafico.a_ms)) {
+        fissa(ms);
+      }
     },
-    /* Invio: fissa il punto, al centro se non c'è; scegliendo la prova ne fa un estremo. */
+    /* Invio: come il clic sul punto fissato, o al centro se non c'è. */
     invio: () => vistaGrafico.scegli(punto()),
     /* Maiusc e frecce: 1/100 della vista, almeno 1 s, senza uscirne. */
     passo: (verso) => fissa(punto() + verso * Math.max(1000, Math.round(durata() / 100))),

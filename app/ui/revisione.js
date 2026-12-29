@@ -40,17 +40,18 @@
     vistaGrafico.aggiorna();
   }
 
-  /* Gli orari trascinati, a secondi interi, senza superare `limite`, la fine della vista. */
+  /* Gli orari scelti sui grafici, a secondi interi, senza superare `limite`, la fine della vista.
+     `a` è `null` per un clic: un istante. */
   function orari(da, a, limite) {
-    const ultimo = Math.floor(limite / 1000);
+    const ultimo = Math.floor((limite - 1) / 1000);
     const inizio = Math.min(ultimo, Math.floor(da / 1000));
-    const fine = Math.min(ultimo, Math.ceil(a / 1000));
+    const fine = a === null ? inizio : Math.min(Math.floor(limite / 1000), Math.ceil(a / 1000));
     $("nota-inizio").value = vistaGrafico.orario(inizio * 1000);
     $("nota-fine").value = fine > inizio ? vistaGrafico.orario(fine * 1000) : "";
     quale = {};
     $("nota-doppia").hidden = true;
     errore(null);
-    segna(fine > inizio ? [inizio * 1000, fine * 1000] : null);
+    segna([inizio * 1000, fine * 1000]);
   }
 
   function chiudiModulo() {
@@ -322,7 +323,8 @@
   };
 
   vistaGrafico.trascinata = () => trascinata;
-  /* Vero se il trascinamento è della prova o della nota; l'inizio in attesa della fine resta. */
+  /* Vero se il clic (`a` nullo) o il trascinamento è della nota o della prova. I clic della prova
+     passano da `scelta`; trascinando, l'inizio in attesa della fine resta. */
   vistaGrafico.trascinato = (da, a, limite) => {
     if (bozza !== null) {
       if (!attesa) {

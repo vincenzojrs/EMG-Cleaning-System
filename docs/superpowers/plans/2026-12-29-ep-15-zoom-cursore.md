@@ -17,13 +17,13 @@ Regola del proprietario: EMGPAP, PolarPAP e Sleep Guardian devono restare una fa
 | Maiusc e trascinare | Sposta la vista senza cambiare durata |
 | Vista ingrandita | "Dalle ... alle ...", "Indietro", "Avanti" (80 per cento della vista, come le altre due), "Annulla zoom" (ultimi 50 ingrandimenti; gli spostamenti non contano) |
 | Passaggio del mouse | Linea con ora e valore, su entrambi i grafici |
-| Clic | Fissa il punto: ora e valore restano. "Annota" apre la nota a quell'ora |
+| Clic | Fissa il punto: ora e valore restano. "Annota" apre la nota a quell'ora. Con la nota aperta vale la riga "Nota aperta" |
 | Doppio clic | Apre una nota in quel punto (non durante la prova di massimo) |
 | Esc | Libera il punto, poi torna alla notte intera. Non agisce nei campi né con un dialogo aperto |
 | Frecce | Sinistra e destra spostano la vista, come le altre due. Non nei campi |
 | Maiusc e frecce, Invio | Come PolarPAP: spostano il punto di 1/100 della vista (almeno 1 s, nella vista); Invio sul grafico lo fissa, al centro se non c'è |
 | Inizio, Fine | Portano il punto ai bordi, come oggi |
-| Nota aperta | Trascinare ne compila inizio e fine, a secondi interi |
+| Nota aperta | Un clic, o Invio sul grafico, scrive l'inizio e svuota la fine, senza fissare il punto; trascinare compila inizio e fine. A secondi interi. Il doppio clic non la riapre né la azzera (approvato dal proprietario il 29/12/2026) |
 | Prova di massimo aperta | Trascinare aggiunge un tratto; due clic o Invio restano |
 | Originale e normalizzato | Stessi gesti e tastiera su entrambi |
 
@@ -85,7 +85,7 @@ I gesti non hanno test automatici: si prova l'app con la notte sintetica (`gener
 | Punto da tastiera | Maiusc e frecce, Invio | Non c'è, scelta aperta (SleepGuardian#78) | Come PolarPAP |
 | "Indietro" e "Avanti" | 80 per cento | 80 per cento | Uguale |
 | Valore al cursore | Campione letto | Campione letto | Uguale |
-| Nota aperta, trascinare ne sceglie gli orari | Sì | Sì | Uguale |
+| Nota aperta, clic e trascinare ne scelgono gli orari | Sì | Sì | Uguale |
 
 La prova di massimo esiste solo qui: trascinare aggiunge un tratto, come per la nota, e restano i due clic.
 
