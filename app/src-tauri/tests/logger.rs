@@ -547,3 +547,38 @@ fn evento_con_il_commento_rovinato_contato() {
     assert_eq!(letto.scartate, 1);
     assert_eq!(letto.campioni.len(), 3);
 }
+
+#[test]
+fn oltre_230_campioni_in_comune_non_e_una_riscrittura() {
+    let quante = |a: String, b: String| {
+        ricomponi(&[&letto("EMG000.CSV", &a), &letto("EMG001.CSV", &b)]).len()
+    };
+    // In 2048 byte non stanno più di 230 righe.
+    let primo = file(1, 1, 0..1000);
+    assert_eq!(quante(primo.clone(), file(1, 1, 770..1200)), 1);
+    assert_eq!(quante(primo, file(1, 1, 769..1200)), 2);
+    // Anche quando il file nuovo riparte da zero.
+    assert_eq!(quante(file(1, 1, 0..230), file(1, 1, 0..600)), 1);
+    assert_eq!(quante(file(1, 1, 0..231), file(1, 1, 0..600)), 2);
+}
+
+#[test]
+fn errori_ripetuti_nel_primo_blocco_contano_ogni_campione_una_volta() {
+    let file = [
+        letto("EMG000.CSV", &file(1, 1, 0..140)),
+        letto("EMG001.CSV", &file(1, 1, 0..150)),
+        letto("EMG002.CSV", &file(1, 1, 0..600)),
+    ];
+    let a = una(&[&file[0], &file[1], &file[2]]);
+    assert_eq!(a.campioni.len(), 600);
+}
+
+#[test]
+fn la_copia_di_un_file_si_unisce_anche_se_lunga() {
+    for inizio in [0, 5000] {
+        let primo = letto("EMG000.CSV", &file(1, 1, inizio..inizio + 1000));
+        let copia = letto("EMG001.CSV", &file(1, 1, inizio..inizio + 1000));
+        let a = una(&[&primo, &copia]);
+        assert_eq!((a.campioni.len(), a.doppioni_identici), (1000, 1000));
+    }
+}

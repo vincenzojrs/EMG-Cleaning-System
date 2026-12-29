@@ -27,6 +27,8 @@ pub struct FileLogger {
 
 const COLONNE: &str = "campione,tempo_ms,mV";
 const PERIODO_MS: i64 = 10;
+/// Il logger riscrive al massimo un blocco di 2048 byte: non più di tante righe.
+const RIGHE_RISCRITTE: usize = 230;
 /// Due volte il buffer del logger (4096 campioni).
 const MARGINE_ORA: u32 = 2 * 4096;
 
@@ -225,17 +227,14 @@ fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
                 .filter(|(_, g)| avvio(file[g[0]]).is_some_and(|a| a.1 == causa));
             // Causa e tempi non bastano: servono campioni ripetuti.
             if da == 0 {
-                // Errore nel primo blocco: anche il file nuovo riparte da zero.
-                candidati.find(|(_, g)| ripete(file, g, f)).map(|c| c.0)
+                // Errore nel primo blocco: anche il file nuovo riparte da zero, tutto uguale.
+                candidati
+                    .find(|(_, g)| prova(file, g, f) == Some(0))
+                    .map(|c| c.0)
             } else {
                 candidati
-                    // Pochi campioni diversi sono un file rovinato, la maggioranza un'altra
-                    // accensione.
-                    .filter(|(_, g)| {
-                        let (uguali, diversi) = confronto(file, g, f);
-                        uguali > 0 && diversi <= uguali
-                    })
-                    .min_by_key(|(_, g)| !ripete(file, g, f))
+                    .filter_map(|(n, g)| Some((n, prova(file, g, f)?)))
+                    .min_by_key(|&(_, diversi)| diversi > 0)
                     .map(|c| c.0)
             }
         });
@@ -248,29 +247,39 @@ fn accensioni(file: &[&FileLogger]) -> Vec<Vec<usize>> {
     gruppi
 }
 
-/// `f` ha campioni in comune con l'accensione, tutti identici.
-fn ripete(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> bool {
-    let (uguali, diversi) = confronto(file, gruppo, f);
-    uguali > 0 && diversi == 0
-}
-
-/// Quanti campioni di `f` con un indice già presente nell'accensione sono uguali e quanti no.
-fn confronto(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> (usize, usize) {
+/// Se i campioni ripetuti provano che `f` continua l'accensione, quanti di quelli in comune
+/// sono diversi. Pochi diversi sono un file rovinato, la maggioranza un'altra accensione.
+fn prova(file: &[&FileLogger], gruppo: &[usize], f: &FileLogger) -> Option<usize> {
+    let gruppo = || gruppo.iter().map(|&j| &file[j].campioni);
+    // La copia di un file è la stessa accensione, per quanto sia lunga.
+    if !f.campioni.is_empty() && gruppo().any(|altri| *altri == f.campioni) {
+        return Some(0);
+    }
+    let primo = gruppo().filter_map(|a| a.first()).map(|c| c.campione).min()?;
+    let ultimo = gruppo().filter_map(|a| a.last()).map(|c| c.campione).max()?;
+    let inizio = f.campioni.partition_point(|c| c.campione < primo);
     let (mut uguali, mut diversi) = (0, 0);
-    for &j in gruppo {
-        let altri = &file[j].campioni;
-        let fine = altri.last().map_or(0, |c| c.campione);
-        for c in f.campioni.iter().take_while(|c| c.campione <= fine) {
+    for c in f.campioni[inizio..]
+        .iter()
+        .take_while(|c| c.campione <= ultimo)
+    {
+        let mut uguale = None;
+        for altri in gruppo() {
             if let Ok(k) = altri.binary_search_by_key(&c.campione, |a| a.campione) {
-                if altri[k] == *c {
-                    uguali += 1;
-                } else {
-                    diversi += 1;
-                }
+                uguale = Some(uguale == Some(true) || altri[k] == *c);
             }
         }
+        match uguale {
+            Some(true) => uguali += 1,
+            Some(false) => diversi += 1,
+            None => {}
+        }
+        // Ci si ferma appena l'esito non può più cambiare.
+        if uguali + diversi > RIGHE_RISCRITTE || diversi > RIGHE_RISCRITTE / 2 {
+            return None;
+        }
     }
-    (uguali, diversi)
+    (uguali > 0 && diversi <= uguali).then_some(diversi)
 }
 
 /// Ordine dei nomi: la lunghezza prima, così EMG1000 viene dopo EMG999.
