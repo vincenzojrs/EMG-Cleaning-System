@@ -3,7 +3,7 @@
 
 use emgpap::cartella;
 use emgpap::consultazione::{
-    Ampiezza, Consultazione, Dati, Elenco, Grafico, ProvaSalvata, Rifiuto, Voci,
+    Consultazione, Dati, Elenco, Grafico, ProvaSalvata, Rifiuto, Valore, Voci,
 };
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
 use jiff::{tz::TimeZone, Timestamp};
@@ -164,11 +164,15 @@ fn riapri_creata(handle: AppHandle, scelta: Scelta) -> Stato {
 #[tauri::command(async)]
 fn grafico(
     handle: AppHandle,
-    ampiezza: Ampiezza,
-    centro_ms: Option<i64>,
+    finestra: Option<(i64, i64)>,
     colonne: usize,
 ) -> Result<Grafico, String> {
-    consultazione(&handle).grafico(ampiezza, centro_ms, colonne)
+    consultazione(&handle).grafico(finestra, colonne)
+}
+
+#[tauri::command(async)]
+fn valore(handle: AppHandle, ms: i64) -> Result<Option<Valore>, String> {
+    consultazione(&handle).valore(ms)
 }
 
 #[tauri::command(async)]
@@ -235,6 +239,7 @@ fn main() {
             apri,
             riapri_creata,
             grafico,
+            valore,
             voci,
             dati,
             prova,

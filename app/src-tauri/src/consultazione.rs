@@ -9,11 +9,15 @@ use crate::sessione::{self, Letta, Origine, Prova, Sessione};
 use jiff::civil::Time;
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ZonedDateTime};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-const DIECI_MINUTI_MS: i64 = 600_000;
-const DIECI_SECONDI_MS: i64 = 10_000;
+/// La vista più stretta; una notte più corta si vede solo intera.
+const MINIMA_MS: u64 = 10_000;
+/// Fino a questa durata nessun campione si unisce a un altro.
+const DETTAGLIO_MS: i64 = 30_000;
+/// Sotto questa durata gli estremi di una vista ingrandita si scrivono con i secondi.
+const SENZA_SECONDI_MS: i64 = 600_000;
 const PERIODO_MS: i64 = 10;
 /// Oltre questo tempo tra due campioni c'è un buco.
 const BUCO_MS: i64 = 15;
@@ -50,14 +54,6 @@ pub struct Aperta {
     pub apertura: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Ampiezza {
-    Notte,
-    Minuti,
-    Secondi,
-}
-
 #[derive(Debug, Serialize)]
 pub struct Tacca {
     pub ms: i64,
@@ -66,15 +62,13 @@ pub struct Tacca {
 
 #[derive(Debug, Serialize)]
 pub struct Grafico {
-    /// Quella disegnata: una più lunga della notte diventa la notte intera.
-    pub ampiezza: Ampiezza,
     pub da_ms: i64,
     pub a_ms: i64,
-    /// Il centro da chiedere per spostarsi di mezza schermata; assente al bordo.
-    pub indietro: Option<i64>,
-    pub avanti: Option<i64>,
-    pub dieci_minuti: bool,
-    pub dieci_secondi: bool,
+    /// La finestra da chiedere per spostarsi dell'80 per cento; assente al bordo.
+    pub indietro: Option<(i64, i64)>,
+    pub avanti: Option<(i64, i64)>,
+    /// La durata della notte intera.
+    pub notte_ms: i64,
     pub vedi: String,
     pub buchi: Option<String>,
     /// Il fuso in cui la pagina scrive l'ora del punto; assente vale quello del computer.
@@ -92,6 +86,14 @@ pub struct Grafico {
     /// Punti `[ms, mV]` del riposo, dove la curva ha campioni.
     pub riposo: Vec<[f64; 2]>,
     pub normalizzato: Normalizzato,
+}
+
+/// Il campione sotto il cursore.
+#[derive(Debug, Serialize)]
+pub struct Valore {
+    pub mv: i16,
+    /// Come nel secondo grafico; assente nei difetti e senza riposo.
+    pub normalizzato: Option<f64>,
 }
 
 /// Il secondo grafico, sullo stesso intervallo del primo.
@@ -1062,39 +1064,52 @@ impl Consultazione {
         Ok(())
     }
 
-    /// L'intervallo sta attorno a `centro_ms` e dentro la notte.
-    pub fn grafico(
-        &self,
-        ampiezza: Ampiezza,
-        centro_ms: Option<i64>,
-        colonne: usize,
-    ) -> Result<Grafico, String> {
+    /// Il campione più vicino a `ms`; in un buco o fuori dalla registrazione non ce n'è.
+    pub fn valore(&self, ms: i64) -> Result<Option<Valore>, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        let punti = &notte.punti;
+        let dopo = punti.partition_point(|p| p.ms < ms);
+        let vicino = [dopo.checked_sub(1), Some(dopo)]
+            .into_iter()
+            .flatten()
+            .filter_map(|i| Some((i, punti.get(i)?)))
+            .min_by_key(|(_, p)| p.ms.abs_diff(ms));
+        let buco = notte.buchi.iter().any(|&(da, a)| (da..a).contains(&ms));
+        let prima = punti.first().is_some_and(|p| ms < p.ms);
+        Ok(vicino
+            .filter(|(_, p)| !buco && !prima && p.ms.abs_diff(ms) < PERIODO_MS as u64)
+            .map(|(i, p)| Valore {
+                mv: p.mv,
+                normalizzato: notte.corretti[i].map(|c| f64::from(c) / notte.metodo.1),
+            }))
+    }
+
+    /// `finestra` sono gli estremi chiesti, in qualsiasi ordine (`None`: la notte intera).
+    /// Ciò che si disegna resta dentro la notte e dura almeno 10 secondi.
+    pub fn grafico(&self, finestra: Option<(i64, i64)>, colonne: usize) -> Result<Grafico, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         let (inizio, fine) = (notte.da_ms, notte.a_ms);
         let tutta = fine - inizio;
-        let larga = match ampiezza {
-            Ampiezza::Notte => None,
-            Ampiezza::Minuti => Some(DIECI_MINUTI_MS),
-            Ampiezza::Secondi => Some(DIECI_SECONDI_MS),
-        }
-        .filter(|&larga| larga <= tutta);
-        let ampiezza = larga.map_or(Ampiezza::Notte, |_| ampiezza);
-        let larga = larga.unwrap_or(tutta);
-        let centro = centro_ms.unwrap_or(inizio + tutta / 2);
-        let da = centro.saturating_sub(larga / 2).clamp(inizio, fine - larga);
+        let (da, larga) = finestra.map_or((inizio, tutta), |(uno, altro)| {
+            let larga = uno.abs_diff(altro).max(MINIMA_MS).min(tutta as u64) as i64;
+            (uno.min(altro).clamp(inizio, fine - larga), larga)
+        });
         let a = da + larga;
+        // L'80 per cento della vista, senza uscire dalla notte.
+        let passo = larga * 4 / 5;
+        let spostata = |da: i64| (da, da + larga);
         let primo = notte.punti.partition_point(|p| p.ms < da);
         let dopo = notte.punti.partition_point(|p| p.ms < a);
         let punti = &notte.punti[primo..dopo];
-        // A 10 secondi una colonna per millisecondo: nessun campione si unisce a un altro.
-        let colonne = if ampiezza == Ampiezza::Secondi {
+        // Una colonna per millisecondo: nessun campione si unisce a un altro.
+        let colonne = if larga <= DETTAGLIO_MS {
             larga
         } else {
             colonne.clamp(100, 4000) as i64
         };
         let fuso = &notte.fuso;
         let ora = |ms| {
-            let formato = if ampiezza == Ampiezza::Secondi {
+            let formato = if larga < tutta.min(SENZA_SECONDI_MS) {
                 "%H:%M:%S"
             } else {
                 "%H:%M"
@@ -1117,13 +1132,11 @@ impl Consultazione {
             .filter(move |(_, &buono)| buono || tutti)
             .map(|(p, _)| i32::from(p.mv));
         Ok(Grafico {
-            ampiezza,
             da_ms: da,
             a_ms: a,
-            indietro: (da > inizio).then_some(da),
-            avanti: (a < fine).then_some(da + larga),
-            dieci_minuti: tutta >= DIECI_MINUTI_MS,
-            dieci_secondi: tutta >= DIECI_SECONDI_MS,
+            indietro: (da > inizio).then(|| spostata((da - passo).max(inizio))),
+            avanti: (a < fine).then(|| spostata((da + passo).min(fine - larga))),
+            notte_ms: tutta,
             vedi: format!("Stai vedendo: dalle {} alle {}.", ora(da), ora(a)),
             buchi: testo_buchi(&notte.buchi, da, a),
             fuso: notte.nome_fuso.clone(),

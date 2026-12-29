@@ -1,7 +1,7 @@
 // La consultazione, su cartelle temporanee create come quelle vere e dati sintetici.
 mod sintetico;
 
-use emgpap::consultazione::{Ampiezza, Campo, Consultazione, Genere, Grafico, Note, Rifiuto, Voce};
+use emgpap::consultazione::{Campo, Consultazione, Genere, Grafico, Note, Rifiuto, Voce};
 use emgpap::importazione::Quale;
 use emgpap::sessione::{crea, impronta, Accensione, Esito, Originale, Origine, Sessione};
 use jiff::tz::TimeZone;
@@ -14,6 +14,17 @@ const INIZIO: i64 = 1_768_499_970_000;
 
 /// Un'accensione: i suoi file e l'ora del primo campione.
 type Gruppo = (Vec<(String, String)>, i64);
+
+type Finestra = Option<(i64, i64)>;
+
+const MINUTI: i64 = 600_000;
+const SECONDI: i64 = 10_000;
+
+/// La finestra larga `larga` attorno a `centro`.
+fn attorno(centro: i64, larga: i64) -> Finestra {
+    let da = centro.saturating_sub(larga / 2).min(i64::MAX - larga);
+    Some((da, da + larga))
+}
 
 fn roma() -> Consultazione {
     Consultazione::new(TimeZone::get("Europe/Rome").unwrap())
@@ -179,9 +190,9 @@ fn aprendo_la_notte_si_leggono_soltanto_gli_originali() {
     let prima = leggi();
     let mut c = roma();
     assert!(c.aperta().is_none());
-    assert!(c.grafico(Ampiezza::Notte, None, 1000).is_err());
+    assert!(c.grafico(None, 1000).is_err());
     c.apri(&sessioni, &nome).unwrap();
-    c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    c.grafico(None, 1000).unwrap();
     assert_eq!(leggi(), prima);
     let a = c.aperta().unwrap();
     assert_eq!(
@@ -193,31 +204,31 @@ fn aprendo_la_notte_si_leggono_soltanto_gli_originali() {
     assert!(c.apri(&sessioni, "../sessioni").is_err());
     assert_eq!(c.aperta().unwrap().durata, "43 min");
     c.chiudi();
-    assert!(c.aperta().is_none() && c.grafico(Ampiezza::Notte, None, 1000).is_err());
+    assert!(c.aperta().is_none() && c.grafico(None, 1000).is_err());
 }
 
 #[test]
 fn le_tre_ampiezze_stanno_dentro_la_notte() {
     let c = aperta("cons_ampiezze", &la_notte());
-    let tutta = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let tutta = c.grafico(None, 1000).unwrap();
     assert_eq!((tutta.da_ms, tutta.a_ms), (INIZIO, INIZIO + 2_630_000));
     assert_eq!((tutta.indietro, tutta.avanti), (None, None));
-    assert!(tutta.dieci_minuti && tutta.dieci_secondi);
+    assert_eq!(tutta.notte_ms, 2_630_000);
     assert_eq!(tutta.vedi, "Stai vedendo: dalle 18:59 alle 19:43.");
     assert_eq!(tutta.fuso.as_deref(), Some("Europe/Rome"));
 
-    let centro = Some(INIZIO + 900_000);
-    let dieci = c.grafico(Ampiezza::Minuti, centro, 1000).unwrap();
+    let centro = INIZIO + 900_000;
+    let dieci = c.grafico(attorno(centro, MINUTI), 1000).unwrap();
     assert_eq!(
         (dieci.da_ms, dieci.a_ms),
         (INIZIO + 600_000, INIZIO + 1_200_000)
     );
     assert_eq!(dieci.vedi, "Stai vedendo: dalle 19:09 alle 19:19.");
-    // Mezza schermata avanti e indietro.
-    assert_eq!(dieci.indietro, Some(INIZIO + 600_000));
-    assert_eq!(dieci.avanti, Some(INIZIO + 1_200_000));
+    // L'80 per cento della vista avanti e indietro.
+    assert_eq!(dieci.indietro, Some((INIZIO + 120_000, INIZIO + 720_000)));
+    assert_eq!(dieci.avanti, Some((INIZIO + 1_080_000, INIZIO + 1_680_000)));
 
-    let secondi = c.grafico(Ampiezza::Secondi, centro, 1000).unwrap();
+    let secondi = c.grafico(attorno(centro, SECONDI), 1000).unwrap();
     assert_eq!(
         (secondi.da_ms, secondi.a_ms),
         (INIZIO + 895_000, INIZIO + 905_000)
@@ -229,15 +240,15 @@ fn le_tre_ampiezze_stanno_dentro_la_notte() {
 #[test]
 fn ai_bordi_l_intervallo_si_ferma_e_i_comandi_si_spengono() {
     let c = aperta("cons_bordi", &la_notte());
-    let primo = c.grafico(Ampiezza::Minuti, Some(INIZIO), 1000).unwrap();
+    let primo = c.grafico(attorno(INIZIO, MINUTI), 1000).unwrap();
     assert_eq!((primo.da_ms, primo.indietro), (INIZIO, None));
-    let dopo = c.grafico(Ampiezza::Minuti, primo.avanti, 1000).unwrap();
-    assert_eq!(dopo.da_ms, INIZIO + 300_000);
-    let ultimo = c.grafico(Ampiezza::Minuti, Some(i64::MAX), 1000).unwrap();
+    let dopo = c.grafico(primo.avanti, 1000).unwrap();
+    assert_eq!(dopo.da_ms, INIZIO + 480_000);
+    let ultimo = c.grafico(attorno(i64::MAX, MINUTI), 1000).unwrap();
     assert_eq!((ultimo.a_ms, ultimo.avanti), (INIZIO + 2_630_000, None));
-    let prima = c.grafico(Ampiezza::Minuti, ultimo.indietro, 1000).unwrap();
-    assert_eq!(prima.a_ms, INIZIO + 2_330_000);
-    let presto = c.grafico(Ampiezza::Secondi, Some(i64::MIN), 1000).unwrap();
+    let prima = c.grafico(ultimo.indietro, 1000).unwrap();
+    assert_eq!(prima.a_ms, INIZIO + 2_150_000);
+    let presto = c.grafico(attorno(i64::MIN, SECONDI), 1000).unwrap();
     assert_eq!(presto.da_ms, INIZIO);
 }
 
@@ -247,10 +258,10 @@ fn una_notte_piu_corta_dell_ampiezza_spegne_il_pulsante() {
         "cons_corta",
         &[un_file("EMG000.CSV", file(1, 1, 0..6000), INIZIO)],
     );
-    let g = c.grafico(Ampiezza::Minuti, None, 1000).unwrap();
-    assert_eq!(g.ampiezza, Ampiezza::Notte);
+    let g = c.grafico(attorno(INIZIO + 30_000, MINUTI), 1000).unwrap();
     assert_eq!((g.da_ms, g.a_ms), (INIZIO, INIZIO + 60_000));
-    assert!(!g.dieci_minuti && g.dieci_secondi);
+    // La pagina spegne le durate più lunghe di questa.
+    assert_eq!(g.notte_ms, 60_000);
 }
 
 #[test]
@@ -261,11 +272,9 @@ fn una_notte_a_cavallo_del_cambio_d_ora() {
         "cons_legale",
         &[un_file("EMG000.CSV", file(1, 1, 0..6000), inizio)],
     );
-    let tutta = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let tutta = c.grafico(None, 1000).unwrap();
     assert_eq!(tutta.vedi, "Stai vedendo: dalle 02:59 alle 02:00.");
-    let g = c
-        .grafico(Ampiezza::Secondi, Some(inizio + 30_000), 1000)
-        .unwrap();
+    let g = c.grafico(attorno(inizio + 30_000, SECONDI), 1000).unwrap();
     assert_eq!(g.vedi, "Stai vedendo: dalle 02:59:55 alle 02:00:05.");
 }
 
@@ -276,7 +285,7 @@ fn un_fuso_non_riconosciuto_usa_quello_del_computer() {
     let nome = salva(&prova, "Marte/Base", Origine::Mac, &gruppi);
     let mut c = roma();
     c.apri(&prova.join("sessioni"), &nome).unwrap();
-    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let g = c.grafico(None, 1000).unwrap();
     assert_eq!(g.fuso, None);
     assert_eq!(g.vedi, "Stai vedendo: dalle 18:59 alle 19:00.");
 }
@@ -285,7 +294,7 @@ fn un_fuso_non_riconosciuto_usa_quello_del_computer() {
 fn i_buchi_separano_i_tratti_e_si_contano() {
     let c = aperta("cons_buchi", &la_notte());
     let secondo = c
-        .grafico(Ampiezza::Secondi, Some(INIZIO + 1_000_500), 1000)
+        .grafico(attorno(INIZIO + 1_000_500, SECONDI), 1000)
         .unwrap();
     assert_eq!(secondo.tratti.len(), 2);
     // Nessun campione inventato e nessuno zero.
@@ -295,7 +304,7 @@ fn i_buchi_separano_i_tratti_e_si_contano() {
         secondo.buchi.as_deref(),
         Some("1 tratto senza campioni in quello che vedi, 1 s in tutto.")
     );
-    let tutta = c.grafico(Ampiezza::Notte, None, 4000).unwrap();
+    let tutta = c.grafico(None, 4000).unwrap();
     assert_eq!(tutta.tratti.len(), 3);
     assert_eq!(
         tutta.buchi.as_deref(),
@@ -303,16 +312,14 @@ fn i_buchi_separano_i_tratti_e_si_contano() {
     );
     // Dentro il riavvio non c'è niente da disegnare.
     let vuoto = c
-        .grafico(Ampiezza::Secondi, Some(INIZIO + 1_900_000), 1000)
+        .grafico(attorno(INIZIO + 1_900_000, SECONDI), 1000)
         .unwrap();
     assert!(vuoto.tratti.is_empty() && vuoto.scala.is_empty());
     assert_eq!(
         vuoto.buchi.as_deref(),
         Some("1 tratto senza campioni in quello che vedi, 10 s in tutto.")
     );
-    let pieno = c
-        .grafico(Ampiezza::Secondi, Some(INIZIO + 500_000), 1000)
-        .unwrap();
+    let pieno = c.grafico(attorno(INIZIO + 500_000, SECONDI), 1000).unwrap();
     assert_eq!((pieno.tratti.len(), pieno.buchi), (1, None));
 }
 
@@ -320,9 +327,7 @@ fn i_buchi_separano_i_tratti_e_si_contano() {
 fn una_riga_scartata_lascia_un_buco() {
     let testo = valori([1380; 3000]).replace(&riga(1500, 1380), "1500,21000,x\n");
     let c = aperta("cons_scartata", &[un_file("EMG000.CSV", testo, INIZIO)]);
-    let g = c
-        .grafico(Ampiezza::Secondi, Some(INIZIO + 15_000), 1000)
-        .unwrap();
+    let g = c.grafico(attorno(INIZIO + 15_000, SECONDI), 1000).unwrap();
     assert_eq!(g.tratti.len(), 2);
     assert_eq!(
         g.buchi.as_deref(),
@@ -335,12 +340,10 @@ fn un_buco_dentro_una_colonna_non_spezza_la_linea() {
     let testo = intestazione(0, 1) + &righe(1, 0..5020) + &righe(1, 5070..10_000);
     let c = aperta("cons_colonna", &[un_file("EMG000.CSV", testo, INIZIO)]);
     // 100 colonne da 1 s: il mezzo secondo mancante sta tutto nella cinquantunesima.
-    let tutta = c.grafico(Ampiezza::Notte, None, 100).unwrap();
+    let tutta = c.grafico(None, 100).unwrap();
     assert_eq!((tutta.tratti.len(), punti(&tutta).len()), (1, 100));
     assert!(tutta.buchi.is_some());
-    let vicino = c
-        .grafico(Ampiezza::Secondi, Some(INIZIO + 50_000), 100)
-        .unwrap();
+    let vicino = c.grafico(attorno(INIZIO + 50_000, SECONDI), 100).unwrap();
     assert_eq!(vicino.tratti.len(), 2);
 }
 
@@ -348,16 +351,14 @@ fn un_buco_dentro_una_colonna_non_spezza_la_linea() {
 fn la_curva_ridotta_non_perde_lo_scatto() {
     let mv = (0..10_000).map(|i| if i == 4321 { 3000 } else { 1380 });
     let c = aperta("cons_scatto", &[un_file("EMG000.CSV", valori(mv), INIZIO)]);
-    let tutta = c.grafico(Ampiezza::Notte, None, 100).unwrap();
+    let tutta = c.grafico(None, 100).unwrap();
     assert_eq!(punti(&tutta).len(), 100);
     assert_eq!(
         punti(&tutta)[43],
         [(INIZIO + 43_000) as f64, 1380.0, 3000.0]
     );
     // A 10 secondi ci sono tutti i campioni, anche con poche colonne.
-    let vicino = c
-        .grafico(Ampiezza::Secondi, Some(INIZIO + 43_000), 100)
-        .unwrap();
+    let vicino = c.grafico(attorno(INIZIO + 43_000, SECONDI), 100).unwrap();
     assert_eq!(punti(&vicino).len(), 1000);
 }
 
@@ -365,13 +366,13 @@ fn la_curva_ridotta_non_perde_lo_scatto() {
 fn la_scala_ha_valori_tondi() {
     let mv = (0..6000).map(|i| 1000 + (i % 431) as i16);
     let c = aperta("cons_scala", &[un_file("EMG000.CSV", valori(mv), INIZIO)]);
-    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let g = c.grafico(None, 1000).unwrap();
     assert_eq!(g.scala, [1000, 1200, 1400, 1600]);
     let c = aperta(
         "cons_costante",
         &[un_file("EMG000.CSV", valori([1380; 6000]), INIZIO)],
     );
-    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let g = c.grafico(None, 1000).unwrap();
     assert_eq!(g.scala, [1379, 1380, 1381]);
 }
 
@@ -391,14 +392,12 @@ fn i_marcatori_hanno_la_loro_ora() {
             un_file("EMG001.CSV", secondo, INIZIO + 200_000),
         ],
     );
-    let tutta = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let tutta = c.grafico(None, 1000).unwrap();
     assert_eq!(
         tutta.marcatori,
         [INIZIO + 20_000, INIZIO + 50_500, INIZIO + 201_000]
     );
-    let vicino = c
-        .grafico(Ampiezza::Secondi, Some(INIZIO + 20_000), 1000)
-        .unwrap();
+    let vicino = c.grafico(attorno(INIZIO + 20_000, SECONDI), 1000).unwrap();
     assert_eq!(vicino.marcatori, [INIZIO + 20_000]);
 }
 
@@ -410,9 +409,9 @@ fn un_marcatore_oltre_i_campioni_letti_si_vede() {
         &[un_file("EMG000.CSV", testo, INIZIO)],
     );
     let attesi = [INIZIO + 60_000, INIZIO + 65_000];
-    let tutta = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let tutta = c.grafico(None, 1000).unwrap();
     assert_eq!(tutta.marcatori, attesi);
-    let fine = c.grafico(Ampiezza::Secondi, Some(i64::MAX), 1000).unwrap();
+    let fine = c.grafico(attorno(i64::MAX, SECONDI), 1000).unwrap();
     assert_eq!(fine.marcatori, attesi);
     // Prima del primo campione, allo stesso modo.
     let testo = intestazione(500, 1) + &evento("marcatore", 100, 0) + &righe(1, 500..6500);
@@ -420,7 +419,7 @@ fn un_marcatore_oltre_i_campioni_letti_si_vede() {
         "cons_marcatore_prima",
         &[un_file("EMG000.CSV", testo, INIZIO)],
     );
-    let tutta = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let tutta = c.grafico(None, 1000).unwrap();
     assert_eq!(
         (tutta.da_ms, tutta.marcatori),
         (INIZIO - 4000, vec![INIZIO - 4000])
@@ -435,7 +434,7 @@ fn un_marcatore_lontanissimo_non_allunga_la_notte() {
         "cons_marcatore_lontano",
         &[un_file("EMG000.CSV", testo, INIZIO)],
     );
-    let tutta = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let tutta = c.grafico(None, 1000).unwrap();
     assert_eq!((tutta.a_ms, tutta.marcatori), (INIZIO + 60_000, vec![]));
 }
 
@@ -498,11 +497,12 @@ fn otto_ore_in_consultazione() {
     let inizio = std::time::Instant::now();
     c.apri(&sessioni, &nome).unwrap();
     let apertura = inizio.elapsed();
-    let tempi: Vec<_> = [Ampiezza::Notte, Ampiezza::Minuti, Ampiezza::Secondi]
+    let meta = INIZIO + 14_400_000;
+    let tempi: Vec<_> = [None, attorno(meta, MINUTI), attorno(meta, SECONDI)]
         .into_iter()
-        .map(|ampiezza| {
+        .map(|finestra| {
             let inizio = std::time::Instant::now();
-            c.grafico(ampiezza, None, 1200).unwrap();
+            c.grafico(finestra, 1200).unwrap();
             inizio.elapsed()
         })
         .collect();
@@ -848,8 +848,8 @@ fn il_grafico_porta_le_note_in_vista() {
     let (mut c, dir) = con_le_note("note_grafico", None);
     scrivi(&mut c, None, "19:00:00", "19:03:00", "a").unwrap();
     scrivi(&mut c, None, "19:05:00", "", "b").unwrap();
-    let segni = |c: &Consultazione, ampiezza, centro| -> Vec<(String, i64, Option<i64>)> {
-        let g = c.grafico(ampiezza, centro, 1000).unwrap();
+    let segni = |c: &Consultazione, finestra: Finestra| -> Vec<(String, i64, Option<i64>)> {
+        let g = c.grafico(finestra, 1000).unwrap();
         g.note
             .into_iter()
             .map(|s| (s.n, s.da_ms - INIZIO, s.a_ms.map(|a| a - INIZIO)))
@@ -859,20 +859,14 @@ fn il_grafico_porta_le_note_in_vista() {
         ("N1".to_string(), 30_000, Some(210_000)),
         ("N2".to_string(), 330_000, None),
     ];
-    assert_eq!(segni(&c, Ampiezza::Notte, None), tutte);
+    assert_eq!(segni(&c, None), tutte);
     // A metà dell'intervallo si vede solo lui.
-    assert_eq!(
-        segni(&c, Ampiezza::Secondi, Some(INIZIO + 100_000)),
-        tutte[..1]
-    );
-    assert_eq!(
-        segni(&c, Ampiezza::Secondi, Some(INIZIO + 330_000)),
-        tutte[1..]
-    );
-    assert!(segni(&c, Ampiezza::Secondi, Some(INIZIO + 400_000)).is_empty());
+    assert_eq!(segni(&c, attorno(INIZIO + 100_000, SECONDI)), tutte[..1]);
+    assert_eq!(segni(&c, attorno(INIZIO + 330_000, SECONDI)), tutte[1..]);
+    assert!(segni(&c, attorno(INIZIO + 400_000, SECONDI)).is_empty());
     fs::write(dir.join("annotations.csv"), "rotto").unwrap();
     riapri(&mut c, &dir);
-    assert!(segni(&c, Ampiezza::Notte, None).is_empty());
+    assert!(segni(&c, None).is_empty());
     let errore = scrivi(&mut c, None, "19:00:00", "", "x").unwrap_err();
     assert!(errore.testo.contains("non si può leggere"), "{errore:?}");
 }
@@ -949,7 +943,7 @@ fn il_grafico_porta_i_difetti_in_vista_e_il_riposo() {
             .map(|d| (d.n.clone(), d.da_ms - INIZIO, d.a_ms.map(|a| a - INIZIO)))
             .collect()
     };
-    let tutta = c.grafico(Ampiezza::Notte, None, 100).unwrap();
+    let tutta = c.grafico(None, 100).unwrap();
     assert_eq!(
         in_vista(&tutta),
         [
@@ -963,17 +957,16 @@ fn il_grafico_porta_i_difetti_in_vista_e_il_riposo() {
     // I punti del riposo stanno dove la curva ha campioni: i buchi restano buchi.
     let ms: Vec<f64> = punti(&tutta).iter().map(|p| p[0]).collect();
     assert_eq!(tutta.riposo.iter().map(|p| p[0]).collect::<Vec<_>>(), ms);
-    let dentro = c
-        .grafico(Ampiezza::Secondi, Some(INIZIO + 75_000), 1000)
-        .unwrap();
+    let dentro = c.grafico(attorno(INIZIO + 75_000, SECONDI), 1000).unwrap();
     assert_eq!(in_vista(&dentro), [("D2".into(), 59_000, Some(91_000))]);
     assert_eq!(dentro.riposo.len(), 1000);
 }
 
 /// La scala dell'originale a 10 secondi attorno a `secondo`.
 fn scala_a(c: &Consultazione, secondo: i64) -> Vec<i32> {
-    let centro = Some(INIZIO + secondo * 1000);
-    c.grafico(Ampiezza::Secondi, centro, 1000).unwrap().scala
+    let centro = INIZIO + secondo * 1000;
+    let g = c.grafico(attorno(centro, SECONDI), 1000).unwrap();
+    g.scala
 }
 
 #[test]
@@ -981,7 +974,7 @@ fn un_tratto_staccato_non_alza_la_scala() {
     let c = aperta("cons_scala_staccato", &con_difetti());
     // A cavallo del distacco (da 59 s): i 2750 escono dal bordo.
     assert_eq!(scala_a(&c, 62), [1379, 1380, 1381]);
-    let tutta = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let tutta = c.grafico(None, 1000).unwrap();
     assert_eq!(tutta.scala, [1379, 1380, 1381]);
     assert!(punti(&tutta).iter().any(|p| p[2] == 2750.0));
 }
@@ -1005,14 +998,14 @@ fn saturazione_e_salto_isolato_restano_fuori_scala() {
         "cons_scala_fuori",
         &[un_file("EMG000.CSV", valori(mv), INIZIO)],
     );
-    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let g = c.grafico(None, 1000).unwrap();
     assert_eq!(g.scala, [1379, 1380, 1381]);
 }
 
 #[test]
 fn sul_grafico_il_distacco_ha_il_suo_nome() {
     let c = aperta("cons_nome_distacco", &con_difetti());
-    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let g = c.grafico(None, 1000).unwrap();
     let nomi: Vec<_> = g.difetti.iter().map(|d| d.nome).collect();
     assert_eq!(nomi, [None, Some("Elettrodi staccati"), None]);
     assert_eq!(g.normalizzato.metodo, "volte il riposo");
@@ -1153,7 +1146,7 @@ fn una_sessione_tutta_staccata_si_apre() {
         ("18:59:30", "1 min")
     );
     assert_eq!(righe[0].inizio_ms, INIZIO);
-    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let g = c.grafico(None, 1000).unwrap();
     assert_eq!(g.difetti[0].a_ms, Some(INIZIO + 60_000));
     assert!(g.riposo.is_empty() && !g.tratti.is_empty() && !g.scala.is_empty());
 }
@@ -1180,7 +1173,7 @@ fn i_difetti_non_toccano_i_file() {
     let mut c = roma();
     c.apri(&sessioni, &nome).unwrap();
     c.voci().unwrap();
-    c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    c.grafico(None, 1000).unwrap();
     assert_eq!(impronte(), prima);
 }
 
@@ -1229,8 +1222,8 @@ fn strette_aperte(nome: &str) -> (Consultazione, PathBuf) {
 
 /// Il valore normalizzato a `secondo` dall'inizio, se c'è.
 fn normalizzato(c: &Consultazione, secondo: i64) -> Option<f64> {
-    let centro = Some(INIZIO + secondo * 1000);
-    let g = c.grafico(Ampiezza::Secondi, centro, 1000).unwrap();
+    let centro = INIZIO + secondo * 1000;
+    let g = c.grafico(attorno(centro, SECONDI), 1000).unwrap();
     let punti = g.normalizzato.tratti.concat();
     let ms = (INIZIO + secondo * 1000) as f64;
     punti.iter().find(|p| p[0] == ms).map(|p| p[1])
@@ -1244,7 +1237,7 @@ const RIPOSO: &str = "Segnale normalizzato - metodo: volte il riposo";
 const MASSIMO: &str = "Segnale normalizzato - metodo: % del massimo volontario";
 
 fn titolo(c: &Consultazione) -> String {
-    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let g = c.grafico(None, 1000).unwrap();
     g.normalizzato.titolo
 }
 
@@ -1258,7 +1251,7 @@ fn senza_prova_si_vedono_le_volte_il_riposo() {
     assert_eq!(normalizzato(&c, 20), Some(100.0 / 3.0));
     // Elettrodi staccati: vuoto, non zero.
     assert_eq!(normalizzato(&c, 55), None);
-    let g = c.grafico(Ampiezza::Notte, None, 100).unwrap();
+    let g = c.grafico(None, 100).unwrap();
     let n = &g.normalizzato;
     assert_eq!((n.unita, n.vuoto.as_deref(), n.avviso), ("x", None, None));
     assert_eq!(n.scala, [0, 20, 40, 60, 80]);
@@ -1287,13 +1280,7 @@ fn con_la_prova_si_vede_la_percentuale_del_massimo() {
     c.salva_prova(&[due, uno]).unwrap();
     assert_eq!(normalizzato(&c, 20), Some(50.0));
     assert_eq!(c.prova().unwrap().tratti, [uno, due]);
-    assert_eq!(
-        c.grafico(Ampiezza::Notte, None, 1000)
-            .unwrap()
-            .normalizzato
-            .unita,
-        "%"
-    );
+    assert_eq!(c.grafico(None, 1000).unwrap().normalizzato.unita, "%");
     assert_eq!(colonna(&c, &dir), "% del massimo");
     // Riaprendo è uguale.
     let mut altra = roma();
@@ -1359,7 +1346,7 @@ fn un_tratto_salvato_che_non_vale_piu_si_ignora() {
     json["prova_massimo"] = serde_json::json!("rotto");
     fs::write(&file, json.to_string()).unwrap();
     riapri(&mut c, &dir);
-    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let g = c.grafico(None, 1000).unwrap();
     assert_eq!(g.normalizzato.titolo, RIPOSO);
     assert!(g.normalizzato.avviso.unwrap().contains("prova_massimo"));
     assert!(c.prova().unwrap().guasto.is_some());
@@ -1421,7 +1408,7 @@ fn senza_riposo_il_normalizzato_e_vuoto_e_dice_perche() {
     // 20 s: meno dei 30 s che servono al riposo.
     let gruppi = [un_file("EMG000.CSV", valori([1380; 2000]), INIZIO)];
     let c = aperta("norm_senza_riposo", &gruppi);
-    let g = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    let g = c.grafico(None, 1000).unwrap();
     assert!(g.normalizzato.tratti.is_empty() && g.normalizzato.scala.is_empty());
     assert!(g.normalizzato.vuoto.unwrap().contains("30 s"));
     assert_eq!(
@@ -1433,4 +1420,125 @@ fn senza_riposo_il_normalizzato_e_vuoto_e_dice_perche() {
         c.controlla_tratto(INIZIO, INIZIO + 5000).unwrap_err(),
         "Senza il riposo stimato non si può usare la prova: in nessun minuto ci sono almeno 30 s di segnale buono."
     );
+}
+
+/// Inizio e durata, dall'inizio della notte sintetica.
+fn vista(c: &Consultazione, finestra: Finestra) -> (i64, i64) {
+    let g = c.grafico(finestra, 1000).unwrap();
+    (g.da_ms - INIZIO, g.a_ms - g.da_ms)
+}
+
+#[test]
+fn la_finestra_chiesta_resta_dentro_la_notte() {
+    const TUTTA: (i64, i64) = (0, 2_630_000);
+    let c = aperta("cons_finestra", &la_notte());
+    let da = |uno: i64, altro: i64| vista(&c, Some((INIZIO + uno, INIZIO + altro)));
+    assert_eq!(vista(&c, None), TUTTA);
+    assert_eq!(da(100_000, 177_000), (100_000, 77_000));
+    // Sotto i 10 secondi diventa 10 secondi, dallo stesso inizio.
+    assert_eq!(da(100_000, 103_000), (100_000, 10_000));
+    assert_eq!(da(100_000, 100_000), (100_000, 10_000));
+    assert_eq!(da(-5_000, 9_000_000), TUTTA);
+    // Oltre un bordo si sposta dentro, con la stessa durata.
+    assert_eq!(da(-50_000, 10_000), (0, 60_000));
+    assert_eq!(da(2_600_000, 2_660_000), (2_570_000, 60_000));
+    assert_eq!(da(177_000, 100_000), (100_000, 77_000));
+    assert_eq!(vista(&c, Some((i64::MIN, i64::MAX))), TUTTA);
+    assert_eq!(vista(&c, Some((i64::MAX, i64::MIN))), TUTTA);
+    assert_eq!(
+        vista(&c, Some((i64::MAX - 5, i64::MAX))),
+        (2_620_000, 10_000)
+    );
+    assert_eq!(vista(&c, Some((i64::MIN, i64::MIN))), (0, 10_000));
+    // Una notte più corta di 10 secondi si vede solo intera.
+    let c = aperta(
+        "cons_finestra_corta",
+        &[un_file("EMG000.CSV", file(1, 1, 0..500), INIZIO)],
+    );
+    assert_eq!(
+        vista(&c, Some((INIZIO + 1_000, INIZIO + 2_000))),
+        (0, 5_000)
+    );
+}
+
+#[test]
+fn indietro_e_avanti_spostano_dell_80_per_cento() {
+    let c = aperta("cons_spostamento", &la_notte());
+    let in_vista = |finestra| {
+        let g = c.grafico(finestra, 1000).unwrap();
+        let da = |f: Finestra| f.map(|(da, a)| (da - INIZIO, a - INIZIO));
+        (da(g.indietro), da(g.avanti))
+    };
+    assert_eq!(in_vista(None), (None, None));
+    assert_eq!(
+        in_vista(Some((INIZIO + 100_000, INIZIO + 200_000))),
+        (Some((20_000, 120_000)), Some((180_000, 280_000)))
+    );
+    // Vicino ai bordi il passo si accorcia; sul bordo non c'è.
+    assert_eq!(
+        in_vista(Some((INIZIO + 30_000, INIZIO + 130_000))),
+        (Some((0, 100_000)), Some((110_000, 210_000)))
+    );
+    assert_eq!(
+        in_vista(Some((INIZIO, INIZIO + 100_000))),
+        (None, Some((80_000, 180_000)))
+    );
+    assert_eq!(
+        in_vista(Some((INIZIO + 2_530_000, INIZIO + 2_630_000))),
+        (Some((2_450_000, 2_550_000)), None)
+    );
+}
+
+#[test]
+fn fino_a_30_secondi_ci_sono_tutti_i_campioni() {
+    let c = aperta("cons_dettaglio", &la_notte());
+    let largo = |larga| c.grafico(Some((INIZIO, INIZIO + larga)), 100).unwrap();
+    assert_eq!(punti(&largo(30_000)).len(), 3000);
+    assert_eq!(punti(&largo(30_010)).len(), 100);
+    // Sotto i 10 minuti gli estremi hanno i secondi.
+    assert_eq!(
+        largo(599_000).vedi,
+        "Stai vedendo: dalle 18:59:30 alle 19:09:29."
+    );
+    assert_eq!(largo(600_000).vedi, "Stai vedendo: dalle 18:59 alle 19:09.");
+}
+
+#[test]
+fn il_valore_e_quello_del_campione_piu_vicino() {
+    let c = aperta("cons_valore", &con_difetti());
+    let valore = |ms: i64| c.valore(INIZIO + ms).unwrap();
+    let mv = |ms: i64| valore(ms).map(|v| v.mv);
+    // Il salto isolato sta a 20 s: il campione più vicino, senza medie.
+    assert_eq!(mv(20_000), Some(1700));
+    assert_eq!(mv(20_004), Some(1700));
+    assert_eq!(mv(20_006), Some(1380));
+    assert_eq!(mv(19_996), Some(1700));
+    // Il secondo da 100 a 101 s è perso, e fuori dalla notte non c'è niente.
+    for ms in [100_000, 100_500, 100_999, -1, 120_000, i64::MAX - INIZIO] {
+        assert_eq!(mv(ms), None, "{ms}");
+    }
+    assert_eq!(c.valore(i64::MIN).unwrap().map(|v| v.mv), None);
+    assert_eq!((mv(99_990), mv(101_000)), (Some(1380), Some(1380)));
+    // Il normalizzato è quello disegnato, e manca nei difetti.
+    assert_eq!(valore(10_000).unwrap().normalizzato, Some(0.0));
+    assert_eq!(valore(20_000).unwrap().normalizzato, None);
+    assert_eq!(valore(75_000).unwrap().normalizzato, None);
+    assert_eq!(mv(75_000), Some(2750));
+    assert!(roma().valore(INIZIO).is_err());
+}
+
+#[test]
+fn il_valore_coincide_con_la_curva_a_30_e_10_secondi() {
+    let c = aperta("cons_valore_curva", &con_strette());
+    for larga in [30_000, 10_000] {
+        let g = c.grafico(Some((INIZIO, INIZIO + larga)), 100).unwrap();
+        for p in punti(&g) {
+            let valore = c.valore(p[0] as i64).unwrap().unwrap();
+            assert_eq!(f64::from(valore.mv), p[1]);
+        }
+        for p in g.normalizzato.tratti.concat() {
+            let valore = c.valore(p[0] as i64).unwrap().unwrap();
+            assert_eq!(valore.normalizzato, Some(p[1]));
+        }
+    }
 }
