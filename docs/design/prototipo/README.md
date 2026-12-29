@@ -33,7 +33,7 @@ Le altre scelte approvate nel [README del wireframe](../wireframe/README.md) res
 
 - Trascinare su un grafico ingrandisce; con Maiusc sposta la vista. "Indietro" e "Avanti" spostano di mezza schermata.
 - Un clic fissa il punto: ora e valore restano fermi, e un pulsante propone di annotare lì. Il doppio clic apre una nota.
-- Esc libera il punto, poi torna alla notte intera. Le frecce spostano la vista.
+- Esc libera il punto, poi torna alla notte intera. Le frecce spostano il punto, come oggi: servono anche per scegliere da tastiera.
 - Con una nota aperta, trascinare ne sceglie gli orari. Con la prova di massimo aperta, trascinare aggiunge un tratto.
 - Nella revisione, dopo "Conferma" o "Scarta" si passa alla contrazione successiva ancora da rivedere.
 
@@ -50,8 +50,11 @@ Le altre scelte approvate nel [README del wireframe](../wireframe/README.md) res
 - `stile.css` serve solo a queste pagine: è una traccia, non sostituisce `app/ui/style.css`.
 - Provate a 1120 e a 900 px, la finestra minima di PolarPAP. A 900 px la struttura non cambia.
 - **I numeri dei grafici sono inventati e per i calcoli vale il piano di EP-08 (#8).** Qui "volte il riposo" vale 1 a riposo; nel piano di EP-08 vale 0 e l'unità è diversa.
+- **Per la disposizione dei grafici vale il prototipo**, anche dove EP-08 ha scelto altro: due riquadri separati invece di uno, e difetti, contrazioni e note segnati su entrambi i grafici. Restano "x" e "%" sull'asse.
 
 ## Da decidere nei ticket
 
+- EP-10: la colonna "Contrazioni" dell'elenco. Contare quelle da rivedere richiede di analizzare ogni notte; oggi l'elenco legge solo inizio e fine dei file.
+- EP-14: "Non disponibile" nella colonna "Normalizzazione". EP-08 guarda solo se la prova è salvata, quindi scriverebbe "volte il riposo" anche per una notte tutta staccata.
 - EP-10: che cosa vuol dire "soglia 3 volte il riposo" con l'unità di EP-08. Soglia e pausa qui sono valori di esempio.
 - Scelta della prova di massimo: qui si trascina, in EP-08 si usano due clic o Invio da tastiera. La via da tastiera deve restare comunque.
