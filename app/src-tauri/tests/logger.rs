@@ -281,3 +281,70 @@ fn file_spostato_a_mano_e_ricomposto() {
     assert_eq!(ricomposte(&[&ripresa, &altro]).len(), 2);
     assert_eq!(una(&[&ripresa, &primo]).campioni.len(), 600);
 }
+
+const ORA: i64 = 1_768_500_000_000;
+
+/// Inizio e scostamento di un'accensione con questi campioni e questi `ora_mac`.
+fn ora_di(campioni: &[std::ops::Range<u32>], ora_mac: &[(u32, i64)]) -> (Option<i64>, Option<i64>) {
+    let mut testo = intestazione(0, 1);
+    for &(campione, ora) in ora_mac {
+        testo += &evento("ora_mac", campione, ora);
+    }
+    for tratto in campioni {
+        testo += &righe(1, tratto.clone());
+    }
+    let file = letto("EMG000.CSV", &testo);
+    let a = una(&[&file]);
+    (a.inizio_ms, a.scostamento_ms)
+}
+
+#[test]
+fn ora_mac_assente_e_ripetuta() {
+    let tutti = [0..3000];
+    assert_eq!(ora_di(&tutti, &[]), (None, None));
+    assert_eq!(ora_di(&tutti, &[(1000, ORA)]), (Some(ORA - 10_000), None));
+    // Vale la prima; l'ultima dice solo di quanto si discosta.
+    let ripetute = [(2000, ORA + 9_000), (1000, ORA), (2500, ORA + 16_800)];
+    assert_eq!(ora_di(&tutti, &ripetute), (Some(ORA - 10_000), Some(1_800)));
+    assert_eq!(ora_di(&tutti, &[(1000, ORA), (2000, ORA + 9_500)]).1, Some(-500));
+}
+
+#[test]
+fn ora_mac_su_un_campione_che_manca() {
+    // Perso: vale il successivo (il 200), con 500 ms in più.
+    let con_buco = [0..100, 200..300];
+    assert_eq!(ora_di(&con_buco, &[(150, ORA)]), (Some(ORA - 1_500), None));
+    // Oltre l'ultimo: vale l'ultimo presente (il 99), con 510 ms in meno.
+    assert_eq!(ora_di(&[0..100], &[(150, ORA)]), (Some(ORA - 1_500), None));
+    assert_eq!(ora_di(&[], &[(150, ORA)]), (None, None));
+}
+
+#[test]
+fn ora_mac_nel_secondo_file_vale_per_l_accensione_e_non_per_il_riavvio() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let secondo = letto("EMG001.CSV", &(file(1, 1, 250..600) + &evento("ora_mac", 500, ORA)));
+    let riavvio = letto("EMG002.CSV", &file(2, 5, 0..300));
+    let a = ricomposte(&[&primo, &secondo, &riavvio]);
+    assert_eq!(a[0].inizio_ms, Some(ORA - 5_000));
+    assert_eq!(a[1].inizio_ms, None);
+}
+
+#[test]
+fn elettrodi_staccati_per_ore_e_cambio_ora_legale() {
+    // Due ore a 2750 mV a cavallo del cambio d'ora (25/10/2026, 01:00 UTC): nessun buco,
+    // nessun campione tolto.
+    const CAMBIO: i64 = 1_792_890_000_000;
+    let mut testo = intestazione(0, 1) + &evento("ora_mac", 0, CAMBIO - 3_600_000);
+    testo += &evento("segnale_perso", 0, 2750);
+    for i in 0..720_000 {
+        testo += &riga(i, 2750);
+    }
+    let file = letto("EMG000.CSV", &testo);
+    let a = una(&[&file]);
+    assert_eq!(a.campioni.len(), 720_000);
+    assert!(a.campioni.iter().all(|c| c.mv == 2750));
+    assert!(a.campioni.windows(2).all(|c| c[1].tempo_ms - c[0].tempo_ms == 10));
+    assert_eq!(a.inizio_ms, Some(CAMBIO - 3_600_000));
+    assert_eq!(a.eventi.iter().filter(|e| e.tipo == "segnale_perso").count(), 1);
+    assert!(a.avvisi.is_empty());
+}

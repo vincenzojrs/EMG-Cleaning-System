@@ -147,6 +147,10 @@ pub struct Accensione {
     pub campioni: Vec<Campione>,
     pub eventi: Vec<Evento>,
     pub causa: Option<u32>,
+    /// Ora Unix del primo campione, se il logger ha ricevuto quella del Mac.
+    pub inizio_ms: Option<i64>,
+    /// Di quanto l'ultima ora ricevuta si discosta dalla prima.
+    pub scostamento_ms: Option<i64>,
     pub doppioni_identici: usize,
     pub doppioni_diversi: usize,
     pub intervallo_diversi: Option<(u32, u32)>,
@@ -335,7 +339,17 @@ fn unisci(file: &[&FileLogger]) -> Accensione {
              vale il valore del file successivo."
         ));
     }
+    // Ogni `ora_mac` dice quando è iniziata l'accensione: vale la prima per indice campione.
+    let mut inizi = eventi
+        .iter()
+        .filter(|e| e.tipo == "ora_mac")
+        .filter_map(|e| inizio(&campioni, e.campione, ora(e)?));
+    let primo_inizio = inizi.next();
+    let scostamento = inizi.last().zip(primo_inizio).map(|(u, p)| u - p);
+
     Accensione {
+        inizio_ms: primo_inizio,
+        scostamento_ms: scostamento,
         campioni,
         eventi,
         causa: file.iter().find_map(|f| avvio(f)).map(|a| a.1),
@@ -344,4 +358,15 @@ fn unisci(file: &[&FileLogger]) -> Accensione {
         intervallo_diversi: intervallo,
         avvisi,
     }
+}
+
+/// Ora del primo campione, sapendo che il campione `indice` è delle `ora_ms`. Se quel campione
+/// manca vale il successivo, altrimenti l'ultimo, corretto di 10 ms per campione (ADR 0004).
+fn inizio(campioni: &[Campione], indice: u32, ora_ms: i64) -> Option<i64> {
+    let k = campioni.partition_point(|c| c.campione < indice);
+    let usato = campioni.get(k).or(campioni.last())?;
+    let primo = campioni.first()?;
+    let mancanti = i64::from(usato.campione) - i64::from(indice);
+    let dal_primo = i64::from(usato.tempo_ms) - i64::from(primo.tempo_ms);
+    Some(ora_ms + mancanti * PERIODO_MS - dal_primo)
 }
