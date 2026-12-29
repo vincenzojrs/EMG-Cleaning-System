@@ -349,6 +349,18 @@ fn unisci(file: &[&FileLogger]) -> Accensione {
             ));
         }
     }
+    // I file sono in ordine di scrittura: senza un campione ripetuto l'unione è solo coerenza
+    // di causa e tempi.
+    let indici: Vec<usize> = (0..file.len()).collect();
+    for (i, f) in file.iter().enumerate().skip(1) {
+        if confronto(file, &indici[..i], f).0 == 0 {
+            avvisi.push(format!(
+                "{}: nessun campione ripetuto identico, l'unione è dedotta dai tempi e va \
+                 controllata.",
+                f.nome
+            ));
+        }
+    }
     if let Some((da, a)) = intervallo {
         avvisi.push(format!(
             "{diversi} campioni doppi hanno valori diversi (dal campione {da} al {a}): \

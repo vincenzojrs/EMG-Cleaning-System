@@ -482,3 +482,15 @@ fn ripresa_con_campioni_in_maggioranza_diversi_non_si_unisce() {
     assert_eq!((a[0].campioni.len(), a[1].campioni.len()), (2050, 2000));
     assert_eq!(a[0].doppioni_diversi + a[1].doppioni_diversi, 0);
 }
+
+#[test]
+fn unione_senza_campioni_ripetuti_avvisa_che_e_dedotta() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let dopo_un_buco = letto("EMG001.CSV", &file(1, 1, 1000..1300));
+    let a = una(&[&primo, &dopo_un_buco]);
+    assert_eq!(a.avvisi.len(), 1, "{:?}", a.avvisi);
+    assert!(a.avvisi[0].contains("EMG001.CSV") && a.avvisi[0].contains("dedotta"));
+    // Con un campione ripetuto identico l'unione è provata.
+    let ripresa = letto("EMG001.CSV", &file(1, 1, 299..600));
+    assert!(una(&[&primo, &ripresa]).avvisi.is_empty());
+}
