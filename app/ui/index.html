@@ -123,7 +123,14 @@
         <p class="ap-avviso" id="note-guasto" role="status" hidden></p>
         <p class="ap-avviso" id="norm-avviso" role="status" hidden></p>
         <p class="ap-avviso" id="senza-riposo" role="status" hidden></p>
+        <p class="ap-avviso" id="decisioni-guasto" role="status" hidden></p>
+        <p class="ap-avviso" id="regola-guasto" role="status" hidden></p>
+        <button type="button" class="ap-btn ap-btn--contesto" id="rivedi-apri" hidden></button>
         <div class="ap-scheda">
+          <dl class="dati">
+            <div><dt>Contrazioni confermate</dt><dd id="notte-confermate"></dd></div>
+            <div><dt>Contrazioni da rivedere</dt><dd id="notte-da-rivedere"></dd></div>
+          </dl>
           <dl class="dati">
             <div><dt>Durata</dt><dd id="notte-durata"></dd></div>
             <div><dt>Difetti</dt><dd id="notte-difetti"></dd></div>
@@ -153,18 +160,48 @@
           </div>
         </details>
 
+        <details class="ap-scheda" id="regola">
+          <summary><h2 class="ap-sezione">Regola delle contrazioni</h2> <span class="ap-nota" id="regola-riassunto"></span></summary>
+          <div class="gruppo">
+            <form class="gruppo" id="regola-modulo" aria-label="Regola delle contrazioni" novalidate>
+              <div class="regola-campi">
+                <label class="ap-campo">Scatto: durata minima (s) <input type="text" inputmode="decimal" id="regola-scatto_minimo_s"></label>
+                <label class="ap-campo">Scatto: durata massima (s) <input type="text" inputmode="decimal" id="regola-scatto_massimo_s"></label>
+                <label class="ap-campo">Scatti in una serie, almeno <input type="text" inputmode="numeric" id="regola-scatti_minimi"></label>
+                <label class="ap-campo">Stretta prolungata, oltre (s) <input type="text" inputmode="decimal" id="regola-stretta_oltre_s"></label>
+                <label class="ap-campo"><span id="regola-soglia-nome">Soglia</span> <input type="text" inputmode="decimal" id="regola-soglia"></label>
+                <label class="ap-campo">Pausa nello stesso episodio, meno di (s) <input type="text" inputmode="decimal" id="regola-pausa_massima_s"></label>
+              </div>
+              <div class="ap-errore" id="regola-errore" role="alert" hidden></div>
+              <button type="submit" class="ap-btn" id="regola-salva">Ricalcola le proposte</button>
+              <p class="ap-nota" id="regola-esito" role="status"></p>
+            </form>
+            <p class="ap-nota">L'app cerca dove il segnale normalizzato supera la soglia. Un tratto sopra soglia tra la durata minima e la massima è uno scatto; oltre la durata indicata è una stretta prolungata; più breve della minima non conta, e un calo sotto 0,1 s non lo interrompe. Scatti e strette separati da meno della pausa fanno un episodio: serie di scatti (almeno il numero indicato), stretta prolungata, o mista se ci sono entrambi. Meno scatti, da soli, non si propongono. Un episodio non attraversa difetti, buchi o tratti senza riposo.</p>
+            <p class="ap-nota">La soglia è in % del massimo volontario se c'è la prova, altrimenti in volte il riposo (0 = riposo). Valori di partenza: 0,25 - 2 s, 3 scatti, stretta oltre 2 s, pausa 3 s, 10 % del massimo, 3 volte il riposo. Durate, numero di scatti e 10 % vengono da studi con EMG di laboratorio (Lavigne 1996 da fonti secondarie, Maeda e altri, uno studio del 2025); 3 volte il riposo è una scelta dell'app. Non sono stati verificati su questo sensore. Valgono per questa notte. Non è una diagnosi.</p>
+          </div>
+        </details>
+
         <details class="ap-scheda" id="voci">
-          <summary id="titolo-voci"><h2 class="ap-sezione">Difetti, note e marcatori</h2> <span class="ap-nota" id="voci-riassunto"></span></summary>
+          <summary id="titolo-voci"><h2 class="ap-sezione">Contrazioni, difetti, note e marcatori</h2> <span class="ap-nota" id="voci-riassunto"></span></summary>
           <div class="gruppo">
             <div class="ap-selettore" role="group" aria-label="Voci mostrate">
               <button type="button" data-filtro="tutto">Tutto</button>
+              <button type="button" data-filtro="contrazione">Contrazioni</button>
               <button type="button" data-filtro="difetto">Difetti</button>
               <button type="button" data-filtro="nota">Note</button>
               <button type="button" data-filtro="marcatore">Marcatori</button>
+              <button type="button" data-filtro="scartata">Scartate</button>
+            </div>
+            <div class="ap-errore" id="contr-errore" role="alert" hidden></div>
+            <div class="ap-comandi" id="gruppi" role="group" aria-label="Contrazioni da rivedere: selezione" hidden>
+              <span id="gruppi-scelte" class="ap-comandi"></span>
+              <span class="ap-nota" id="gruppi-quante" role="status"></span>
+              <button type="button" class="ap-btn" id="gruppi-conferma">Conferma selezionate</button>
+              <button type="button" class="ap-btn" id="gruppi-scarta">Scarta selezionate</button>
             </div>
             <p class="ap-nota" id="voci-nessuna" hidden>Non ci sono voci.</p>
             <div class="scorre" id="tabella-voci"></div>
-            <p class="ap-nota">Un clic sull'ora porta i grafici su quel punto. I difetti sono trovati in automatico: non vanno confermati.</p>
+            <p class="ap-nota">Un clic sull'ora porta i grafici su quel punto. I difetti sono trovati in automatico: non vanno confermati. Le contrazioni sono proposte: decidi tu.</p>
           </div>
         </details>
 
@@ -207,6 +244,23 @@
           </div>
           <p class="ap-nota" id="norm-vuoto" hidden></p>
           <p class="ap-nota">Nei tratti difettosi il segnale normalizzato resta vuoto; quello originale si vede.</p>
+        </div>
+        <p class="ap-nota" id="rivedi-finito" role="status"></p>
+      </section>
+
+      <section id="rev-contrazioni" aria-label="Revisione delle contrazioni" hidden>
+        <div class="ap-scheda">
+          <h2 class="ap-sezione" id="rivedi-titolo"></h2>
+          <p id="rivedi-testo" role="status"></p>
+          <p class="ap-nota" id="rivedi-quante"></p>
+          <div class="ap-errore" id="rivedi-errore" role="alert" hidden></div>
+          <div class="ap-comandi">
+            <button type="button" class="ap-btn ap-btn--principale" id="rivedi-conferma">Conferma</button>
+            <button type="button" class="ap-btn" id="rivedi-scarta">Scarta</button>
+            <button type="button" class="ap-btn" id="rivedi-precedente">Precedente</button>
+            <button type="button" class="ap-btn" id="rivedi-successiva">Successiva</button>
+            <button type="button" class="ap-btn" id="rivedi-chiudi">Chiudi</button>
+          </div>
         </div>
       </section>
 

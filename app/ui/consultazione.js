@@ -18,6 +18,7 @@ const vistaGrafico = {};
   const ALTEZZA = 240;
   const ASSE = 46;
   const NOTA_ALTA = 24; /* la fascia di una nota: solo in alto, sotto restano i difetti */
+  const CONTRAZIONE_ALTA = 20; /* la fascia di una contrazione, subito sotto quella delle note */
   const MINIMA = 10_000; /* la vista più stretta */
   const RIGA = 600_000; /* la vista a cui porta un'ora della tabella */
 
@@ -61,8 +62,12 @@ const vistaGrafico = {};
     $("cons-vuoto").hidden = inGrafico || !vuoto;
     /* Scegliendo la prova le note non si toccano. */
     $("voci").hidden = inProva;
+    $("regola").hidden = inProva;
     $("nota-comando").hidden = inProva;
     $("rev-note").hidden = !inNotte || inProva;
+    /* La revisione si nasconde da sé quando non c'è niente da rivedere. */
+    $("rivedi-apri").classList.toggle("fuori", inProva);
+    $("rev-contrazioni").classList.toggle("fuori", !inNotte || inProva);
     $("rev-prova").hidden = !inNotte || !inProva;
     $("prova-aiuto").hidden = !inProva;
     /* Un testo nascosto si leggerebbe lo stesso: fuori dalla scelta il legame si toglie. */
@@ -93,7 +98,7 @@ const vistaGrafico = {};
       });
       comando.setAttribute("aria-label", `Apri ${s.titolo}, inizio ${s.inizio}`);
     }
-    return [nome, s.durata, s.normalizzazione, comando];
+    return [nome, s.durata, s.contrazioni, s.normalizzazione, comando];
   }
 
   /* Rilegge la cartella. `fuoco`: porta il fuoco al titolo della schermata che compare. */
@@ -112,7 +117,7 @@ const vistaGrafico = {};
     if (mia !== richiestaElenco) return;
     sessioni = letto;
     $("tabella-sessioni").replaceChildren(
-      tabella(["Sessione", "Durata", "Normalizzazione", "Azioni"], sessioni.sessioni.map(riga)),
+      tabella(["Sessione", "Durata", "Contrazioni", "Normalizzazione", "Azioni"], sessioni.sessioni.map(riga)),
     );
     if (sessioni.errore) mostraErrore(sessioni.errore);
     mostra();
@@ -307,6 +312,12 @@ const vistaGrafico = {};
     ricalcoli++;
     carica();
   };
+  /* 30 secondi di segnale attorno al tratto; uno più lungo si vede tutto, con 5 s per parte. */
+  vistaGrafico.inquadra = (da, a) => {
+    const larga = Math.max(30_000, a - da + 10_000);
+    if (!vai((da + a - larga) / 2, larga) && grafico) disegnaGrafico();
+    tela.closest(".ap-scheda").scrollIntoView({ block: "start" });
+  };
   /* Con i decimi: un tratto di mezzo secondo non ha due ore uguali. */
   vistaGrafico.ora = (ms) => (grafico ? ora(ms, true) : "");
   vistaGrafico.aggiorna = () => {
@@ -326,11 +337,15 @@ const vistaGrafico = {};
     const riposo = grafico.riposo.length
       ? " La linea tratteggiata orizzontale sull'originale è il riposo stimato: il 10° percentile su 60 s dei soli campioni buoni."
       : "";
-    $("legenda").textContent = `Su entrambi i grafici: fasce grigie D1, D2... per i difetti, N1, N2... per le note, triangoli sull'asse per i marcatori.${riposo} I campioni difettosi possono uscire dal bordo.`;
+    $("legenda").textContent = `Su entrambi i grafici: C1, C2... per le contrazioni (riquadro tratteggiato con "?" se da rivedere, pieno se confermata), fasce grigie D1, D2... per i difetti, N1, N2... per le note, triangoli sull'asse per i marcatori.${riposo} I campioni difettosi possono uscire dal bordo.`;
     const marcatori = grafico.marcatori.length;
     let segni = "";
     if (grafico.difetti.length) {
       segni += ` Difetti in vista: ${grafico.difetti.map(etichettaDifetto).join(", ")}.`;
+    }
+    if (grafico.contrazioni.length && !bozza()) {
+      const dette = grafico.contrazioni.map((c) => `${c.n} ${c.confermata ? "confermata" : "da rivedere"}`);
+      segni += ` Contrazioni in vista: ${dette.join(", ")}.`;
     }
     if (grafico.note.length && !bozza()) segni += ` Note in vista: ${grafico.note.map((n) => n.n).join(", ")}.`;
     tela.setAttribute(
@@ -525,6 +540,31 @@ const vistaGrafico = {};
       occupato = qui + g.measureText(n.n).width + 4;
     }
     g.setLineDash([]);
+
+    /* Le contrazioni: piene le confermate, a tratteggio e con "?" quelle da rivedere. */
+    let finita = 0;
+    g.lineWidth = 1.5;
+    g.textAlign = "left";
+    g.textBaseline = "middle";
+    for (const c of prova ? [] : grafico.contrazioni) {
+      const testo = c.confermata ? c.n : `${c.n}?`;
+      const inizio = dentro(c.da_ms);
+      const fascia = Math.max(2, dentro(c.a_ms) - inizio);
+      const alto = ALTO + NOTA_ALTA + 2;
+      g.strokeStyle = g.fillStyle = colore("--accento-pieno");
+      if (c.confermata) g.fillRect(inizio, alto, fascia, CONTRAZIONE_ALTA);
+      g.setLineDash(c.confermata ? [] : [3, 3]);
+      g.strokeRect(inizio, alto, fascia, CONTRAZIONE_ALTA);
+      g.setLineDash([]);
+      const largoTesto = g.measureText(testo).width;
+      const qui = Math.min(inizio + 3, SINISTRA + largo - largoTesto);
+      /* Numeri troppo vicini: resta il primo; tutti sono in tabella. */
+      if (qui < finita) continue;
+      /* Sotto la fascia: si legge anche quando la fascia è stretta. */
+      g.fillStyle = colore("--testo");
+      g.fillText(testo, qui, alto + CONTRAZIONE_ALTA + 9);
+      finita = qui + largoTesto + 4;
+    }
 
     /* I tratti della prova: riquadri tratteggiati; dell'inizio in attesa solo il bordo. */
     if (prova) {
