@@ -396,6 +396,82 @@ fn i_marcatori_hanno_la_loro_ora() {
 }
 
 #[test]
+fn un_marcatore_oltre_i_campioni_letti_si_vede() {
+    let testo = file(1, 1, 0..6000) + &evento("marcatore", 6000, 0) + &evento("marcatore", 6500, 0);
+    let c = aperta(
+        "cons_marcatori_oltre",
+        &[un_file("EMG000.CSV", testo, INIZIO)],
+    );
+    let attesi = [INIZIO + 60_000, INIZIO + 65_000];
+    let tutta = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    assert_eq!(tutta.marcatori, attesi);
+    let fine = c.grafico(Ampiezza::Secondi, Some(i64::MAX), 1000).unwrap();
+    assert_eq!(fine.marcatori, attesi);
+    // Prima del primo campione, allo stesso modo.
+    let testo = intestazione(500, 1) + &evento("marcatore", 100, 0) + &righe(1, 500..6500);
+    let c = aperta(
+        "cons_marcatore_prima",
+        &[un_file("EMG000.CSV", testo, INIZIO)],
+    );
+    let tutta = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    assert_eq!(
+        (tutta.da_ms, tutta.marcatori),
+        (INIZIO - 4000, vec![INIZIO - 4000])
+    );
+}
+
+/// Un indice rovinato non deve allungare la notte di ore.
+#[test]
+fn un_marcatore_lontanissimo_non_allunga_la_notte() {
+    let testo = file(1, 1, 0..6000) + &evento("marcatore", 4_000_000_000, 0);
+    let c = aperta(
+        "cons_marcatore_lontano",
+        &[un_file("EMG000.CSV", testo, INIZIO)],
+    );
+    let tutta = c.grafico(Ampiezza::Notte, None, 1000).unwrap();
+    assert_eq!((tutta.a_ms, tutta.marcatori), (INIZIO + 60_000, vec![]));
+}
+
+#[test]
+fn la_prima_creata_si_riapre_dalla_sua_cartella() {
+    let (a, b) = (
+        cartella_di_prova("cons_creata"),
+        cartella_di_prova("cons_altra"),
+    );
+    let creata = salva(
+        &a,
+        "Europe/Rome",
+        Origine::Mac,
+        &[un_file("EMG000.CSV", file(1, 1, 0..6000), INIZIO)],
+    );
+    let altra = salva(
+        &b,
+        "Europe/Rome",
+        Origine::Mac,
+        &[un_file("EMG001.CSV", file(1, 1, 0..12_000), INIZIO)],
+    );
+    let mut c = roma();
+    assert!(c.riapri_creata().is_err());
+    c.apri_creata(&a.join("sessioni"), &creata).unwrap();
+    // Cambiata la cartella di lavoro, se ne apre un'altra.
+    c.apri(&b.join("sessioni"), &altra).unwrap();
+    c.riapri_creata().unwrap();
+    assert_eq!(c.aperta().unwrap().durata, "1 min");
+    // Con il controllo delle impronte, e la sessione di prima resta.
+    c.apri(&b.join("sessioni"), &altra).unwrap();
+    let originale = a
+        .join("sessioni")
+        .join(&creata)
+        .join("originali/EMG000.CSV");
+    fs::write(originale, "altro").unwrap();
+    assert!(c
+        .riapri_creata()
+        .unwrap_err()
+        .starts_with("EMG000.CSV è diverso"));
+    assert_eq!(c.aperta().unwrap().durata, "2 min");
+}
+
+#[test]
 #[ignore = "misura i tempi: cargo test --release --locked otto_ore -- --ignored --nocapture"]
 fn otto_ore_in_consultazione() {
     let prova = cartella_di_prova("cons_otto_ore");

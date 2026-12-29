@@ -108,7 +108,7 @@ fn crea(handle: AppHandle, scelta: Scelta) -> Stato {
     };
     let mut stato = lavoro(&scelta).crea(&dove);
     if let Some(nome) = &stato.da_aprire {
-        if let Err(errore) = consultazione(&handle).apri(&dove, nome) {
+        if let Err(errore) = consultazione(&handle).apri_creata(&dove, nome) {
             stato.errore = Some(errore);
         }
     }
@@ -152,6 +152,14 @@ fn apri(handle: AppHandle, scelta: Scelta, nome: String) -> Stato {
 }
 
 #[tauri::command(async)]
+fn riapri_creata(handle: AppHandle, scelta: Scelta) -> Stato {
+    let esito = consultazione(&handle).riapri_creata();
+    let mut stato = lavoro(&scelta).stato();
+    stato.errore = esito.err();
+    completo(&handle, stato)
+}
+
+#[tauri::command(async)]
 fn grafico(
     handle: AppHandle,
     ampiezza: Ampiezza,
@@ -179,6 +187,7 @@ fn main() {
             chiudi_sessione,
             elenco,
             apri,
+            riapri_creata,
             grafico
         ]);
     // Il menu predefinito di macOS è in inglese e ha voci che qui non farebbero nulla.

@@ -31,7 +31,7 @@ const PERIODO_MS: i64 = 10;
 /// Il logger riscrive al massimo un blocco di 2048 byte: non più di tante righe.
 const RIGHE_RISCRITTE: usize = 230;
 /// Due volte il buffer del logger (4096 campioni).
-const MARGINE_ORA: u32 = 2 * 4096;
+pub const MARGINE_ORA: u32 = 2 * 4096;
 
 pub fn leggi(nome: &str, input: &mut dyn BufRead) -> Result<FileLogger, String> {
     let mut file = FileLogger {

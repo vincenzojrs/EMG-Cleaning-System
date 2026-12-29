@@ -33,7 +33,8 @@
     $("cons-grafico-vista").hidden = !inGrafico;
     $("cons-elenco").hidden = inGrafico || !sessioni || vuoto;
     $("cons-vuoto").hidden = inGrafico || !vuoto;
-    if (area === "consultazione" && inGrafico) $("destinazione").hidden = true;
+    /* La cartella si vede secondo l'area: nel grafico no, nel modulo dell'ora neppure. */
+    $("destinazione").hidden = area === "consultazione" ? inGrafico : vista === "ora";
   }
 
   function riga(s) {
@@ -43,7 +44,7 @@
     if (s.motivo) nome.append(el("p", s.motivo, "ap-nota"));
     let comando = "";
     if (!s.motivo) {
-      comando = pulsante("Apri", `apri ${s.nome}`, () => apri(s.nome));
+      comando = pulsante("Apri", `apri ${s.nome}`, () => apri("apri", { nome: s.nome }));
       comando.setAttribute("aria-label", `Apri ${s.titolo}, inizio ${s.inizio}`);
     }
     return [nome, s.inizio, s.durata, comando];
@@ -74,8 +75,6 @@
   function tornaAllElenco() {
     inGrafico = false;
     mostra();
-    if (stato) disegna();
-    mostra();
     aggiornaElenco(true);
   }
 
@@ -102,8 +101,8 @@
     carica(null);
   }
 
-  async function apri(nome) {
-    if (await chiama("apri", { nome })) mostraGrafico();
+  async function apri(comando, argomenti) {
+    if (await chiama(comando, argomenti)) mostraGrafico();
   }
 
   function colonne() {
@@ -307,15 +306,13 @@
   $("cons-avanti").addEventListener("click", () => grafico && carica(grafico.avanti));
   $("cons-torna").addEventListener("click", tornaAllElenco);
   /* La prima creata, anche se nel frattempo se n'è aperta un'altra. */
-  $("apri-consultazione").addEventListener("click", () => apri(stato.fatte[0].cartella));
+  $("apri-consultazione").addEventListener("click", () => apri("riapri_creata"));
 
   for (const nodo of document.querySelectorAll("[data-area]")) {
     nodo.addEventListener("click", () => {
       area = nodo.dataset.area;
       inGrafico = false;
       mostraErrore(null);
-      mostra();
-      if (stato) disegna();
       mostra();
       if (area === "consultazione") aggiornaElenco(true);
       else if (vista) $(`titolo-${vista}`).focus();

@@ -1,7 +1,7 @@
 //! La sessione aperta e ciò che la pagina disegna di lei. I testi sono già in italiano.
 
 use crate::importazione::{durata, titolo};
-use crate::logger::{scarto_ms, Campione};
+use crate::logger::{scarto_ms, Campione, MARGINE_ORA};
 use crate::sessione::{self, Letta, Origine, Sessione};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
@@ -93,6 +93,9 @@ struct Notte {
     nome_fuso: Option<String>,
     /// Mai vuoto, in ordine di ora.
     punti: Vec<Punto>,
+    /// Dal primo all'ultimo campione, allargata ai marcatori vicini.
+    da_ms: i64,
+    a_ms: i64,
     buchi: Vec<(i64, i64)>,
     marcatori: Vec<i64>,
 }
@@ -100,6 +103,8 @@ struct Notte {
 pub struct Consultazione {
     fuso: TimeZone,
     notte: Option<Notte>,
+    /// Cartella e nome della prima sessione di "Crea sessioni": la pagina non li rimanda.
+    creata: Option<(PathBuf, String)>,
 }
 
 fn locale(fuso: &TimeZone, ms: i64) -> ZonedDateTime {
@@ -267,7 +272,20 @@ impl Notte {
         let aperta = aperta(&sessione, &fuso, sessione::fine_ms(&sessione, &unite))
             .filter(|_| !punti.is_empty())
             .ok_or("La sessione non ha campioni.")?;
+        // Un marcatore appena fuori dai campioni letti si vede; uno lontanissimo (indice
+        // rovinato) non allunga la notte. Il limite è quello del lettore per l'ora del Mac.
+        let margine = i64::from(MARGINE_ORA) * PERIODO_MS;
+        let primo = punti.first().map_or(0, |p| p.ms);
+        let ultimo = punti.last().map_or(0, |p| p.ms);
+        let vicini = marcatori
+            .iter()
+            .copied()
+            .filter(|ms| (primo - margine..=ultimo + margine).contains(ms));
+        let da_ms = vicini.clone().fold(primo, i64::min);
+        let a_ms = vicini.fold(ultimo, i64::max) + PERIODO_MS;
         Ok(Self {
+            da_ms,
+            a_ms,
             cartella,
             aperta,
             nome_fuso: riconosciuto(&sessione.fuso).and(Some(sessione.fuso)),
@@ -293,7 +311,11 @@ fn aperta(sessione: &Sessione, fuso: &TimeZone, fine: Option<i64>) -> Option<Ape
 impl Consultazione {
     /// Il fuso del computer arriva da fuori: i test non dipendono da lui.
     pub fn new(fuso: TimeZone) -> Self {
-        Self { fuso, notte: None }
+        Self {
+            fuso,
+            notte: None,
+            creata: None,
+        }
     }
 
     /// Il fuso scritto nella sessione; se non si riconosce, quello del computer.
@@ -368,6 +390,18 @@ impl Consultazione {
         Ok(())
     }
 
+    /// La prima sessione di "Crea sessioni": si apre e si ricorda dov'è.
+    pub fn apri_creata(&mut self, cartella: &Path, nome: &str) -> Result<(), String> {
+        self.creata = Some((cartella.into(), nome.into()));
+        self.apri(cartella, nome)
+    }
+
+    /// Dalla cartella in cui è nata, anche se quella di lavoro è cambiata.
+    pub fn riapri_creata(&mut self) -> Result<(), String> {
+        let (cartella, nome) = self.creata.clone().ok_or("Nessuna sessione creata.")?;
+        self.apri(&cartella, &nome)
+    }
+
     pub fn aperta(&self) -> Option<Aperta> {
         self.notte.as_ref().map(|n| n.aperta.clone())
     }
@@ -384,8 +418,7 @@ impl Consultazione {
         colonne: usize,
     ) -> Result<Grafico, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
-        let inizio = notte.punti.first().map_or(0, |p| p.ms);
-        let fine = notte.punti.last().map_or(0, |p| p.ms) + PERIODO_MS;
+        let (inizio, fine) = (notte.da_ms, notte.a_ms);
         let tutta = fine - inizio;
         let larga = match ampiezza {
             Ampiezza::Notte => None,

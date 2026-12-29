@@ -31,7 +31,7 @@ cargo test --release --locked otto_ore -- --ignored --nocapture   # tempi su 8 o
 2. "Apri" ricalcola le impronte degli originali: se uno manca o è cambiato la sessione non si apre, e resta aperta quella di prima. L'unione dei file è quella scritta in `sessione.json`.
 3. Si vede il segnale originale in mV: notte intera, 10 minuti o 10 secondi. Un'ampiezza più lunga della notte è spenta. Il punto su cui ingrandire si sceglie con un clic o con le frecce (Inizio e Fine per i bordi); se non si vede vale il centro. "Indietro" e "Avanti" spostano di mezza schermata.
 4. Manca il segnale dove salta un indice `campione`, passano più di 15 ms o cambia l'accensione: la linea si interrompe e un avviso dice quanti tratti sono nel tratto visibile e quanto durano. Nelle viste lunghe ogni colonna di pixel mostra minimo e massimo, e un buco tutto dentro una colonna non si vede: c'è solo nell'avviso.
-5. Gli orari sono nel fuso scritto nella sessione; se non è riconosciuto, in quello del computer. I triangoli sull'asse sono i marcatori del logger.
+5. Gli orari sono nel fuso scritto nella sessione; se non è riconosciuto, in quello del computer. I triangoli sull'asse sono i marcatori del logger. Un marcatore fino a circa 80 secondi prima del primo campione o dopo l'ultimo (campioni persi) allarga la notte intera per mostrarlo, con l'ora calcolata; più lontano è un indice rovinato e non si vede.
 
 La Consultazione non scrive nulla nelle cartelle di sessione.
 
