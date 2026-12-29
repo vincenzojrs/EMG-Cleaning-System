@@ -349,6 +349,15 @@ fn unisci(file: &[&FileLogger]) -> Accensione {
             ));
         }
     }
+    // Il primo file è quello con cui l'accensione comincia: se riparte da un campione
+    // maggiore di 0, quello che c'era prima non c'è o non è provato.
+    if let Some(f) = file.first().filter(|f| avvio(f).is_some_and(|a| a.0 > 0)) {
+        avvisi.push(format!(
+            "{}: l'inizio di questa accensione manca, o non è stato unito perché nessun \
+             campione ripetuto lo prova. Da controllare.",
+            f.nome
+        ));
+    }
     if let Some((da, a)) = intervallo {
         avvisi.push(format!(
             "{diversi} campioni doppi hanno valori diversi (dal campione {da} al {a}): \

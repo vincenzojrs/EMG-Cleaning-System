@@ -523,7 +523,9 @@ fn un_file_senza_campioni_non_sposta_la_notte_del_riavvio() {
 #[test]
 fn ora_mac_lontano_dai_campioni_avvisa() {
     let avvisi = |campione: u32| {
-        let testo = file(1, 1, 10_000..10_300) + &evento("ora_mac", campione, ORA);
+        let testo = intestazione(0, 1)
+            + &righe(1, 10_000..10_300)
+            + &evento("ora_mac", campione, ORA);
         una(&[&letto("EMG000.CSV", &testo)]).avvisi
     };
     // Il buffer del logger è di 4096 campioni: fino al doppio non si avvisa.
@@ -581,4 +583,18 @@ fn la_copia_di_un_file_si_unisce_anche_se_lunga() {
         let a = una(&[&primo, &copia]);
         assert_eq!((a.campioni.len(), a.doppioni_identici), (1000, 1000));
     }
+}
+
+#[test]
+fn accensione_senza_inizio_avvisa() {
+    let primo = letto("EMG000.CSV", &file(1, 1, 0..300));
+    let senza_prova = letto("EMG001.CSV", &file(1, 1, 1000..1300));
+    let a = ricomponi(&[&primo, &senza_prova]);
+    assert!(a[0].avvisi.is_empty());
+    assert_eq!(a[1].avvisi.len(), 1, "{:?}", a[1].avvisi);
+    let avviso = &a[1].avvisi[0];
+    assert!(
+        avviso.contains("EMG001.CSV") && avviso.contains("inizio") && avviso.contains("controll"),
+        "{avviso}"
+    );
 }
