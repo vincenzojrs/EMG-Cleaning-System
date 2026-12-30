@@ -1502,6 +1502,31 @@ fn un_wifi_spento_oltre_i_campioni_non_esclude_nulla() {
 }
 
 #[test]
+fn di_ogni_accensione_vale_il_primo_wifi_spento() {
+    let spento = |campione| evento("wifi_spento", campione, 0);
+    let c = aperta(
+        "att_wifi_primo",
+        &[
+            un_file("EMG000.CSV", valori([1380; 6000]) + &spento(500), INIZIO),
+            un_file(
+                "EMG001.CSV",
+                valori([1380; 6000]) + &spento(1000) + &spento(4000),
+                INIZIO + 60_000,
+            ),
+        ],
+    );
+    let zone: Vec<_> = c
+        .grafico(None, 1000)
+        .unwrap()
+        .difetti
+        .iter()
+        .filter(|d| d.nome == Some("Wi-Fi acceso"))
+        .map(|d| (d.da_ms - INIZIO, d.a_ms.unwrap() - INIZIO))
+        .collect();
+    assert_eq!(zone, [(0, 5_000), (60_000, 70_000)]);
+}
+
+#[test]
 fn dove_il_segnale_e_perso_non_ci_sono_segnaposti() {
     let testo = attivi() + &evento("segnale_perso", 1800, 2750) + &evento("segnale_ok", 2300, 1380);
     let c = aperta("att_persi", &[un_file("EMG000.CSV", testo, INIZIO)]);
