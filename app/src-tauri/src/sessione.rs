@@ -294,92 +294,51 @@ fn scarto(json: &serde_json::Value) -> Scarto {
         .ok_or(SCARTO_ILLEGGIBILE)
 }
 
-/// I limiti del pad: soglia sopra il riposo e durata minima.
-pub const SOGLIE_MV: std::ops::RangeInclusive<i16> = 5..=200;
-pub const DURATE_MS: std::ops::RangeInclusive<i64> = 50..=5000;
+/// I tratti cancellati, intervalli semiaperti in ms; oppure perché il campo c'è ma non si
+/// capisce.
+pub type AttivitaLetta = Result<Vec<(i64, i64)>, &'static str>;
 
-/// Dove sta il pad.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Regolazione {
-    pub soglia_mv: i16,
-    pub durata_ms: i64,
-}
-
-impl Default for Regolazione {
-    fn default() -> Self {
-        Self {
-            soglia_mv: 40,
-            durata_ms: 250,
-        }
-    }
-}
-
-impl Regolazione {
-    pub fn valida(&self) -> bool {
-        SOGLIE_MV.contains(&self.soglia_mv) && DURATE_MS.contains(&self.durata_ms)
-    }
-}
-
-/// Il pad di una notte e i tratti cancellati, intervalli semiaperti in ms.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Salvata {
-    pub regolazione: Regolazione,
-    pub cancellati: Vec<(i64, i64)>,
-}
-
-/// `None` in una notte mai regolata; oppure perché il campo c'è ma non si capisce.
-pub type AttivitaLetta = Result<Option<Salvata>, &'static str>;
-
+/// La regola con cui si trovano i segnaposti: un campo di una regola diversa non si capisce.
+const REGOLA: u64 = 1;
 const ATTIVITA: &str = "attivita";
 const ATTIVITA_ILLEGGIBILE: &str =
     "Il campo attivita di sessione.json non si legge: non lo sovrascrivo.";
 const ATTIVITA_NON_SCRITTA: &str =
     "Non riesco a scrivere sessione.json: controlla spazio e permessi, poi riprova.";
 
-/// `soglia_mv` e `durata_ms`, se stanno nei limiti del pad.
-pub(crate) fn regolazione(campo: &serde_json::Value) -> Option<Regolazione> {
-    let letta = Regolazione {
-        soglia_mv: i16::try_from(campo["soglia_mv"].as_i64()?).ok()?,
-        durata_ms: campo["durata_ms"].as_i64()?,
-    };
-    letta.valida().then_some(letta)
-}
-
-fn salvata(campo: &serde_json::Value) -> Option<Salvata> {
+/// `soglia_mv` e `durata_ms` scritti da EP-18 si ignorano.
+fn cancellati(campo: &serde_json::Value) -> Option<Vec<(i64, i64)>> {
+    if campo
+        .get("regola")
+        .is_some_and(|r| r.as_u64() != Some(REGOLA))
+    {
+        return None;
+    }
     let ms = |ns: &serde_json::Value| Some(ns.as_str()?.parse::<i64>().ok()? / 1_000_000);
-    let cancellati = campo["cancellati"]
+    campo["cancellati"]
         .as_array()?
         .iter()
         .map(|t| {
             let tratto = (ms(&t["inizio_unix_ns"])?, ms(&t["fine_unix_ns"])?);
             (tratto.1 > tratto.0).then_some(tratto)
         })
-        .collect::<Option<_>>()?;
-    Some(Salvata {
-        regolazione: regolazione(campo)?,
-        cancellati,
-    })
+        .collect()
 }
 
 fn attivita(json: &serde_json::Value) -> AttivitaLetta {
     let Some(campo) = json.get(ATTIVITA) else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
-    salvata(campo).map(Some).ok_or(ATTIVITA_ILLEGGIBILE)
+    cancellati(campo).ok_or(ATTIVITA_ILLEGGIBILE)
 }
 
 /// Riscrive solo `attivita`.
-pub fn scrivi_attivita(dir: &Path, letto: &str, nuova: &Salvata) -> Result<String, String> {
-    let cancellati: Vec<_> = nuova
-        .cancellati
+pub fn scrivi_attivita(dir: &Path, letto: &str, nuovi: &[(i64, i64)]) -> Result<String, String> {
+    let nuovi: Vec<_> = nuovi
         .iter()
         .map(|&(da, a)| serde_json::json!({"inizio_unix_ns": ns(da), "fine_unix_ns": ns(a)}))
         .collect();
-    let valore = serde_json::json!({
-        "soglia_mv": nuova.regolazione.soglia_mv,
-        "durata_ms": nuova.regolazione.durata_ms,
-        "cancellati": cancellati,
-    });
+    let valore = serde_json::json!({"regola": REGOLA, "cancellati": nuovi});
     let leggibile = |json: &serde_json::Value| attivita(json).map(drop);
     let campo = (ATTIVITA, Some(valore));
     scrivi_campo(dir, letto, campo, leggibile, ATTIVITA_NON_SCRITTA)

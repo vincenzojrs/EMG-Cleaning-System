@@ -161,7 +161,10 @@ fn il_gradino_del_wifi_non_e_attivita() {
     mv[60 * SECONDO..].fill(1420);
     let p = punti(mv);
     assert_eq!(calcolate(&p, &[], &[60_000]), []);
-    assert_eq!(calcolate(&p, &[], &[]), [attivita(60_000, 61_000, 40, 40.0)]);
+    assert_eq!(
+        calcolate(&p, &[], &[]),
+        [attivita(60_000, 61_000, 40, 40.0)]
+    );
 }
 
 #[test]
@@ -276,16 +279,10 @@ fn la_forza_somma_i_mv_dei_soli_campioni_sopra_soglia() {
     // Un gradino di +20 mV per 1 s.
     let p = con(&[(500, 100, 1400)]);
     let riposo = vec![Some(1380); p.len()];
-    assert_eq!(
-        trova(&p, &riposo, 5, 50),
-        [attivita(5000, 6000, 20, 20.0)]
-    );
+    assert_eq!(trova(&p, &riposo, 5, 50), [attivita(5000, 6000, 20, 20.0)]);
     // Due scatti di 0,5 s: la pausa, 4 mV sopra il riposo, sta sotto soglia e non conta.
     let p = con(&[(500, 50, 1400), (550, 50, 1384), (600, 50, 1400)]);
-    assert_eq!(
-        trova(&p, &riposo, 5, 50),
-        [attivita(5000, 6500, 20, 20.0)]
-    );
+    assert_eq!(trova(&p, &riposo, 5, 50), [attivita(5000, 6500, 20, 20.0)]);
 }
 
 #[test]

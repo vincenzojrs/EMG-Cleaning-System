@@ -377,7 +377,11 @@ fn gli_eventi_hanno_i_segnaposti_non_cancellati_e_nessuna_virgola_nel_valore() {
         righe_eventi(&zip),
         [
             "start_unix_ns,type,end_unix_ns,value".to_string(),
-            format!("{},attivita,{},2.5 s; +122 mV", alle(10_000), alle(12_500)),
+            format!(
+                "{},attivita,{},lunga; 2.5 s; +122 mV; forza 183",
+                alle(10_000),
+                alle(12_500)
+            ),
             format!(
                 "{},nota,{},Sveglio; ho detto 'acqua': 3;5",
                 alle(15_000),

@@ -2,19 +2,15 @@
 
 use crate::annotazioni::Annotazioni;
 use crate::attivita::{self, Attivita};
-use crate::cartella;
 use crate::difetti::{self, Difetto, Punto, Tipo};
 use crate::esportazione::{self, Contenuto, Pacchetto, Scelte};
 use crate::importazione::{durata, titolo, Quale};
 use crate::logger::{self, scarto_ms, Campione, MARGINE_ORA};
-use crate::sessione::{
-    self, Letta, Origine, Regolazione, Salvata, Scarto, Sessione, DURATE_MS, SOGLIE_MV,
-};
+use crate::sessione::{self, Letta, Origine, Scarto, Sessione};
 use jiff::civil::Time;
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ZonedDateTime};
 use serde::Serialize;
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// La vista più stretta; una notte più corta si vede solo intera.
@@ -31,8 +27,6 @@ const PULSANTE: &str = "Pulsante dell'apparecchio";
 const SENZA_RIPOSO: &str = "Non ci sono segnaposti perché manca il riposo stimato: in nessun minuto ci sono almeno 5 s di segnale buono.";
 /// Le righe dei segnaposti mostrate in tabella; degli altri si dice quanti sono.
 const RIGHE: usize = 500;
-/// Il pad raggruppa i candidati su una griglia di tanto per lato.
-const GRIGLIA: f64 = 60.0;
 
 #[derive(Debug, Default, Serialize)]
 pub struct Elenco {
@@ -106,11 +100,10 @@ pub struct Segnaposto {
     pub a_ms: i64,
 }
 
-/// I segnaposti con la regolazione del pad: quanti nella notte e le fasce in vista.
+/// I segnaposti: la soglia della regola, quanti nella notte e le fasce in vista.
 #[derive(Debug, Serialize)]
 pub struct Segnaposti {
     pub soglia_mv: i16,
-    pub durata_ms: i64,
     pub quanti: usize,
     pub fasce: Vec<Segnaposto>,
     /// Falso se il campo `attivita` non si legge: non si può cancellare.
@@ -150,16 +143,22 @@ pub struct Voce {
     pub id: Option<u64>,
     /// Solo dei segnaposti: l'intervallo in ms, per cancellarli e ripristinarli.
     pub tratto: Option<(i64, i64)>,
+    /// Solo dei segnaposti: "punta", "breve" o "lunga", per il filtro.
+    pub tipo: Option<&'static str>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Voci {
     /// In ordine di ora; alla stessa ora segnaposti, note, marcatori. Dei
-    /// segnaposti e dei cancellati ci sono solo i primi 500.
+    /// segnaposti ci sono solo i primi 500 di ogni tipo, dei cancellati i primi 500.
     pub voci: Vec<Voce>,
     pub segnaposti: usize,
+    /// Punte, brevi e lunghe tra i segnaposti.
+    pub tipi: [usize; 3],
+    /// "12 (3 punte, 5 brevi, 4 lunghe)".
+    pub riepilogo: String,
     pub cancellati: usize,
-    /// Perché regolazione e cancellati non si possono leggere né salvare.
+    /// Perché i cancellati non si possono leggere né salvare.
     pub attivita_guasto: Option<&'static str>,
     /// Perché le note non si possono leggere né modificare.
     pub guasto: Option<&'static str>,
@@ -307,8 +306,6 @@ struct Notte {
     /// Il riposo dei segnaposti, uno per punto: calcolato una volta sola.
     fondo: Vec<Option<i16>>,
     senza_riposo: bool,
-    /// Dove sta il pad adesso.
-    regolazione: Regolazione,
     cancellati: Vec<(i64, i64)>,
     attivita_guasto: Option<&'static str>,
 }
@@ -317,8 +314,6 @@ pub struct Consultazione {
     fuso: TimeZone,
     notte: Option<Notte>,
     aperture: u64,
-    /// La cartella di configurazione, per l'ultima regolazione del pad.
-    preferenze: Option<PathBuf>,
     /// Cartella e nome della prima sessione di "Crea sessioni": la pagina non li rimanda.
     creata: Option<(PathBuf, String)>,
 }
@@ -521,12 +516,6 @@ fn coperta(tratti: &[(i64, i64)], a: &Attivita) -> bool {
     sopra * 2 >= a.a_ms - a.da_ms
 }
 
-/// La casella della griglia in cui cade `v` su un asse logaritmico.
-fn casella(v: f64, minimo: f64, massimo: f64) -> u32 {
-    let quota = (v / minimo).ln() / (massimo / minimo).ln();
-    (quota.clamp(0.0, 1.0) * GRIGLIA).min(GRIGLIA - 1.0) as u32
-}
-
 fn ms(ns: i64) -> i64 {
     ns.div_euclid(1_000_000)
 }
@@ -634,9 +623,15 @@ impl Notte {
         });
         let (viste, _) = self.attivita();
         let attivita = viste.iter().map(|v| {
-            // Il decimale della durata ha il punto; la virgola che separa diventa poi ";".
-            let durata = breve(v.a_ms - v.da_ms).replace(',', ".");
-            let testo = format!("{durata}, +{} mV", v.picco_mv);
+            // I decimali hanno il punto; le virgole che separano diventano poi ";".
+            let punto = |numero: String| numero.replace(',', ".");
+            let testo = format!(
+                "{}, {}, +{} mV, forza {}",
+                attivita::tipo(v.a_ms - v.da_ms).nome(),
+                punto(breve(v.a_ms - v.da_ms)),
+                v.picco_mv,
+                punto(decimale(v.forza)),
+            );
             evento(ns(v.da_ms), "attivita", Some(ns(v.a_ms)), &testo)
         });
         let marcatori = self
@@ -737,14 +732,11 @@ impl Notte {
         Ok((da, Some(scegli(&dopo, quale_fine, Campo::Fine)?)))
     }
 
-    /// Le attività con la regolazione di adesso: quelle da mostrare e quelle cancellate.
+    /// Le attività: quelle da mostrare e quelle cancellate.
     fn attivita(&self) -> (Vec<Attivita>, Vec<Attivita>) {
-        let Regolazione {
-            soglia_mv,
-            durata_ms,
-        } = self.regolazione;
         let cancellati = fusi(&self.cancellati);
-        attivita::trova(&self.punti, &self.fondo, soglia_mv, durata_ms)
+        let (soglia, durata) = (attivita::SOGLIA_MV, attivita::DURATA_MS);
+        attivita::trova(&self.punti, &self.fondo, soglia, durata)
             .into_iter()
             .partition(|a| !coperta(&cancellati, a))
     }
@@ -761,8 +753,7 @@ impl Notte {
             })
             .collect();
         Segnaposti {
-            soglia_mv: self.regolazione.soglia_mv,
-            durata_ms: self.regolazione.durata_ms,
+            soglia_mv: attivita::SOGLIA_MV,
             quanti: viste.len(),
             fasce,
             cancellabili: self.attivita_guasto.is_none(),
@@ -777,24 +768,26 @@ impl Notte {
             inizio_ms: v.da_ms,
             fine: String::new(),
             durata: breve(v.a_ms - v.da_ms),
-            dettaglio: format!("+{} mV", v.picco_mv),
+            dettaglio: format!(
+                "{}, +{} mV, forza {}",
+                attivita::tipo(v.a_ms - v.da_ms).nome(),
+                v.picco_mv,
+                decimale(v.forza)
+            ),
             stato,
             id: None,
             tratto: Some((v.da_ms, v.a_ms)),
+            tipo: Some(attivita::tipo(v.a_ms - v.da_ms).nome()),
         }
     }
 
-    /// Scrive la regolazione di adesso con questi cancellati. Se non riesce non cambia nulla.
+    /// Scrive questi cancellati. Se non riesce non cambia nulla.
     fn scrivi_attivita(&mut self, cancellati: Vec<(i64, i64)>) -> Result<(), String> {
         if let Some(motivo) = self.attivita_guasto {
             return Err(motivo.into());
         }
-        let nuova = Salvata {
-            regolazione: self.regolazione,
-            cancellati,
-        };
-        self.scritto = sessione::scrivi_attivita(&self.cartella, &self.scritto, &nuova)?;
-        self.cancellati = nuova.cancellati;
+        self.scritto = sessione::scrivi_attivita(&self.cartella, &self.scritto, &cancellati)?;
+        self.cancellati = cancellati;
         Ok(())
     }
 
@@ -841,6 +834,7 @@ impl Notte {
             stato: "A mano",
             id: Some(n.id),
             tratto: None,
+            tipo: None,
         });
         let marcatori = self.marcatori_dentro().enumerate();
         let marcatori = marcatori.map(|(i, ms)| Voce {
@@ -854,12 +848,23 @@ impl Notte {
             stato: "Marcatore",
             id: None,
             tratto: None,
+            tipo: None,
         });
         let mut voci = Vec::new();
         let (viste, cancellate) = self.attivita();
-        let prime = viste.iter().take(RIGHE).enumerate();
-        voci.extend(
-            prime.map(|(i, v)| self.riga_segnaposto(format!("S{}", i + 1), v, "Automatico")),
+        // I primi di ogni tipo: così ogni filtro ha le sue righe, e insieme restano i primi.
+        let mut tipi = [0; 3];
+        voci.extend(viste.iter().enumerate().filter_map(|(i, v)| {
+            let quanti = &mut tipi[attivita::tipo(v.a_ms - v.da_ms) as usize];
+            *quanti += 1;
+            (*quanti <= RIGHE).then(|| self.riga_segnaposto(format!("S{}", i + 1), v, "Automatico"))
+        }));
+        let riepilogo = format!(
+            "{} ({}, {}, {})",
+            viste.len(),
+            quanti(tipi[0], "punta", "punte"),
+            quanti(tipi[1], "breve", "brevi"),
+            quanti(tipi[2], "lunga", "lunghe"),
         );
         let prime = cancellate.iter().take(RIGHE);
         voci.extend(prime.map(|v| self.riga_segnaposto("-".into(), v, "Cancellato")));
@@ -869,6 +874,8 @@ impl Notte {
         Voci {
             voci,
             segnaposti: viste.len(),
+            tipi,
+            riepilogo,
             cancellati: cancellate.len(),
             attivita_guasto: self.attivita_guasto,
             guasto,
@@ -894,13 +901,7 @@ impl Notte {
         }
     }
 
-    /// `ultima` è la regolazione con cui parte una notte mai regolata.
-    fn new(
-        cartella: PathBuf,
-        letta: Letta,
-        fuso: TimeZone,
-        ultima: Regolazione,
-    ) -> Result<Self, String> {
+    fn new(cartella: PathBuf, letta: Letta, fuso: TimeZone) -> Result<Self, String> {
         let Letta {
             sessione,
             unite,
@@ -1008,15 +1009,10 @@ impl Notte {
         stacchi.sort_unstable();
         let fondo = attivita::riposo(&punti, &difetti, &stacchi);
         let attivita_guasto = attivita.as_ref().err().copied();
-        let salvata = attivita.ok().flatten().unwrap_or(Salvata {
-            regolazione: ultima,
-            cancellati: Vec::new(),
-        });
         Ok(Self {
             senza_riposo: fondo.iter().all(Option::is_none),
             fondo,
-            regolazione: salvata.regolazione,
-            cancellati: salvata.cancellati,
+            cancellati: attivita.unwrap_or_default(),
             attivita_guasto,
             scritto: testo,
             difetti,
@@ -1088,14 +1084,8 @@ impl Consultazione {
             fuso,
             notte: None,
             aperture: 0,
-            preferenze: None,
             creata: None,
         }
-    }
-
-    /// Dove si ricorda l'ultima regolazione del pad.
-    pub fn preferenze_in(&mut self, config: PathBuf) {
-        self.preferenze = Some(config);
     }
 
     /// Il fuso scritto nella sessione; se non si riconosce, quello del computer.
@@ -1167,9 +1157,7 @@ impl Consultazione {
     pub fn apri(&mut self, cartella: &Path, nome: &str) -> Result<(), String> {
         let letta = sessione::apri(cartella, nome)?;
         let fuso = self.fuso_di(&letta.sessione);
-        let ultima = self.preferenze.as_deref().and_then(cartella::regolazione);
-        let ultima = ultima.unwrap_or_default();
-        let mut notte = Notte::new(cartella.join(nome), letta, fuso, ultima)?;
+        let mut notte = Notte::new(cartella.join(nome), letta, fuso)?;
         self.aperture += 1;
         notte.aperta.apertura = self.aperture;
         self.notte = Some(notte);
@@ -1237,65 +1225,6 @@ impl Consultazione {
     pub fn rimuovi_nota(&mut self, id: u64) -> Result<Voci, String> {
         let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
         notte.annotazioni.rimuovi(id)?;
-        Ok(notte.voci())
-    }
-
-    /// I candidati a 5 mV e 50 ms come `[durata, picco]` da 0 a 1 sugli assi logaritmici del
-    /// pad, uno per casella della griglia.
-    pub fn punti_pad(&self) -> Result<Vec<[f64; 2]>, String> {
-        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
-        let soglie = (f64::from(*SOGLIE_MV.start()), f64::from(*SOGLIE_MV.end()));
-        let durate = (*DURATE_MS.start() as f64, *DURATE_MS.end() as f64);
-        let candidati = attivita::trova(
-            &notte.punti,
-            &notte.fondo,
-            *SOGLIE_MV.start(),
-            *DURATE_MS.start(),
-        );
-        let caselle: BTreeSet<(u32, u32)> = candidati
-            .iter()
-            .map(|c| {
-                let durata = (c.a_ms - c.da_ms) as f64;
-                (
-                    casella(durata, durate.0, durate.1),
-                    casella(f64::from(c.picco_mv), soglie.0, soglie.1),
-                )
-            })
-            .collect();
-        let centro = |i: u32| (f64::from(i) + 0.5) / GRIGLIA;
-        Ok(caselle
-            .into_iter()
-            .map(|(x, y)| [centro(x), centro(y)])
-            .collect())
-    }
-
-    /// Muove il pad senza salvare; le fasce sono quelle della vista `[da, a)`.
-    pub fn muovi(
-        &mut self,
-        soglia_mv: i16,
-        durata_ms: i64,
-        (da, a): (i64, i64),
-    ) -> Result<Segnaposti, String> {
-        let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
-        let nuova = Regolazione {
-            soglia_mv,
-            durata_ms,
-        };
-        if !nuova.valida() {
-            return Err("La soglia va da 5 a 200 mV e la durata da 0,05 a 5 s.".into());
-        }
-        notte.regolazione = nuova;
-        Ok(notte.segnaposti(da, a))
-    }
-
-    /// Salva il pad per questa notte e come partenza di quelle mai regolate.
-    pub fn salva_regolazione(&mut self) -> Result<Voci, String> {
-        let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
-        notte.scrivi_attivita(notte.cancellati.clone())?;
-        // La notte è salva: se la preferenza non si scrive le altre partono da quella di prima.
-        if let Some(config) = &self.preferenze {
-            let _ = cartella::ricorda_regolazione(config, notte.regolazione);
-        }
         Ok(notte.voci())
     }
 
