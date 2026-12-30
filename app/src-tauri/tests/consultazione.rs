@@ -1379,6 +1379,34 @@ fn fasce(c: &Consultazione) -> Vec<(String, i64, i64)> {
         .collect()
 }
 
+/// La colonna a fianco del grafico legge le fasce, complete nella vista: ognuna porta ciò che
+/// la riga e l'etichetta mostrano.
+#[test]
+fn le_fasce_portano_tipo_durata_e_dettaglio() {
+    let (c, _) = con_attivita("att_fasce");
+    let fasce = c.grafico(None, 1000).unwrap().segnaposti.fasce;
+    let lette: Vec<_> = fasce
+        .iter()
+        .map(|f| {
+            (
+                f.inizio.as_str(),
+                f.tipo,
+                f.durata.as_str(),
+                f.dettaglio.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        lette,
+        [
+            ("18:59:49", "lunga", "2,3 s", "lunga, +93 mV, forza 150,9"),
+            ("19:00:20", "breve", "0,3 s", "breve, +50 mV, forza 15"),
+            ("19:00:38", "lunga", "3 s", "lunga, +93 mV, forza 153"),
+            ("19:00:50", "breve", "2 s", "breve, +30 mV, forza 60"),
+        ]
+    );
+}
+
 #[test]
 fn i_segnaposti_stanno_in_tabella_e_sul_grafico() {
     let (c, _) = con_attivita("att_tabella");

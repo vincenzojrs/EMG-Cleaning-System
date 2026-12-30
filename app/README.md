@@ -70,17 +70,27 @@ Gesti e tasti del grafico sono quelli di PolarPAP e Sleep Guardian.
 
 - Il valore è quello del campione più vicino all'ora del cursore, non della riga disegnata: nelle viste sopra i 30 secondi una colonna riunisce più campioni. In un buco è "non disponibile"; nei difetti e senza riposo mancano i mV sopra il riposo.
 - Fino a 30 secondi nessun campione si unisce a un altro.
-- Un clic sull'ora in tabella mostra 10 minuti e fissa il punto lì.
+- Un clic su una voce, in colonna o sull'ora in tabella, fissa lì il punto e non cambia la durata. Dalla tabella, se l'evento non si vede, la vista scorre fin lì. Di una voce iniziata prima del tratto visibile la colonna porta il punto al bordo.
 - Se il grafico non si ricarica resta la vista di prima e compare l'errore. Cambiando sessione si azzerano vista, punto e storia.
 - Una notte più corta di 10 secondi si vede solo intera.
 
 ## La notte aperta
 
-In alto: la data, i messaggi (note o cancellati non leggibili, nessun riposo), numero dei segnaposti in tutto e per tipo ("12 (3 punte, 5 brevi, 4 lunghe)"), durata, numero dei difetti, segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra) e i dati della sessione (ora di inizio e sua origine, fuso, originali, cartella). Poi il grafico e le box "Shift" e "Segnaposti, note e marcatori", chiuse all'apertura.
+La disposizione è quella comune con PolarPAP. Dall'alto:
 
-Sul grafico: il segnale, il riposo (tratteggiato), la soglia (riposo più 5 mV), le zone grigie dei tratti esclusi (sugli elettrodi staccati e sul Wi-Fi acceso c'è il nome), le fasce S1, S2... dei segnaposti, le note N1, N2... e i triangoli dei marcatori. La scala segue i campioni buoni in vista, il riposo e la soglia: i difettosi escono dal bordo. Se in vista non c'è nessun campione buono, li comprende.
+1. "Torna all'elenco" e il riquadro del titolo: titolo, "Esporta" e, in piccolo, numero dei difetti, ora di inizio e sua origine, fuso, file originali e cartella. Se le note non si leggono, lo dice lì.
+2. Avvisi, solo se c'è un problema (cancellati non leggibili, nessun riposo).
+3. Tre box: Durata, Segnaposti (in tutto e per tipo) e Segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra).
+4. "Shift", chiuso all'apertura, con il valore visibile.
+5. La riga dello zoom, a tutta larghezza, con le durate e "Comandi" (le istruzioni di mouse e tastiera).
+6. Il riquadro del segnale e, da 1000 px in su, la colonna "Nel tratto visibile", larga 280 px e alta quanto il riquadro: l'elenco scorre al suo interno.
+7. La box "Segnaposti, note e marcatori", chiusa all'apertura.
 
-La tabella è in ordine di ora (alla stessa ora S, N, M), con i filtri Tutto, Segnaposti, Punte, Brevi, Lunghe, Note, Marcatori e Cancellati ("Tutto" lascia fuori i cancellati). Di un segnaposto il dettaglio è "lunga, +38 mV, forza 60". Si ferma a 500 righe per filtro e dice quante altre ce ne sono. Il clic sull'ora porta il grafico lì, a 10 minuti.
+La colonna elenca tutti i segnaposti del tratto visibile (senza il limite di 500 della tabella), le note e i marcatori. Il filtro Tutte, Lunghe, Brevi, Punte vale per i soli segnaposti e parte da "Lunghe". La voce scelta mostra il dettaglio a sinistra e i pulsanti a destra: "X" cancella il segnaposto o, con conferma, rimuove la nota ("Cancella S3", "Rimuovi N1" al passaggio del mouse e per i lettori di schermo); le note hanno anche "Modifica". Dopo aver cancellato o rimosso si passa alla successiva. Un clic su una riga e le frecce su e giù spostano solo il punto, così l'elenco non cambia mentre lo si scorre. Fissare il punto su un segnaposto ne sceglie la riga.
+
+Sul grafico: il segnale, il riposo (tratteggiato), la soglia (riposo più 5 mV), le zone grigie dei tratti esclusi (sugli elettrodi staccati e sul Wi-Fi acceso c'è il nome), in una corsia sopra il riquadro le barrette S1, S2... dei segnaposti (entro circa 8 px il mouse ne legge tipo e durata, un clic le prende e quella del punto fissato è contornata), le note N1, N2... e i triangoli dei marcatori. La scala segue i campioni buoni in vista, il riposo e la soglia: i difettosi escono dal bordo. Se in vista non c'è nessun campione buono, li comprende.
+
+La tabella è in ordine di ora (alla stessa ora S, N, M), con i filtri Tutto, Segnaposti, Punte, Brevi, Lunghe, Note, Marcatori e Cancellati ("Tutto" lascia fuori i cancellati). Di un segnaposto il dettaglio è "lunga, +38 mV, forza 60". Si ferma a 500 righe per filtro e dice quante altre ce ne sono. Il clic sull'ora porta lì il punto senza cambiare la durata. Sotto 1000 px, senza colonna, un segnaposto si cancella da qui.
 
 ## Segnaposti
 
@@ -92,7 +102,7 @@ Un segnaposto è un tratto in cui il segnale sta almeno 5 mV sopra il riposo per
 | Episodio | pause sotto 1 s restano dentro; un buco, un difetto o un punto senza riposo lo chiude |
 | Tipo | dalla sola durata: `punta` sotto 0,25 s, `breve` da 0,25 a 2 s compresi, `lunga` oltre 2 s |
 | Forza | la somma dei mV sopra il riposo nei campioni sopra soglia, in mV per secondi (un gradino di +20 mV per 1 s vale 20) |
-| Cancellare | dalla riga della tabella, o dal grafico fissando un punto dentro la fascia. Il segnaposto resta nascosto se almeno metà della sua durata cade in un tratto cancellato. "Ripristina" sta nel filtro "Cancellati" e riporta solo il segnaposto scelto |
+| Cancellare | dalla riga della tabella, o con la "X" della voce scelta in colonna. Il segnaposto resta nascosto se almeno metà della sua durata cade in un tratto cancellato. "Ripristina" sta nel filtro "Cancellati" e riporta solo il segnaposto scelto |
 
 ## Difetti
 
@@ -112,7 +122,7 @@ Difetti dello stesso tipo sovrapposti o adiacenti si uniscono; tipi diversi poss
 
 1. Doppio clic sul grafico: l'ora di inizio è già quella del punto cliccato. Con il modulo aperto, un clic sul grafico scrive l'inizio e svuota la fine, trascinare compila inizio e fine; sul grafico si vede il tratto o l'istante scelto. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
 2. Le ore si scrivono come `hh:mm:ss`, nel fuso della sessione, e devono cadere nella notte; la fine viene dopo l'inizio. Se un'ora c'è stata due volte (cambio d'ora, registrazione oltre 24 h) l'app chiede "La prima volta" o "La seconda volta". Un'ora saltata dal cambio d'ora si rifiuta. Modificando una nota, un'ora lasciata com'era non fa domande e resta quella al millisecondo: in una nota scritta da un altro programma le frazioni sotto il millisecondo si perdono e `segment` si svuota.
-3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. Il pulsante "Annota" per ora è nascosto; il modulo sta in fondo alla pagina. Da tastiera per ora non si può creare una nota.
+3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. Con il punto fissato compare in sovraimpressione "Annota alle", sollevato come il modulo di circa 96 px dal fondo della finestra: è l'altro modo di aprire una nota, oltre al doppio clic.
 4. "Rimuovi" chiede conferma.
 
 Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv` e i campi `attivita` e `scarto_pap_ns` di `sessione.json`.
@@ -148,7 +158,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 
 ## Esportazione per Sleep Guardian
 
-"Esporta", accanto al titolo della notte, scrive un solo file ZIP nel formato di scambio dei sensori di Sleep Guardian (ADR 0004). Nella finestra si sceglie che cosa aggiungere al segnale originale (attività, marcatori, note e difetti), si vedono conteggi, shift, nome del file e cartella (`Documenti/SleepGuardian`; "Cambia..." vale fino alla chiusura dell'app). La scrittura ha un avanzamento e si annulla; alla fine "Mostra nella cartella".
+"Esporta", nel riquadro del titolo, scrive un solo file ZIP nel formato di scambio dei sensori di Sleep Guardian (ADR 0004). Nella finestra si sceglie che cosa aggiungere al segnale originale (attività, marcatori, note e difetti), si vedono conteggi, shift, nome del file e cartella (`Documenti/SleepGuardian`; "Cambia..." vale fino alla chiusura dell'app). La scrittura ha un avanzamento e si annulla; alla fine "Mostra nella cartella".
 
 | Nel pacchetto | Contenuto |
 |---|---|
@@ -197,7 +207,8 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Per passare una nota dalla prima alla seconda volta della stessa ora va rimossa e ricreata. Di un'ora esistita più di due volte (oltre 48 h) si scelgono solo le prime due.
 - Note troppo vicine sul grafico: si scrive il numero della prima; in tabella ci sono tutte.
 - Trascinando gli orari di una nota dentro un'ora esistita due volte, l'app chiede quale al salvataggio.
-- I gesti, la tabella, la finestra "Esporta" e il box "Shift" non hanno test automatici del comportamento.
+- I gesti, la colonna, la tabella, la finestra "Esporta" e il box "Shift" non hanno test automatici del comportamento.
+- Tra 900 e 999 px, senza colonna, un segnaposto si cancella solo dalla tabella, che si ferma a 500 righe per tipo.
 - Le note vanno su una sessione per volta e non si annulla una rimozione.
 - Con gli elettrodi staccati per tutta la vista la scala è quella del distacco (circa 2750 mV).
 - Le soglie dei difetti non sono state provate su strette massime vere.

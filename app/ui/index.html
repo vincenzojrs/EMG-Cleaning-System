@@ -120,63 +120,28 @@
 
       <section id="cons-grafico-vista" aria-labelledby="titolo-cons-grafico" hidden>
         <button type="button" class="ap-btn" id="cons-torna">Torna all'elenco</button>
-        <div class="testata-notte">
-          <h1 class="ap-titolo" id="titolo-cons-grafico" tabindex="-1"></h1>
-          <button type="button" class="ap-btn ap-btn--principale" id="esporta-apri">Esporta</button>
-        </div>
-        <p class="ap-avviso" id="note-guasto" role="status" hidden></p>
-        <p class="ap-avviso" id="senza-riposo" role="status" hidden></p>
-        <p class="ap-avviso" id="attivita-guasto" role="status" hidden></p>
-        <div class="ap-scheda">
+        <div class="ap-scheda testata-notte">
+          <div class="ap-comandi">
+            <h1 class="ap-titolo" id="titolo-cons-grafico" tabindex="-1"></h1>
+            <button type="button" class="ap-btn ap-btn--principale" id="esporta-apri">Esporta</button>
+          </div>
           <dl class="dati">
-            <div><dt>Segnaposti</dt><dd id="notte-segnaposti"></dd></div>
-            <div><dt>Durata</dt><dd id="notte-durata"></dd></div>
             <div><dt>Difetti</dt><dd id="notte-difetti"></dd></div>
-            <div><dt>Segnale non usabile</dt><dd id="notte-non-usabile"></dd></div>
-          </dl>
-          <dl class="dati">
             <div><dt>Ora di inizio</dt><dd id="notte-inizio"></dd></div>
             <div><dt>Origine dell'ora</dt><dd id="notte-origine"></dd></div>
             <div><dt>Fuso orario</dt><dd id="notte-fuso"></dd></div>
             <div><dt>File originali</dt><dd id="notte-originali"></dd></div>
             <div><dt>Cartella</dt><dd id="notte-cartella"></dd></div>
           </dl>
+          <p class="ap-avviso" id="note-guasto" role="status" hidden></p>
         </div>
-
-        <div class="zoom-riga">
-          <div class="ap-comandi" id="cons-zoom" hidden>
-            <span id="cons-intervallo"></span>
-            <button type="button" class="ap-btn" id="cons-indietro" aria-label="Indietro nel tempo">Indietro</button>
-            <button type="button" class="ap-btn" id="cons-avanti" aria-label="Avanti nel tempo">Avanti</button>
-            <button type="button" class="ap-btn" id="cons-annulla-zoom">Annulla zoom</button>
-          </div>
-          <div class="ap-selettore" id="cons-durate" role="group" aria-label="Durata">
-            <button type="button" data-durata="notte">Notte intera</button>
-            <button type="button" data-durata="3600000">1 ora</button>
-            <button type="button" data-durata="600000">10 min</button>
-            <button type="button" data-durata="300000">5 min</button>
-            <button type="button" data-durata="120000">2 min</button>
-            <button type="button" data-durata="30000">30 s</button>
-            <button type="button" data-durata="10000">10 s</button>
-          </div>
-          <span id="nota-comando"><button type="button" class="ap-btn" id="nota-aggiungi" hidden>Annota</button></span>
-        </div>
-        <div class="ap-errore" id="segnaposto-errore" role="alert" hidden></div>
-        <p class="ap-errore" id="cons-errore-zoom" role="alert" hidden></p>
-        <p class="ap-nota">Trascina sul grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto, il doppio clic apre una nota: con la nota aperta, un clic o un trascinamento ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto, Maiusc e frecce lo spostano, Inizio e Fine lo portano ai bordi. Esc libera il punto, poi torna alla notte intera. Con il punto dentro una fascia compare il comando per cancellare il segnaposto.</p>
-        <p class="solo-lettori" id="cons-punto" role="status"></p>
-        <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
-        <div class="ap-scheda">
-          <div class="titolo-grafico">
-            <h2 class="ap-sezione">Segnale (mV, 100 Hz)</h2>
-            <button type="button" class="ap-btn" id="segnaposto-cancella" hidden></button>
-          </div>
-          <div class="chart" id="cons-riquadro" tabindex="0" role="group" aria-label="Grafico del segnale: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
-            <canvas id="cons-grafico" role="img"></canvas>
-          </div>
-          <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
-          <p class="ap-nota" id="legenda"></p>
-        </div>
+        <p class="ap-avviso" id="senza-riposo" role="status" hidden></p>
+        <p class="ap-avviso" id="attivita-guasto" role="status" hidden></p>
+        <dl class="box-sintetici">
+          <div class="box"><dt>Durata</dt><dd id="notte-durata"></dd></div>
+          <div class="box"><dt>Segnaposti</dt><dd><span id="notte-segnaposti"></span> <small id="notte-tipi"></small></dd></div>
+          <div class="box"><dt>Segnale non usabile</dt><dd id="notte-non-usabile"></dd></div>
+        </dl>
 
         <details class="ap-scheda" id="shift">
           <summary><h2 class="ap-sezione" id="shift-titolo">Shift</h2> <span class="ap-nota" id="shift-riassunto"></span></summary>
@@ -198,6 +163,55 @@
           </div>
         </details>
 
+        <div class="zoom-riga">
+          <div class="ap-comandi" id="cons-zoom" hidden>
+            <span id="cons-intervallo"></span>
+            <button type="button" class="ap-btn" id="cons-indietro" aria-label="Indietro nel tempo">Indietro</button>
+            <button type="button" class="ap-btn" id="cons-avanti" aria-label="Avanti nel tempo">Avanti</button>
+            <button type="button" class="ap-btn" id="cons-annulla-zoom">Annulla zoom</button>
+          </div>
+          <div class="ap-selettore" id="cons-durate" role="group" aria-label="Durata">
+            <button type="button" data-durata="notte">Notte intera</button>
+            <button type="button" data-durata="3600000">1 ora</button>
+            <button type="button" data-durata="600000">10 min</button>
+            <button type="button" data-durata="300000">5 min</button>
+            <button type="button" data-durata="120000">2 min</button>
+            <button type="button" data-durata="30000">30 s</button>
+            <button type="button" data-durata="10000">10 s</button>
+          </div>
+          <details class="comandi">
+            <summary class="ap-btn">Comandi</summary>
+            <p class="ap-nota">Trascina sul grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto, il doppio clic apre una nota, e con il punto fissato anche "Annota alle": con la nota aperta, un clic o un trascinamento ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto, Maiusc e frecce lo spostano, Inizio e Fine lo portano ai bordi. Esc libera il punto, poi torna alla notte intera. Sui segnaposti il passaggio del mouse dice tipo e durata. Nella colonna a fianco un clic su una voce fissa il punto senza cambiare la durata, frecce su e giù scorrono le voci e la X cancella il segnaposto o rimuove la nota.</p>
+          </details>
+        </div>
+        <p class="ap-errore" id="cons-errore-zoom" role="alert" hidden></p>
+        <p class="solo-lettori" id="cons-punto" role="status"></p>
+        <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
+
+        <div class="grafici-fianco">
+          <div class="ap-scheda">
+            <h2 class="ap-sezione">Segnale (mV, 100 Hz)</h2>
+            <div class="chart" id="cons-riquadro" tabindex="0" role="group" aria-label="Grafico del segnale: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+              <canvas id="cons-grafico" role="img"></canvas>
+            </div>
+            <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
+            <p class="ap-nota" id="legenda"></p>
+          </div>
+          <section class="ap-scheda colonna-voci" aria-labelledby="colonna-titolo">
+            <h2 class="ap-sezione" id="colonna-titolo" tabindex="-1">Nel tratto visibile</h2>
+            <p class="ap-nota" id="colonna-conta"></p>
+            <div class="ap-selettore" role="group" aria-label="Segnaposti in colonna">
+              <button type="button" data-colonna="tutte">Tutte</button>
+              <button type="button" data-colonna="lunga">Lunghe</button>
+              <button type="button" data-colonna="breve">Brevi</button>
+              <button type="button" data-colonna="punta">Punte</button>
+            </div>
+            <div class="ap-errore" id="colonna-errore" role="alert" hidden></div>
+            <p class="ap-nota" id="colonna-vuota" hidden></p>
+            <ul id="colonna-righe" aria-labelledby="colonna-titolo"></ul>
+          </section>
+        </div>
+
         <details class="ap-scheda" id="voci">
           <summary id="titolo-voci"><h2 class="ap-sezione">Segnaposti, note e marcatori</h2> <span class="ap-nota" id="voci-riassunto"></span></summary>
           <div class="gruppo">
@@ -215,12 +229,13 @@
             <p class="ap-nota" id="voci-nessuna" hidden>Non ci sono voci.</p>
             <div class="scorre" id="tabella-voci"></div>
             <p class="ap-nota" id="voci-altre" hidden></p>
-            <p class="ap-nota">Un clic sull'ora porta il grafico su quel punto. I segnaposti sono trovati in automatico, almeno 5 mV sopra il riposo per almeno 50 ms: punte sotto 0,25 s, brevi fino a 2 s, lunghe oltre. La forza è in mV per secondi. Quelli che non servono si cancellano. Non è una diagnosi.</p>
+            <p class="ap-nota">Un clic sull'ora fissa lì il punto senza cambiare la durata. I segnaposti sono trovati in automatico, almeno 5 mV sopra il riposo per almeno 50 ms: punte sotto 0,25 s, brevi fino a 2 s, lunghe oltre. La forza è in mV per secondi. Quelli che non servono si cancellano. Non è una diagnosi.</p>
           </div>
         </details>
       </section>
 
       <section id="rev-note" aria-label="Note" hidden>
+        <button type="button" class="ap-btn ap-btn--contesto" id="nota-alle" hidden></button>
         <div class="ap-errore" id="nota-errore" role="alert" hidden></div>
         <form class="ap-scheda" id="nota-modulo" aria-label="Nota" novalidate hidden>
           <div class="ap-comandi">
