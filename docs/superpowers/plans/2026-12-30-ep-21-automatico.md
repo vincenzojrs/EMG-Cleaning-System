@@ -19,8 +19,10 @@ Che cosa ha mostrato la prova:
 - Lisciatura e doppia soglia non trovano nulla in più: resta il motore di EP-16.
 - Distinguere gli episodi "a raffica" non regge: quasi ogni episodio lungo ha molte piccole salite.
 
-Decisioni del proprietario: EP-20 si ferma e il pad sparisce; tre tipi solo per durata; il tipo viaggia
-nel testo dell'evento, la colonna `type` resta `attivita`.
+Decisioni del proprietario: EP-20 si ferma e il pad sparisce; tre tipi solo per durata; il tipo va
+nella colonna `type` di `events.csv`, perché in Sleep Guardian il testo dell'evento non si vede (solo nome
+del tipo e durata); "Wi-Fi acceso" è un difetto a tutti gli effetti; qualche cancellato di EP-18 può
+ricomparire; nessuna compatibilità all'indietro del formato.
 
 ## Approcci considerati
 
@@ -35,12 +37,15 @@ nel testo dell'evento, la colonna `type` resta `attivita`.
 - **Tipo**: `punta` sotto 0,25 s, `breve` da 0,25 a 2 s compresi, `lunga` oltre 2 s.
 - **Forza**: somma dei mV sopra il riposo nei campioni sopra soglia, in mV per secondi.
 - **Wi-Fi acceso**: il tratto prima di `wifi_spento` diventa zona grigia e non produce segnaposti. Senza
-  `wifi_spento` non si esclude nulla.
+  `wifi_spento` non si esclude nulla. "Wi-Fi acceso" è un difetto contato ed esportato come `difetto`.
 - **Grafico**: restano riposo, fasce e zone grigie; la linea di soglia è fissa a riposo + 5 mV.
 - **Dati della notte**: "Segnaposti: 12 (3 punte, 5 brevi, 4 lunghe)".
 - **Tabella**: il dettaglio diventa "lunga, +38 mV, forza 60"; filtro per tipo. Ordine per ora, come oggi.
 - **Cancella e Ripristina** sul singolo segnaposto restano come sono.
-- **Esportazione**: `type` = `attivita`, testo "lunga; 3.4 s; +38 mV; forza 60".
+- Alcuni segnaposti cancellati con EP-18 possono ricomparire, perché con la regola più larga lo stesso
+  episodio è più lungo e il tratto cancellato può coprirne meno di metà.
+- **Esportazione**: `type` = `punta`, `breve` o `lunga` al posto di `attivita`, testo "3.4 s; +38 mV;
+  forza 60". In Sleep Guardian il testo non si vede. `difetto`, `marcatore` e `nota` non cambiano.
 - Via: pad, cursori, punti del pad, regolazione per notte e regolazione ricordata.
 
 ## Formato salvato (cambia, approvato)
@@ -60,7 +65,7 @@ nel testo dell'evento, la colonna `type` resta `attivita`.
 | `src-tauri/src/consultazione.rs`, `main.rs` | via `punti_pad`, `muovi`, `salva_regolazione`; tipo e forza in `riga_segnaposto`, `eventi`, `Dati` |
 | `ui/pad.js` | rimosso |
 | `ui/index.html`, `consultazione.js`, `revisione.js`, `style.css` | via la scheda del pad; conteggi e filtro per tipo |
-| `examples/prova_completa.rs`, `README.md`, `../tools/prova_sleep_guardian.js` | adeguati al testo nuovo |
+| `examples/prova_completa.rs`, `README.md`, `../tools/prova_sleep_guardian.js` | adeguati al tipo e al testo nuovi |
 
 ## Test (prima il test che fallisce, solo segnali sintetici)
 
@@ -69,7 +74,8 @@ nel testo dell'evento, la colonna `type` resta `attivita`.
 - Regola fissa: +5 mV per 50 ms trovato, +4 mV o 40 ms no.
 - Wi-Fi: nulla prima di `wifi_spento`; notte senza `wifi_spento` trovata per intero.
 - Formato: file di EP-18 riletto con i suoi cancellati; scrittura nuova senza soglia e durata.
-- Esportazione: testo con tipo e forza, `type` ancora `attivita`.
+- Esportazione: `type` `punta`, `breve` e `lunga`, testo con forza e senza tipo; riga `difetto`
+  "Wi-Fi acceso".
 - Interfaccia: nessun pad, conteggi per tipo presenti.
 - Tempi: apertura di 8 ore senza peggiorare (il test `ignored` di EP-16).
 

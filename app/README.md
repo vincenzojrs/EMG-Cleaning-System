@@ -154,7 +154,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 |---|---|
 | `manifest.json` | `format` `sleep-guardian-sensor`, `version` 1, `id` (il nome della cartella di sessione: reimportando, la registrazione si aggiorna), `source` EMGPAP e versione, `time_zone`, `applied_shift_ns`, canali ed eventi con impronte SHA-256 |
 | `originale_NNN.bin` | Canale `originale`: `int16` little-endian, mV, 100 Hz, tutti i campioni, senza `valid_range` |
-| `events.csv` | A scelta: `start_unix_ns,type,end_unix_ns,value`, con `attivita` (i segnaposti non cancellati, `value` come "lunga; 3.4 s; +38 mV; forza 60"), `marcatore`, `nota` e `difetto` |
+| `events.csv` | A scelta: `start_unix_ns,type,end_unix_ns,value`, con i segnaposti non cancellati (`type` è `punta`, `breve` o `lunga`, `value` come "3.4 s; +38 mV; forza 60"), `marcatore`, `nota` e `difetto` (compreso "Wi-Fi acceso"). Il tipo sta in `type` perché Sleep Guardian mostra il tipo e la durata, non il testo |
 
 - Un file per tratto. Un tratto nuovo a ogni buco (pausa oltre 15 ms, accensione, campioni persi) e a ogni ritardo di oltre 15 ms rispetto a `inizio + i * 10 ms`; un anticipo (il recupero dopo un ritardo, un orologio veloce) non ne apre.
 - Un tratto non comincia nel file prima dell'ultimo campione nominale del precedente: se serve l'inizio si sposta in avanti. Gli eventi tengono l'ora vera.
@@ -203,7 +203,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Le soglie dei difetti non sono state provate su strette massime vere.
 - Un distacco parziale sotto 2500 mV passa per segnale buono.
 - Una stretta più lunga di circa 30 s può alzare il riposo.
-- L'importazione dei pacchetti con gli eventi `attivita` in Sleep Guardian non è stata riprovata.
+- L'importazione dei pacchetti con gli eventi `punta`, `breve` e `lunga` in Sleep Guardian non è stata riprovata.
 - "Note non leggibili" si vede aprendo la notte, non in elenco.
 - Con più di 64 KB di righe illeggibili in testa o in coda a un originale la durata in elenco può essere sbagliata.
 - La chiusura forzata durante la creazione può lasciare nella cartella di lavoro una cartella nascosta `.EMGPAP-....tmp`, che si può eliminare.
