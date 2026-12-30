@@ -3,7 +3,7 @@
 
 use emgpap::cartella;
 use emgpap::consultazione::{
-    Consultazione, Dati, Elenco, FinestraEsporta, Grafico, Rifiuto, Segnaposti, Shift, Valore, Voci,
+    Consultazione, Dati, Elenco, FinestraEsporta, Grafico, Rifiuto, Shift, Valore, Voci,
 };
 use emgpap::esportazione::{Annullamenti, Scelte};
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
@@ -187,26 +187,6 @@ fn voci(handle: AppHandle) -> Result<Voci, String> {
 #[tauri::command(async)]
 fn dati(handle: AppHandle) -> Result<Dati, String> {
     consultazione(&handle).dati()
-}
-
-#[tauri::command(async)]
-fn punti_pad(handle: AppHandle) -> Result<Vec<[f64; 2]>, String> {
-    consultazione(&handle).punti_pad()
-}
-
-#[tauri::command(async)]
-fn muovi(
-    handle: AppHandle,
-    soglia_mv: i16,
-    durata_ms: i64,
-    vista: (i64, i64),
-) -> Result<Segnaposti, String> {
-    consultazione(&handle).muovi(soglia_mv, durata_ms, vista)
-}
-
-#[tauri::command(async)]
-fn salva_regolazione(handle: AppHandle) -> Result<Voci, String> {
-    consultazione(&handle).salva_regolazione()
 }
 
 #[tauri::command(async)]
@@ -399,18 +379,9 @@ fn main() {
             esporta,
             annulla_esportazione,
             mostra_esportato,
-            punti_pad,
-            muovi,
-            salva_regolazione,
             cancella,
             ripristina
-        ])
-        .setup(|app| {
-            if let Ok(config) = app.path().app_config_dir() {
-                consultazione(app.handle()).preferenze_in(config);
-            }
-            Ok(())
-        });
+        ]);
     // Il menu predefinito di macOS è in inglese e ha voci che qui non farebbero nulla.
     #[cfg(target_os = "macos")]
     let builder = builder.menu(|handle| {

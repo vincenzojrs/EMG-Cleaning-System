@@ -43,7 +43,6 @@ fn no_hand_written_colours_and_no_network() {
         "style.css",
         "importazione.js",
         "consultazione.js",
-        "pad.js",
         "gesti.js",
         "revisione.js",
         "esportazione.js",
@@ -58,7 +57,6 @@ fn no_html_built_from_text() {
     for name in [
         "importazione.js",
         "consultazione.js",
-        "pad.js",
         "gesti.js",
         "revisione.js",
         "esportazione.js",
@@ -110,33 +108,33 @@ fn charts_do_not_shadow_the_import_screen() {
     }
 }
 
-/// Il pad si usa anche da tastiera, con i due cursori, e la tabella ha i segnaposti. Della
-/// regola delle contrazioni, della prova e del normalizzato non resta nulla.
+/// Niente pad né cursori: in tabella i segnaposti si filtrano per tipo e i dati della notte
+/// li contano. Della regola delle contrazioni, della prova e del normalizzato non resta nulla.
 #[test]
-fn the_pad_and_the_activity_markers_are_on_screen() {
+fn the_typed_activity_markers_are_on_screen_and_the_pad_is_gone() {
     let page = read("index.html");
     for part in [
-        "id=\"pad-tela\"",
-        "<input type=\"range\" id=\"pad-durata\"",
-        "<input type=\"range\" id=\"pad-soglia\"",
-        "id=\"pad-durata-valore\"",
-        "id=\"pad-soglia-valore\"",
         "<dt>Segnaposti</dt>",
         ">Segnaposti, note e marcatori<",
         "data-filtro=\"segnaposto\"",
+        "data-filtro=\"punta\"",
+        "data-filtro=\"breve\"",
+        "data-filtro=\"lunga\"",
         "data-filtro=\"cancellato\"",
         "id=\"segnaposto-cancella\"",
     ] {
         assert!(page.contains(part), "{part}");
     }
-    let at = |name| page.find(name).unwrap_or_else(|| panic!("{name}"));
-    assert!(at("consultazione.js") < at("pad.js"));
-    assert!(at("pad.js") < at("revisione.js"));
+    for part in ["pad.js", "id=\"pad", "type=\"range\""] {
+        assert!(!page.contains(part), "{part}");
+    }
+    let pad = format!("{}/../ui/pad.js", env!("CARGO_MANIFEST_DIR"));
+    assert!(!std::path::Path::new(&pad).exists());
+    assert!(read("revisione.js").contains("elenco?.riepilogo"));
     for name in [
         "index.html",
         "style.css",
         "consultazione.js",
-        "pad.js",
         "gesti.js",
         "revisione.js",
         "esportazione.js",

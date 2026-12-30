@@ -1,8 +1,7 @@
 // La cartella di lavoro ricordata.
 mod sintetico;
 
-use emgpap::cartella::{regolazione, ricorda, ricorda_regolazione, ricordata};
-use emgpap::sessione::Regolazione;
+use emgpap::cartella::{ricorda, ricordata};
 use sintetico::cartella_di_prova;
 
 #[test]
@@ -17,50 +16,39 @@ fn si_ricorda_la_cartella_finche_esiste() {
     assert_eq!(ricordata(&config), None);
 }
 
+/// La regolazione del pad di EP-18 non si legge più, ma resta dov'è.
 #[test]
-fn l_ultima_regolazione_sta_accanto_alla_cartella() {
-    let prova = cartella_di_prova("preferenze_regolazione");
+fn le_altre_preferenze_restano() {
+    let prova = cartella_di_prova("preferenze_altre");
     let (config, scelta) = (prova.join("config"), prova.join("sessioni"));
+    std::fs::create_dir_all(&config).unwrap();
     std::fs::create_dir(&scelta).unwrap();
-    assert_eq!(regolazione(&config), None);
-    let nuova = Regolazione {
-        soglia_mv: 25,
-        durata_ms: 500,
-    };
-    ricorda_regolazione(&config, nuova).unwrap();
-    assert_eq!(regolazione(&config), Some(nuova));
-    // Nessuna delle due scritture perde l'altra.
+    let file = config.join("preferenze.json");
+    std::fs::write(&file, r#"{"attivita":{"soglia_mv":25,"durata_ms":500}}"#).unwrap();
     ricorda(&config, &scelta).unwrap();
-    assert_eq!(regolazione(&config), Some(nuova));
-    ricorda_regolazione(&config, Regolazione::default()).unwrap();
     assert_eq!(ricordata(&config), Some(scelta));
-    assert_eq!(regolazione(&config), Some(Regolazione::default()));
-    // Fuori dai limiti del pad, o illeggibile, vale come mai regolato.
-    for rotto in [
-        r#"{"attivita":{"soglia_mv":1,"durata_ms":500}}"#,
-        r#"{"attivita":"x"}"#,
-        "{",
-    ] {
-        std::fs::write(config.join("preferenze.json"), rotto).unwrap();
-        assert_eq!(regolazione(&config), None, "{rotto}");
-    }
+    let testo = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        testo.contains(r#""attivita":{"durata_ms":500,"soglia_mv":25}"#),
+        "{testo}"
+    );
+    // Un file illeggibile vale vuoto.
+    std::fs::write(&file, "{").unwrap();
+    assert_eq!(ricordata(&config), None);
 }
 
 #[test]
 fn le_preferenze_si_sostituiscono_senza_troncarle() {
     let prova = cartella_di_prova("preferenze_atomiche");
-    let config = prova.join("config");
-    ricorda_regolazione(&config, Regolazione::default()).unwrap();
+    let (config, scelta) = (prova.join("config"), prova.join("sessioni"));
+    std::fs::create_dir(&scelta).unwrap();
+    ricorda(&config, &prova).unwrap();
     // Un secondo nome per il file di prima: se si riscrivesse sul posto cambierebbe anche lui.
     let (file, prima) = (config.join("preferenze.json"), prova.join("prima.json"));
     std::fs::hard_link(&file, &prima).unwrap();
     let vecchio = std::fs::read_to_string(&file).unwrap();
-    let nuova = Regolazione {
-        soglia_mv: 25,
-        durata_ms: 500,
-    };
-    ricorda_regolazione(&config, nuova).unwrap();
+    ricorda(&config, &scelta).unwrap();
     assert_eq!(std::fs::read_to_string(&prima).unwrap(), vecchio);
-    assert_eq!(regolazione(&config), Some(nuova));
+    assert_eq!(ricordata(&config), Some(scelta));
     assert_eq!(std::fs::read_dir(&config).unwrap().count(), 1);
 }

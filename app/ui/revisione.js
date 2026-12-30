@@ -15,7 +15,8 @@
   let sessione = 0; /* le risposte per una sessione di prima si scartano */
   let occupato = false;
   let trascinata = null; /* il tratto `[da, a]` scelto sul grafico per la nota nel modulo */
-  const RIGHE = 500; /* le righe della tabella, come i segnaposti che manda Rust */
+  const RIGHE = 500; /* le righe della tabella; Rust manda i primi 500 segnaposti di ogni tipo */
+  const TIPI = ["punta", "breve", "lunga"]; /* nell'ordine di `elenco.tipi` */
 
   function errore(testo) {
     $("nota-errore").textContent = testo ?? "";
@@ -127,13 +128,14 @@
   function nelFiltro(v, quale) {
     const cancellato = v.stato === "Cancellato";
     if (quale === "cancellato") return cancellato;
-    return !cancellato && (quale === "tutto" || v.genere === quale);
+    return !cancellato && (quale === "tutto" || v.genere === quale || v.tipo === quale);
   }
 
-  /* Quante sono le voci di un filtro: dei segnaposti Rust manda solo i primi, e il totale. */
+  /* Quante sono le voci di un filtro: dei segnaposti Rust manda solo i primi, e i totali. */
   function totale(quale) {
     if (quale === "segnaposto") return elenco.segnaposti;
     if (quale === "cancellato") return elenco.cancellati;
+    if (TIPI.includes(quale)) return elenco.tipi[TIPI.indexOf(quale)];
     const lette = elenco.voci.filter((v) => nelFiltro(v, quale) && v.genere !== "segnaposto").length;
     return quale === "tutto" ? lette + elenco.segnaposti : lette;
   }
@@ -161,7 +163,7 @@
     $("voci-nessuna").textContent = senzaNote ? "Le note non si possono leggere." : "Non ci sono voci.";
     const quante = elenco ? totale("tutto") : 0;
     $("voci-riassunto").textContent = elenco ? `${quante} ${quante === 1 ? "voce" : "voci"}` : "";
-    $("notte-segnaposti").textContent = elenco?.segnaposti ?? "";
+    $("notte-segnaposti").textContent = elenco?.riepilogo ?? "";
     $("attivita-guasto").textContent = elenco?.attivita_guasto ?? "";
     $("attivita-guasto").hidden = !elenco?.attivita_guasto;
     $("note-guasto").textContent = elenco?.guasto ?? "";
@@ -256,7 +258,7 @@
     chiudiModulo();
     mostraVoci(letto);
     vistaGrafico.ricarica();
-    $("nota-aggiungi").focus();
+    $("cons-riquadro").focus();
   }
 
   function chiedi(n) {
@@ -303,7 +305,7 @@
   };
   $("nota-annulla").addEventListener("click", () => {
     chiudiModulo();
-    $("nota-aggiungi").focus();
+    $("cons-riquadro").focus();
   });
 
   vistaGrafico.trascinata = () => trascinata;

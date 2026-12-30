@@ -116,17 +116,18 @@ fn main() {
     scrivi(&c, "scarto.zip", true);
 
     let voce = |da: i64, a: Option<i64>, tipo: &str, testo: &str| json!({"inizio": alle(da), "fine": a.map(alle), "tipo": tipo, "testo": testo});
-    // Scatti a 1506 su un riposo che è la mediana di 1380, 1384 e 1388: +122 mV.
-    let scatti = "2.5 s; +122 mV";
+    // Scatti a 1506 su un riposo che è la mediana di 1380, 1384 e 1388: +122 mV, e 1,5 s
+    // sopra soglia fanno 183 mV per secondi.
+    let scatti = "2.5 s; +122 mV; forza 183";
     let attesi = json!({
         "notte": "2026-01-15",
         "scarto_s": SCARTO_S,
         // Primo e ultimo campione di ogni tratto senza buchi.
         "tratti": [[alle(0), alle(359_990)], [alle(390_000), alle(599_990)]],
         "eventi": [
-            voce(60_000, Some(62_500), "attivita", scatti),
+            voce(60_000, Some(62_500), "lunga", scatti),
             voce(120_000, None, "marcatore", "Pulsante dell'apparecchio"),
-            voce(180_000, Some(182_500), "attivita", scatti),
+            voce(180_000, Some(182_500), "lunga", scatti),
             voce(239_000, Some(271_000), "difetto", "Elettrodi staccati"),
             voce(300_000, Some(320_000), "nota", "Sveglio; bevo acqua"),
             voce(360_000, Some(390_000), "difetto", "Campioni persi"),

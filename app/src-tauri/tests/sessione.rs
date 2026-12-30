@@ -3,7 +3,7 @@ mod sintetico;
 
 use emgpap::sessione::{
     apri, crea, elenco, fine_ms, impronta, scrivi_attivita, Accensione, Esito, Originale, Origine,
-    Regolazione, Salvata, Sessione,
+    Sessione,
 };
 use sintetico::{cartella_di_prova, file, guasto};
 use std::fs;
@@ -434,17 +434,6 @@ fn json(testo: &str) -> serde_json::Value {
     serde_json::from_str(testo).unwrap()
 }
 
-/// Regolazione del pad e due tratti cancellati, come si salvano in una sessione.
-fn salvata() -> Salvata {
-    Salvata {
-        regolazione: Regolazione {
-            soglia_mv: 25,
-            durata_ms: 500,
-        },
-        cancellati: TRATTI.to_vec(),
-    }
-}
-
 #[test]
 fn le_attivita_si_scrivono_e_si_rileggono() {
     let (destinazione, nome) = breve(&cartella_di_prova("attivita"));
@@ -455,21 +444,41 @@ fn le_attivita_si_scrivono_e_si_rileggono() {
     prima["futuro"] = serde_json::json!({"a": [1, "due"]});
     fs::write(&file, prima.to_string()).unwrap();
     let letta = apri(&destinazione, &nome).unwrap();
-    assert_eq!(letta.attivita, Ok(None));
+    assert_eq!(letta.attivita, Ok(Vec::new()));
 
-    let scritto = scrivi_attivita(&dir, &letta.testo, &salvata()).unwrap();
+    let scritto = scrivi_attivita(&dir, &letta.testo, &TRATTI).unwrap();
     assert_eq!(fs::read_to_string(&file).unwrap(), scritto);
     let mut attesa = prima;
-    attesa["attivita"] = serde_json::json!({"soglia_mv": 25, "durata_ms": 500, "cancellati": [
+    attesa["attivita"] = serde_json::json!({"regola": 1, "cancellati": [
         {"inizio_unix_ns": "1768511700000000000", "fine_unix_ns": "1768511704000000000"},
         {"inizio_unix_ns": "1768511730000000000", "fine_unix_ns": "1768511734500000000"},
     ]});
     assert_eq!(json(&scritto), attesa);
     assert_eq!(
         apri(&destinazione, &nome).unwrap().attivita,
-        Ok(Some(salvata()))
+        Ok(TRATTI.to_vec())
     );
     assert_eq!(voci(&dir).len(), 3, "nessun file temporaneo");
+}
+
+#[test]
+fn il_campo_attivita_di_ep_18_si_rilegge_e_perde_soglia_e_durata() {
+    let (sessioni, nome) = breve(&cartella_di_prova("attivita_ep_18"));
+    let dir = sessioni.join(&nome);
+    let file = dir.join("sessione.json");
+    let mut prima = json(&fs::read_to_string(&file).unwrap());
+    // Anche fuori dai limiti del pad: soglia e durata si ignorano.
+    prima["attivita"] = serde_json::json!({"soglia_mv": 1, "durata_ms": 9000, "cancellati": [
+        {"inizio_unix_ns": "1768511700000000000", "fine_unix_ns": "1768511704000000000"},
+    ]});
+    fs::write(&file, prima.to_string()).unwrap();
+    let letta = apri(&sessioni, &nome).unwrap();
+    assert_eq!(letta.attivita, Ok(TRATTI[..1].to_vec()));
+    let scritto = scrivi_attivita(&dir, &letta.testo, &TRATTI[..1]).unwrap();
+    assert_eq!(
+        json(&scritto)["attivita"],
+        serde_json::json!({"regola": 1, "cancellati": prima["attivita"]["cancellati"]})
+    );
 }
 
 #[test]
@@ -479,13 +488,13 @@ fn sessione_json_cambiato_o_non_scrivibile_non_prende_le_attivita() {
     let file = dir.join("sessione.json");
     let letto = apri(&sessioni, &nome).unwrap().testo;
     fs::write(&file, format!("{letto} ")).unwrap();
-    let errore = scrivi_attivita(&dir, &letto, &salvata()).unwrap_err();
+    let errore = scrivi_attivita(&dir, &letto, &TRATTI).unwrap_err();
     assert!(errore.contains("è cambiato sul disco"), "{errore}");
     assert_eq!(fs::read_to_string(&file).unwrap(), format!("{letto} "));
     fs::write(&file, &letto).unwrap();
     // Al posto del file temporaneo c'è una cartella: non si scrive.
     fs::create_dir(dir.join(".sessione.json.tmp")).unwrap();
-    let errore = scrivi_attivita(&dir, &letto, &salvata()).unwrap_err();
+    let errore = scrivi_attivita(&dir, &letto, &TRATTI).unwrap_err();
     assert!(errore.starts_with("Non riesco a scrivere"), "{errore}");
     assert_eq!(fs::read_to_string(&file).unwrap(), letto);
 }
@@ -496,25 +505,23 @@ fn attivita_illeggibili_non_fermano_l_apertura_e_non_si_sovrascrivono() {
     let dir = sessioni.join(&nome);
     let file = dir.join("sessione.json");
     let buono = json(&fs::read_to_string(&file).unwrap());
-    let con = |soglia: i64, durata: i64, cancellati: serde_json::Value| serde_json::json!({"soglia_mv": soglia, "durata_ms": durata, "cancellati": cancellati});
+    let con = |regola: i64, cancellati: serde_json::Value| serde_json::json!({"regola": regola, "cancellati": cancellati});
     let tratto = |da: &str, a: &str| serde_json::json!([{"inizio_unix_ns": da, "fine_unix_ns": a}]);
     for rotta in [
         serde_json::json!("x"),
         serde_json::json!(null),
-        serde_json::json!({"soglia_mv": 40}),
-        con(4, 250, serde_json::json!([])),
-        con(201, 250, serde_json::json!([])),
-        con(40, 49, serde_json::json!([])),
-        con(40, 5001, serde_json::json!([])),
-        con(40, 250, tratto("a", "2000000")),
-        con(40, 250, tratto("2000000", "2000000")),
+        serde_json::json!({"regola": 1}),
+        // Una regola di una versione futura non si riscrive.
+        con(2, serde_json::json!([])),
+        con(1, tratto("a", "2000000")),
+        con(1, tratto("2000000", "2000000")),
     ] {
         let mut json = buono.clone();
         json["attivita"] = rotta.clone();
         fs::write(&file, json.to_string()).unwrap();
         let letta = apri(&sessioni, &nome).unwrap();
         assert!(letta.attivita.is_err(), "{rotta}");
-        let errore = scrivi_attivita(&dir, &letta.testo, &salvata()).unwrap_err();
+        let errore = scrivi_attivita(&dir, &letta.testo, &TRATTI).unwrap_err();
         assert!(errore.contains("attivita"), "{errore}");
         assert_eq!(fs::read_to_string(&file).unwrap(), json.to_string());
     }
