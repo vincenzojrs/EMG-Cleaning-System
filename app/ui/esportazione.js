@@ -45,16 +45,8 @@
 
   function mostra(nuovo) {
     letto = nuovo;
-    avviso("esporta-rivedere", letto.da_rivedere);
     avviso("esporta-fuso", letto.fuso);
     avviso("esporta-blocco", letto.blocco);
-    const metodo = letto.normalizzato;
-    $("esporta-metodo").textContent = metodo
-      ? `Metodo: ${metodo}. Nei tratti difettosi resta vuoto, mai zero.`
-      : "Non si può includere: manca il riposo stimato.";
-    const casella = $("esporta-normalizzato");
-    if (!metodo) casella.checked = false;
-    casella.disabled = !metodo;
     $("esporta-voci").textContent = letto.voci;
     $("esporta-orari").textContent =
       letto.scarto === "Nessuno" ? "Nessuno shift." : `Shift di ${letto.scarto}: si applica a tutto il pacchetto.`;
@@ -78,11 +70,9 @@
 
   async function esporta() {
     const mia = sessione;
-    const normalizzato = $("esporta-normalizzato").checked;
     const eventi = $("esporta-eventi").checked;
     const contenuto = [
       "Segnale originale, EMG in mV",
-      normalizzato && `Segnale normalizzato: ${letto.normalizzato}`,
       eventi && letto.voci,
       `Shift: ${letto.scarto}`,
     ].filter(Boolean);
@@ -97,7 +87,7 @@
     let nome;
     numero += 1;
     try {
-      nome = await invoke("esporta", { normalizzato, eventi, numero, avanzamento });
+      nome = await invoke("esporta", { eventi, numero, avanzamento });
     } catch (e) {
       if (mia === sessione) fallita(String(e));
       return;

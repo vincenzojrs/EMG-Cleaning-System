@@ -29,7 +29,6 @@ const FITTI: &str = "I campioni sono più fitti di 100 al secondo: nel file l'or
 /// Che cosa aggiungere al segnale originale.
 #[derive(Debug, Clone, Copy)]
 pub struct Scelte {
-    pub normalizzato: bool,
     pub eventi: bool,
 }
 
@@ -40,7 +39,6 @@ pub(crate) struct Contenuto<'a> {
     pub punti: &'a [Punto],
     /// Sommato a tutti i tempi.
     pub scarto_ns: i64,
-    pub normalizzato: Option<Normalizzato>,
     pub eventi: Option<Vec<Evento>>,
 }
 
@@ -50,13 +48,6 @@ pub(crate) struct Evento {
     pub tipo: &'static str,
     pub fine_ns: Option<i64>,
     pub valore: String,
-}
-
-/// Il secondo canale: un valore per punto, `None` dove il segnale corretto manca.
-pub(crate) struct Normalizzato {
-    pub unita: &'static str,
-    pub metodo: &'static str,
-    pub valori: Vec<Option<f64>>,
 }
 
 /// Le esportazioni da annullare, per numero: l'annullamento vale anche se arriva prima che
@@ -194,21 +185,6 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
         &tratti,
         |i| c.punti[i].mv.to_le_bytes().into(),
     );
-    let mut canali = vec![originale];
-    if let Some(n) = &c.normalizzato {
-        let nome = format!("EMG massetere normalizzato ({})", n.metodo);
-        canali.push(canale(
-            &mut file,
-            ["normalizzato", &nome, n.unita, "float32"],
-            c.scarto_ns,
-            &tratti,
-            // NaN è l'assenza del formato: mai zero.
-            |i| {
-                let valore = n.valori[i].map_or(f32::NAN, |v| v as f32);
-                valore.to_le_bytes().into()
-            },
-        ));
-    }
     let mut manifest = json!({
         "format": "sleep-guardian-sensor",
         "version": 1,
@@ -216,7 +192,7 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
         "source": {"name": "EMGPAP", "version": env!("CARGO_PKG_VERSION")},
         "time_zone": c.fuso,
         "applied_shift_ns": c.scarto_ns.to_string(),
-        "channels": canali,
+        "channels": [originale],
     });
     if let Some(eventi) = &c.eventi {
         let dati = csv(eventi, c.scarto_ns).into_bytes();

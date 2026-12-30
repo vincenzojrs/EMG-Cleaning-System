@@ -43,6 +43,7 @@ fn no_hand_written_colours_and_no_network() {
         "style.css",
         "importazione.js",
         "consultazione.js",
+        "pad.js",
         "gesti.js",
         "revisione.js",
         "esportazione.js",
@@ -57,6 +58,7 @@ fn no_html_built_from_text() {
     for name in [
         "importazione.js",
         "consultazione.js",
+        "pad.js",
         "gesti.js",
         "revisione.js",
         "esportazione.js",
@@ -108,29 +110,46 @@ fn charts_do_not_shadow_the_import_screen() {
     }
 }
 
-/// La regola delle contrazioni è spiegata a video, con i limiti, e si decide da tastiera:
-/// tutto è fatto di pulsanti, caselle e campi.
+/// Il pad si usa anche da tastiera, con i due cursori, e la tabella ha i segnaposti. Della
+/// regola delle contrazioni, della prova e del normalizzato non resta nulla.
 #[test]
-fn the_contraction_rule_and_review_are_on_screen() {
+fn the_pad_and_the_activity_markers_are_on_screen() {
     let page = read("index.html");
     for part in [
-        ">Regola delle contrazioni<",
-        ">Ricalcola le proposte<",
-        "è uno scatto",
-        "stretta prolungata",
-        "né scatto né stretta",
-        "id=\"nascoste\"",
-        "Non è una diagnosi.",
-        "id=\"rivedi-apri\"",
-        "data-filtro=\"scartata\"",
+        "id=\"pad-tela\"",
+        "<input type=\"range\" id=\"pad-durata\"",
+        "<input type=\"range\" id=\"pad-soglia\"",
+        "id=\"pad-durata-valore\"",
+        "id=\"pad-soglia-valore\"",
+        "<dt>Segnaposti</dt>",
+        ">Segnaposti, note e marcatori<",
+        "data-filtro=\"segnaposto\"",
+        "data-filtro=\"cancellato\"",
+        "id=\"segnaposto-cancella\"",
     ] {
         assert!(page.contains(part), "{part}");
     }
-    assert!(read("consultazione.js").contains("\"Contrazioni\""));
-    // Scegliendo la prova non si decide: né il pulsante né il riquadro.
-    for id in ["rivedi-apri", "rev-contrazioni"] {
-        let spento = format!("$(\"{id}\").classList.toggle(\"fuori\"");
-        assert!(read("consultazione.js").contains(&spento), "{id}");
+    let at = |name| page.find(name).unwrap_or_else(|| panic!("{name}"));
+    assert!(at("consultazione.js") < at("pad.js"));
+    assert!(at("pad.js") < at("revisione.js"));
+    for name in [
+        "index.html",
+        "style.css",
+        "consultazione.js",
+        "pad.js",
+        "gesti.js",
+        "revisione.js",
+        "esportazione.js",
+    ] {
+        let text = read(name).to_lowercase();
+        for part in [
+            "contrazion",
+            "normalizz",
+            "prova di massim",
+            "prova_massimo",
+        ] {
+            assert!(!text.contains(part), "{name}: {part}");
+        }
     }
 }
 
@@ -142,8 +161,7 @@ fn export_and_shift_are_on_screen() {
         "id=\"esporta-apri\"",
         "<dialog class=\"ap-conferma\" id=\"esporta\"",
         ">Segnale originale<",
-        ">Segnale normalizzato<",
-        ">Contrazioni, difetti e note<",
+        ">Attività, marcatori, note e difetti<",
         ">Annulla esportazione<",
         ">Mostra nella cartella<",
         ">Cambia...<",

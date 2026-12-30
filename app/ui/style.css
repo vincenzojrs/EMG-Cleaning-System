@@ -32,7 +32,12 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 .scorre code { white-space: normal; overflow-wrap: anywhere; }
 #cartella { overflow-wrap: anywhere; }
 .ap-selettore button:disabled { color: var(--testo-secondario); cursor: default; }
-#cons-grafico, #norm-grafico { display: block; width: 100%; height: 296px; color: var(--dato-azzurro); }
+#cons-grafico { display: block; width: 100%; height: 296px; color: var(--dato-azzurro); }
+/* Il pad sta accanto al grafico; su finestra stretta va sotto. */
+.lavoro { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--spazio-4); align-items: start; width: 100%; }
+#pad-tela { display: block; width: 100%; height: 260px; color: var(--dato-azzurro); cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
+#pad .ap-campo { width: 100%; }
+#pad input[type="range"] { width: 100%; margin: 0; accent-color: var(--accento); }
 .chart { position: relative; width: 100%; }
 .chart canvas { cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
 /* Cursore, selezione ed etichette stanno sopra il canvas e non prendono il mouse. */
@@ -76,13 +81,9 @@ dialog.ap-conferma::backdrop { background: var(--velo); }
 .avanzamento output { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
 .shift-campi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); width: 100%; margin: 0; padding: 0; border: 0; }
 .shift-campi select { -webkit-appearance: menulist-button; }
-/* La regola: campi in griglia. La revisione resta in basso mentre si guardano i grafici. */
-.regola-campi { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--spazio-3); width: 100%; align-items: end; }
-#rev-contrazioni { position: sticky; bottom: 0; }
-#rivedi-apri.fuori, #rev-contrazioni.fuori { display: none; }
-.cella-ora { display: flex; align-items: center; gap: var(--spazio-2); }
 /* Finestra stretta: il menu "Sta in" deve stare a schermo. */
 @media (max-width: 1040px) {
+  .lavoro { grid-template-columns: minmax(0, 1fr); }
   main { padding-left: var(--spazio-5); padding-right: var(--spazio-5); }
   main div.ap-scheda, main form.ap-scheda, main details.ap-scheda { padding: var(--spazio-4); }
   .scorre .ap-tabella { font-size: 12px; }

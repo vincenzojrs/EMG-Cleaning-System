@@ -6,6 +6,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="importazione.js" defer></script>
   <script src="consultazione.js" defer></script>
+  <script src="pad.js" defer></script>
   <script src="gesti.js" defer></script>
   <script src="esportazione.js" defer></script>
   <script src="revisione.js" defer></script>
@@ -125,17 +126,11 @@
           <button type="button" class="ap-btn ap-btn--principale" id="esporta-apri">Esporta</button>
         </div>
         <p class="ap-avviso" id="note-guasto" role="status" hidden></p>
-        <p class="ap-avviso" id="norm-avviso" role="status" hidden></p>
         <p class="ap-avviso" id="senza-riposo" role="status" hidden></p>
-        <p class="ap-avviso" id="decisioni-guasto" role="status" hidden></p>
-        <p class="ap-avviso" id="regola-guasto" role="status" hidden></p>
-        <button type="button" class="ap-btn ap-btn--contesto" id="rivedi-apri" hidden></button>
+        <p class="ap-avviso" id="attivita-guasto" role="status" hidden></p>
         <div class="ap-scheda">
           <dl class="dati">
-            <div><dt>Contrazioni confermate</dt><dd id="notte-confermate"></dd></div>
-            <div><dt>Contrazioni da rivedere</dt><dd id="notte-da-rivedere"></dd></div>
-          </dl>
-          <dl class="dati">
+            <div><dt>Segnaposti</dt><dd id="notte-segnaposti"></dd></div>
             <div><dt>Durata</dt><dd id="notte-durata"></dd></div>
             <div><dt>Difetti</dt><dd id="notte-difetti"></dd></div>
             <div><dt>Segnale non usabile</dt><dd id="notte-non-usabile"></dd></div>
@@ -149,41 +144,51 @@
           </dl>
         </div>
 
-        <details class="ap-scheda">
-          <summary><h2 class="ap-sezione">Normalizzazione</h2> <span class="ap-nota" id="norm-riassunto"></span></summary>
-          <div class="gruppo">
-            <dl class="dati">
-              <div><dt>Metodo</dt><dd id="norm-metodo"></dd></div>
-              <div><dt>Riposo</dt><dd>10° percentile su 60 s</dd></div>
-              <div><dt>Deriva lenta</dt><dd>Tolta dal normalizzato</dd></div>
-            </dl>
-            <div class="ap-comandi" id="prova-stato">
-              <p id="prova-testo"></p>
-              <button type="button" class="ap-btn" id="prova-apri" hidden></button>
+        <div class="zoom-riga">
+          <div class="ap-selettore" id="cons-durate" role="group" aria-label="Durata">
+            <button type="button" data-durata="notte">Notte intera</button>
+            <button type="button" data-durata="3600000">1 ora</button>
+            <button type="button" data-durata="600000">10 minuti</button>
+            <button type="button" data-durata="300000">5 minuti</button>
+            <button type="button" data-durata="120000">2 minuti</button>
+            <button type="button" data-durata="30000">30 secondi</button>
+            <button type="button" data-durata="10000">10 secondi</button>
+          </div>
+          <div class="ap-comandi">
+            <button type="button" class="ap-btn" id="segnaposto-cancella" hidden></button>
+            <span id="nota-comando"><button type="button" class="ap-btn" id="nota-aggiungi" hidden>Annota</button></span>
+          </div>
+        </div>
+        <div class="ap-errore" id="segnaposto-errore" role="alert" hidden></div>
+        <div class="ap-comandi" id="cons-zoom" hidden>
+          <span id="cons-intervallo"></span>
+          <button type="button" class="ap-btn" id="cons-indietro" aria-label="Indietro nel tempo">Indietro</button>
+          <button type="button" class="ap-btn" id="cons-avanti" aria-label="Avanti nel tempo">Avanti</button>
+          <button type="button" class="ap-btn" id="cons-annulla-zoom">Annulla zoom</button>
+        </div>
+        <p class="ap-errore" id="cons-errore-zoom" role="alert" hidden></p>
+        <p class="ap-nota">Trascina sul grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto, il doppio clic apre una nota: con la nota aperta, un clic o un trascinamento ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto, Maiusc e frecce lo spostano, Inizio e Fine lo portano ai bordi. Esc libera il punto, poi torna alla notte intera. Con il punto dentro una fascia compare il comando per cancellare il segnaposto.</p>
+        <p class="solo-lettori" id="cons-punto" role="status"></p>
+        <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
+        <div class="lavoro">
+          <div class="ap-scheda">
+            <h2 class="ap-sezione">Segnale (mV, 100 Hz)</h2>
+            <div class="chart" id="cons-riquadro" tabindex="0" role="group" aria-label="Grafico del segnale: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+              <canvas id="cons-grafico" role="img"></canvas>
             </div>
+            <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
+            <p class="ap-nota" id="legenda"></p>
           </div>
-        </details>
-
-        <details class="ap-scheda" id="regola">
-          <summary><h2 class="ap-sezione">Regola delle contrazioni</h2> <span class="ap-nota" id="regola-riassunto"></span></summary>
-          <div class="gruppo">
-            <form class="gruppo" id="regola-modulo" aria-label="Regola delle contrazioni" novalidate>
-              <div class="regola-campi">
-                <label class="ap-campo">Scatto: durata minima (s) <input type="text" inputmode="decimal" id="regola-scatto_minimo_s"></label>
-                <label class="ap-campo">Scatto: durata massima (s) <input type="text" inputmode="decimal" id="regola-scatto_massimo_s"></label>
-                <label class="ap-campo">Scatti in una serie, almeno <input type="text" inputmode="numeric" id="regola-scatti_minimi"></label>
-                <label class="ap-campo">Stretta prolungata, oltre (s) <input type="text" inputmode="decimal" id="regola-stretta_oltre_s"></label>
-                <label class="ap-campo"><span id="regola-soglia-nome">Soglia</span> <input type="text" inputmode="decimal" id="regola-soglia"></label>
-                <label class="ap-campo">Pausa nello stesso episodio, meno di (s) <input type="text" inputmode="decimal" id="regola-pausa_massima_s"></label>
-              </div>
-              <div class="ap-errore" id="regola-errore" role="alert" hidden></div>
-              <button type="submit" class="ap-btn" id="regola-salva">Ricalcola le proposte</button>
-              <p class="ap-nota" id="regola-esito" role="status"></p>
-            </form>
-            <p class="ap-nota">L'app cerca dove il segnale normalizzato supera la soglia. Un tratto sopra soglia tra la durata minima e la massima è uno scatto; oltre la durata indicata è una stretta prolungata; più breve della minima non conta, e un calo sotto 0,1 s non lo interrompe. Scatti e strette separati da meno della pausa fanno un episodio: serie di scatti (almeno il numero indicato), stretta prolungata, o mista se ci sono entrambi. Meno scatti, da soli, non si propongono. Una durata che non è né scatto né stretta non viene proposta: succede cambiando i valori, per esempio se la stretta parte oltre la durata massima di uno scatto. Un episodio non attraversa difetti, buchi o tratti senza riposo.</p>
-            <p class="ap-nota">La soglia è in % del massimo volontario se c'è la prova, altrimenti in volte il riposo (0 = riposo). Valori di partenza: 0,25 - 2 s, 3 scatti, stretta oltre 2 s, pausa 3 s, 10 % del massimo, 3 volte il riposo. Durate, numero di scatti e 10 % vengono da studi con EMG di laboratorio (Lavigne 1996 da fonti secondarie, Maeda e altri, uno studio del 2025); 3 volte il riposo è una scelta dell'app. Non sono stati verificati su questo sensore. Valgono per questa notte. Non è una diagnosi.</p>
+          <div class="ap-scheda" id="pad">
+            <h2 class="ap-sezione">Che cosa segnare</h2>
+            <canvas id="pad-tela" role="img"></canvas>
+            <p id="pad-regola" role="status"></p>
+            <label class="ap-campo">Durata minima <input type="range" id="pad-durata" min="0" step="1"> <output id="pad-durata-valore" for="pad-durata"></output></label>
+            <label class="ap-campo">Intensità minima sopra il riposo <input type="range" id="pad-soglia" min="0" step="1"> <output id="pad-soglia-valore" for="pad-soglia"></output></label>
+            <div class="ap-errore" id="pad-errore" role="alert" hidden></div>
+            <p class="ap-nota">Trascina il punto: in orizzontale la durata, in verticale l'intensità. Ciò che sta nel riquadro viene segnato. I punti sono indicativi, il numero dei segnaposti è esatto. Il pad si salva per questa notte. Non è una diagnosi.</p>
           </div>
-        </details>
+        </div>
 
         <details class="ap-scheda" id="shift">
           <summary><h2 class="ap-sezione" id="shift-titolo">Shift</h2> <span class="ap-nota" id="shift-riassunto"></span></summary>
@@ -206,101 +211,22 @@
         </details>
 
         <details class="ap-scheda" id="voci">
-          <summary id="titolo-voci"><h2 class="ap-sezione">Contrazioni, difetti, note e marcatori</h2> <span class="ap-nota" id="voci-riassunto"></span></summary>
+          <summary id="titolo-voci"><h2 class="ap-sezione">Segnaposti, note e marcatori</h2> <span class="ap-nota" id="voci-riassunto"></span></summary>
           <div class="gruppo">
             <div class="ap-selettore" role="group" aria-label="Voci mostrate">
               <button type="button" data-filtro="tutto">Tutto</button>
-              <button type="button" data-filtro="contrazione">Contrazioni</button>
-              <button type="button" data-filtro="difetto">Difetti</button>
+              <button type="button" data-filtro="segnaposto">Segnaposti</button>
               <button type="button" data-filtro="nota">Note</button>
               <button type="button" data-filtro="marcatore">Marcatori</button>
-              <button type="button" data-filtro="scartata">Scartate</button>
+              <button type="button" data-filtro="cancellato">Cancellati</button>
             </div>
-            <p class="ap-avviso" id="nascoste" role="status" hidden></p>
-            <div class="ap-errore" id="contr-errore" role="alert" hidden></div>
-            <div class="ap-comandi" id="gruppi" role="group" aria-label="Contrazioni da rivedere: selezione" hidden>
-              <span id="gruppi-scelte" class="ap-comandi"></span>
-              <span class="ap-nota" id="gruppi-quante" role="status"></span>
-              <button type="button" class="ap-btn" id="gruppi-conferma">Conferma selezionate</button>
-              <button type="button" class="ap-btn" id="gruppi-scarta">Scarta selezionate</button>
-            </div>
+            <div class="ap-errore" id="voci-errore" role="alert" hidden></div>
             <p class="ap-nota" id="voci-nessuna" hidden>Non ci sono voci.</p>
             <div class="scorre" id="tabella-voci"></div>
-            <p class="ap-nota">Un clic sull'ora porta i grafici su quel punto. I difetti sono trovati in automatico: non vanno confermati. Le contrazioni sono proposte: decidi tu.</p>
+            <p class="ap-nota" id="voci-altre" hidden></p>
+            <p class="ap-nota">Un clic sull'ora porta il grafico su quel punto. I segnaposti sono trovati in automatico con i valori del pad: quelli che non servono si cancellano.</p>
           </div>
         </details>
-
-        <p id="prova-aiuto" hidden>Scegli sui grafici uno o più tratti in cui hai stretto più forte, vicino ai marcatori: trascina sul tratto, oppure un clic per l'inizio e uno per la fine (da tastiera: Invio sul punto fissato). Finché non li indichi, il normalizzato è in "volte il riposo".</p>
-        <div class="zoom-riga">
-          <div class="ap-selettore" id="cons-durate" role="group" aria-label="Durata">
-            <button type="button" data-durata="notte">Notte intera</button>
-            <button type="button" data-durata="3600000">1 ora</button>
-            <button type="button" data-durata="600000">10 minuti</button>
-            <button type="button" data-durata="300000">5 minuti</button>
-            <button type="button" data-durata="120000">2 minuti</button>
-            <button type="button" data-durata="30000">30 secondi</button>
-            <button type="button" data-durata="10000">10 secondi</button>
-          </div>
-          <span id="nota-comando"><button type="button" class="ap-btn" id="nota-aggiungi" hidden>Annota</button></span>
-        </div>
-        <div class="ap-comandi" id="cons-zoom" hidden>
-          <span id="cons-intervallo"></span>
-          <button type="button" class="ap-btn" id="cons-indietro" aria-label="Indietro nel tempo">Indietro</button>
-          <button type="button" class="ap-btn" id="cons-avanti" aria-label="Avanti nel tempo">Avanti</button>
-          <button type="button" class="ap-btn" id="cons-annulla-zoom">Annulla zoom</button>
-        </div>
-        <p class="ap-errore" id="cons-errore-zoom" role="alert" hidden></p>
-        <p class="ap-nota">Trascina su un grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto, il doppio clic apre una nota: con la nota aperta, un clic o un trascinamento ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto, Maiusc e frecce lo spostano, Inizio e Fine lo portano ai bordi. Esc libera il punto, poi torna alla notte intera.</p>
-        <p class="solo-lettori" id="cons-punto" role="status"></p>
-        <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
-        <div class="ap-scheda">
-          <h2 class="ap-sezione">Segnale originale (mV, 100 Hz)</h2>
-          <div class="chart" id="cons-riquadro" tabindex="0" role="group" aria-label="Grafico originale: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
-            <canvas id="cons-grafico" role="img"></canvas>
-          </div>
-          <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
-          <p class="ap-nota" id="prova-legenda" hidden>Riquadri tratteggiati (P): tratti scelti per la prova.</p>
-          <p class="ap-nota" id="legenda"></p>
-        </div>
-        <div class="ap-scheda">
-          <h2 class="ap-sezione" id="norm-titolo">Segnale normalizzato</h2>
-          <div class="chart" tabindex="0" role="group" aria-label="Grafico normalizzato: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
-            <canvas id="norm-grafico" role="img"></canvas>
-          </div>
-          <p class="ap-nota" id="norm-vuoto" hidden></p>
-          <p class="ap-nota">Nei tratti difettosi il segnale normalizzato resta vuoto; quello originale si vede.</p>
-        </div>
-        <p class="ap-nota" id="rivedi-finito" role="status"></p>
-      </section>
-
-      <section id="rev-contrazioni" aria-label="Revisione delle contrazioni" hidden>
-        <div class="ap-scheda">
-          <h2 class="ap-sezione" id="rivedi-titolo"></h2>
-          <p id="rivedi-testo" role="status"></p>
-          <p class="ap-nota" id="rivedi-quante"></p>
-          <div class="ap-errore" id="rivedi-errore" role="alert" hidden></div>
-          <div class="ap-comandi">
-            <button type="button" class="ap-btn ap-btn--principale" id="rivedi-conferma">Conferma</button>
-            <button type="button" class="ap-btn" id="rivedi-scarta">Scarta</button>
-            <button type="button" class="ap-btn" id="rivedi-precedente">Precedente</button>
-            <button type="button" class="ap-btn" id="rivedi-successiva">Successiva</button>
-            <button type="button" class="ap-btn" id="rivedi-chiudi">Chiudi</button>
-          </div>
-        </div>
-      </section>
-
-      <section id="rev-prova" aria-labelledby="titolo-prova" hidden>
-        <div class="ap-scheda">
-          <h2 class="ap-sezione" id="titolo-prova">Prova di massima stretta: tratti scelti</h2>
-          <p class="ap-nota" id="prova-nessuno" hidden>Nessun tratto scelto: salvando si toglie la prova.</p>
-          <p id="prova-primo" role="status"></p>
-          <div class="scorre" id="tabella-tratti"></div>
-          <div class="ap-errore" id="prova-errore" role="alert" hidden></div>
-          <div class="ap-comandi">
-            <button type="button" class="ap-btn ap-btn--principale" id="prova-salva">Usa questi tratti</button>
-            <button type="button" class="ap-btn" id="prova-annulla">Annulla</button>
-          </div>
-        </div>
       </section>
 
       <section id="rev-note" aria-label="Note" hidden>
@@ -334,7 +260,6 @@
 
     <div class="esporta-parte" id="esporta-scelta">
       <p>Sleep Guardian riceve un solo file con tutti i dati. Scegli che cosa aggiungere al segnale originale; la sessione resta invariata.</p>
-      <p class="ap-avviso" id="esporta-rivedere" hidden></p>
       <p class="ap-avviso" id="esporta-fuso" hidden></p>
       <p class="ap-errore" id="esporta-blocco" role="alert" hidden></p>
       <div class="scelte-esporta">
@@ -346,12 +271,8 @@
           </div>
         </fieldset>
         <label class="scelta-esporta">
-          <input type="checkbox" id="esporta-normalizzato" checked>
-          <span><strong>Segnale normalizzato</strong><span class="ap-nota" id="esporta-metodo"></span></span>
-        </label>
-        <label class="scelta-esporta">
           <input type="checkbox" id="esporta-eventi" checked>
-          <span><strong>Contrazioni, difetti e note</strong><span class="ap-nota" id="esporta-voci"></span></span>
+          <span><strong>Attività, marcatori, note e difetti</strong><span class="ap-nota" id="esporta-voci"></span></span>
         </label>
       </div>
       <p class="ap-errore" id="esporta-senza-eventi" role="alert" hidden></p>

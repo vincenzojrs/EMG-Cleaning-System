@@ -3,10 +3,8 @@
 
 use emgpap::cartella;
 use emgpap::consultazione::{
-    Consultazione, Dati, Elenco, FinestraEsporta, Grafico, ProvaSalvata, RegolaSalvata, Rifiuto,
-    Shift, Valore, Voci,
+    Consultazione, Dati, Elenco, FinestraEsporta, Grafico, Rifiuto, Segnaposti, Shift, Valore, Voci,
 };
-use emgpap::contrazioni::{Esito, Regola};
 use emgpap::esportazione::{Annullamenti, Scelte};
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
 use jiff::{tz::TimeZone, Timestamp};
@@ -192,37 +190,33 @@ fn dati(handle: AppHandle) -> Result<Dati, String> {
 }
 
 #[tauri::command(async)]
-fn prova(handle: AppHandle) -> Result<ProvaSalvata, String> {
-    consultazione(&handle).prova()
+fn punti_pad(handle: AppHandle) -> Result<Vec<[f64; 2]>, String> {
+    consultazione(&handle).punti_pad()
 }
 
 #[tauri::command(async)]
-fn controlla_tratto(handle: AppHandle, uno: i64, altro: i64) -> Result<(i64, i64), String> {
-    consultazione(&handle).controlla_tratto(uno, altro)
-}
-
-#[tauri::command(async)]
-fn salva_prova(handle: AppHandle, tratti: Vec<(i64, i64)>) -> Result<(), String> {
-    consultazione(&handle).salva_prova(&tratti)
-}
-
-#[tauri::command(async)]
-fn decidi(
+fn muovi(
     handle: AppHandle,
-    intervalli: Vec<(i64, i64)>,
-    esito: Option<Esito>,
-) -> Result<Voci, String> {
-    consultazione(&handle).decidi(&intervalli, esito)
+    soglia_mv: i16,
+    durata_ms: i64,
+    vista: (i64, i64),
+) -> Result<Segnaposti, String> {
+    consultazione(&handle).muovi(soglia_mv, durata_ms, vista)
 }
 
 #[tauri::command(async)]
-fn regola(handle: AppHandle) -> Result<RegolaSalvata, String> {
-    consultazione(&handle).regola()
+fn salva_regolazione(handle: AppHandle) -> Result<Voci, String> {
+    consultazione(&handle).salva_regolazione()
 }
 
 #[tauri::command(async)]
-fn salva_regola(handle: AppHandle, regola: Regola) -> Result<Voci, String> {
-    consultazione(&handle).salva_regola(regola)
+fn cancella(handle: AppHandle, tratto: (i64, i64)) -> Result<Voci, String> {
+    consultazione(&handle).cancella(tratto)
+}
+
+#[tauri::command(async)]
+fn ripristina(handle: AppHandle, tratto: (i64, i64)) -> Result<Voci, String> {
+    consultazione(&handle).ripristina(tratto)
 }
 
 #[tauri::command(async)]
@@ -307,16 +301,12 @@ fn scegli_cartella_esportazione(handle: AppHandle) -> Result<Finestra, String> {
 #[tauri::command(async)]
 fn esporta(
     handle: AppHandle,
-    normalizzato: bool,
     eventi: bool,
     numero: u64,
     avanzamento: Channel<u8>,
 ) -> Result<Option<String>, String> {
     let (cartella, _) = destinazione(&handle)?;
-    let scelte = Scelte {
-        normalizzato,
-        eventi,
-    };
+    let scelte = Scelte { eventi };
     // La notte si libera subito: scrivendo non si tiene ferma.
     let pacchetto = consultazione(&handle).pacchetto(scelte)?;
     let mut mostrato = None;
@@ -400,22 +390,27 @@ fn main() {
             valore,
             voci,
             dati,
-            prova,
-            controlla_tratto,
-            salva_prova,
             salva_nota,
             rimuovi_nota,
-            decidi,
-            regola,
-            salva_regola,
             shift,
             salva_scarto,
             finestra_esporta,
             scegli_cartella_esportazione,
             esporta,
             annulla_esportazione,
-            mostra_esportato
-        ]);
+            mostra_esportato,
+            punti_pad,
+            muovi,
+            salva_regolazione,
+            cancella,
+            ripristina
+        ])
+        .setup(|app| {
+            if let Ok(config) = app.path().app_config_dir() {
+                consultazione(app.handle()).preferenze_in(config);
+            }
+            Ok(())
+        });
     // Il menu predefinito di macOS è in inglese e ha voci che qui non farebbero nulla.
     #[cfg(target_os = "macos")]
     let builder = builder.menu(|handle| {

@@ -1,8 +1,8 @@
 // La consultazione, su cartelle temporanee create come quelle vere e dati sintetici.
 mod sintetico;
 
-use emgpap::consultazione::{Campo, Consultazione, Genere, Grafico, Note, Rifiuto, Voce};
-use emgpap::contrazioni::{Esito as Parere, Regola, Tipo};
+use emgpap::cartella::{ricorda, ricordata};
+use emgpap::consultazione::{Campo, Consultazione, Genere, Grafico, Note, Rifiuto};
 use emgpap::importazione::Quale;
 use emgpap::sessione::{crea, impronta, Accensione, Esito, Originale, Origine, Sessione};
 use jiff::tz::TimeZone;
@@ -77,12 +77,6 @@ fn aperta(nome: &str, gruppi: &[Gruppo]) -> Consultazione {
     c
 }
 
-/// Una sessione già aperta una volta, senza contrazioni: riaprendola `decisioni.json` resta.
-fn gia_vista(dir: &Path) {
-    let testo = "{\"da_rivedere\":0,\"decisioni\":[],\"versione\":1}\n";
-    fs::write(dir.join("decisioni.json"), testo).unwrap();
-}
-
 /// La notte sintetica: mezz'ora con 1 s perso, poi un riavvio 230 s dopo, di 10 minuti.
 fn la_notte() -> Vec<Gruppo> {
     let mut file = notte(1);
@@ -93,12 +87,6 @@ fn la_notte() -> Vec<Gruppo> {
 /// Un file con i valori dati, uno ogni 10 ms.
 fn valori(mv: impl IntoIterator<Item = i16>) -> String {
     intestazione(0, 1) + &(0..).zip(mv).map(|(i, mv)| riga(i, mv)).collect::<String>()
-}
-
-/// Le voci dei difetti.
-fn difetti(c: &Consultazione) -> Vec<Voce> {
-    let voci = c.voci().unwrap().voci.into_iter();
-    voci.filter(|v| v.genere == Genere::Difetto).collect()
 }
 
 fn punti(g: &Grafico) -> Vec<[f64; 3]> {
@@ -187,14 +175,13 @@ fn aprendo_la_notte_si_leggono_soltanto_gli_originali() {
     let nome = salva(&prova, "Europe/Rome", Origine::Mac, &la_notte());
     let leggi = || -> Vec<(PathBuf, Vec<u8>)> {
         let dir = sessioni.join(&nome);
-        ["sessione.json", "annotations.csv", "decisioni.json"]
+        ["sessione.json", "annotations.csv"]
             .into_iter()
             .map(String::from)
             .chain((0..3).map(|n| format!("originali/EMG{n:03}.CSV")))
             .map(|f| (dir.join(&f), fs::read(dir.join(&f)).unwrap()))
             .collect()
     };
-    gia_vista(&sessioni.join(&nome));
     let prima = leggi();
     let mut c = roma();
     assert!(c.aperta().is_none());
@@ -202,6 +189,8 @@ fn aprendo_la_notte_si_leggono_soltanto_gli_originali() {
     c.apri(&sessioni, &nome).unwrap();
     c.grafico(None, 1000).unwrap();
     assert_eq!(leggi(), prima);
+    // Aprendo non nasce nessun file.
+    assert_eq!(fs::read_dir(sessioni.join(&nome)).unwrap().count(), 3);
     let a = c.aperta().unwrap();
     assert_eq!(
         (a.titolo.as_str(), a.inizio.as_str(), a.durata.as_str()),
@@ -906,40 +895,11 @@ fn con_difetti() -> Vec<Gruppo> {
 }
 
 #[test]
-fn la_tabella_dei_difetti_ha_tipo_ora_e_durata() {
+fn in_tabella_non_ci_sono_difetti() {
     let mut c = aperta("cons_difetti", &con_difetti());
-    let righe = difetti(&c);
-    let righe: Vec<_> = righe
-        .iter()
-        .map(|r| {
-            (
-                r.n.as_str(),
-                r.dettaglio.as_str(),
-                r.inizio.as_str(),
-                r.durata.as_str(),
-                r.inizio_ms - INIZIO,
-            )
-        })
-        .collect();
-    assert_eq!(
-        righe,
-        [
-            ("D1", "Salto isolato", "18:59:50", "un campione", 20_000),
-            ("D2", "Elettrodi staccati", "19:00:29", "32 s", 59_000),
-            ("D3", "Campioni persi", "19:01:10", "1 s", 100_000),
-        ]
-    );
+    assert!(c.voci().unwrap().voci.is_empty());
     c.chiudi();
     assert!(c.voci().is_err());
-    // Sotto il secondo, e la saturazione.
-    let testo = valori((0..3000).map(|i| if i == 1500 { 3 } else { 1380 }));
-    let c = aperta(
-        "cons_difetti_brevi",
-        &[un_file("EMG000.CSV", testo, INIZIO)],
-    );
-    let righe = difetti(&c);
-    let saturo = righe.iter().find(|r| r.dettaglio == "Saturazione").unwrap();
-    assert_eq!(saturo.durata, "meno di 1 s");
 }
 
 #[test]
@@ -960,14 +920,16 @@ fn il_grafico_porta_i_difetti_in_vista_e_il_riposo() {
             ("D3".into(), 100_000, Some(101_000)),
         ]
     );
-    assert!(!tutta.riposo.is_empty() && tutta.riposo.len() <= 100);
-    assert!(tutta.riposo.iter().all(|p| p[1] == 1380.0));
-    // I punti del riposo stanno dove la curva ha campioni: i buchi restano buchi.
-    let ms: Vec<f64> = punti(&tutta).iter().map(|p| p[0]).collect();
-    assert_eq!(tutta.riposo.iter().map(|p| p[0]).collect::<Vec<_>>(), ms);
+    let riposo = tutta.riposo.concat();
+    assert!(!riposo.is_empty() && riposo.len() <= 100);
+    assert!(riposo.iter().all(|p| p[1] == 1380.0 && p[2] == 1380.0));
+    assert_eq!(tutta.senza_riposo, None);
+    // Nel distacco il riposo non c'è: la linea si interrompe.
     let dentro = c.grafico(attorno(INIZIO + 75_000, SECONDI), 1000).unwrap();
     assert_eq!(in_vista(&dentro), [("D2".into(), 59_000, Some(91_000))]);
-    assert_eq!(dentro.riposo.len(), 1000);
+    assert!(dentro.riposo.is_empty());
+    let bordo = c.grafico(attorno(INIZIO + 20_000, SECONDI), 1000).unwrap();
+    assert_eq!(bordo.riposo.len(), 2);
 }
 
 /// La scala dell'originale a 10 secondi attorno a `secondo`.
@@ -990,9 +952,9 @@ fn un_tratto_staccato_non_alza_la_scala() {
 #[test]
 fn se_e_tutto_staccato_la_scala_lo_comprende() {
     let c = aperta("cons_scala_tutto", &con_difetti());
-    // Nessun campione buono in vista: ci stanno i 2750 e il riposo.
+    // Nessun campione buono in vista: ci stanno i 2750.
     let scala = scala_a(&c, 75);
-    assert!(scala[0] <= 1380 && scala[scala.len() - 1] >= 2750);
+    assert_eq!(scala, [2749, 2750, 2751]);
 }
 
 #[test]
@@ -1016,7 +978,6 @@ fn sul_grafico_il_distacco_ha_il_suo_nome() {
     let g = c.grafico(None, 1000).unwrap();
     let nomi: Vec<_> = g.difetti.iter().map(|d| d.nome).collect();
     assert_eq!(nomi, [None, Some("Elettrodi staccati"), None]);
-    assert_eq!(g.normalizzato.metodo, "volte il riposo");
 }
 
 /// Le voci come `(n, inizio, durata, dettaglio, stato)`.
@@ -1031,21 +992,26 @@ fn voce(campi: [&str; 5]) -> [String; 5] {
 }
 
 #[test]
-fn difetti_note_e_marcatori_stanno_in_un_elenco_in_ordine_di_ora() {
-    // Distacco da 59 a 91 s; marcatori a 10, 59 e 100 s.
-    let testo = valori((0..12_000).map(|i| if (6000..9000).contains(&i) { 2750 } else { 1380 }))
-        + &evento("marcatore", 1000, 0)
+fn segnaposti_note_e_marcatori_stanno_in_un_elenco_in_ordine_di_ora() {
+    // Uno scatto a 10 s, distacco da 59 a 91 s; marcatori a 10, 59 e 100 s.
+    let testo = valori((0..12_000).map(|i| match i {
+        1000..1050 => 1430,
+        6000..9000 => 2750,
+        _ => 1380,
+    })) + &evento("marcatore", 1000, 0)
         + &evento("marcatore", 5900, 0)
         + &evento("marcatore", 10_000, 0)
         // Un indice rovinato non è una voce.
         + &evento("marcatore", 4_000_000_000, 0);
     let mut c = aperta("cons_voci", &[un_file("EMG000.CSV", testo, INIZIO)]);
-    // La stessa ora del difetto e del marcatore: D, N, M.
+    // La stessa ora del segnaposto e del marcatore: S, N, M.
+    scrivi(&mut c, None, "18:59:40", "", "Acqua").unwrap();
     scrivi(&mut c, None, "19:00:29", "19:00:44", "Sveglia").unwrap();
-    scrivi(&mut c, None, "19:00:40", "", "Acqua").unwrap();
     assert_eq!(
         voci(&c),
         [
+            voce(["S1", "18:59:40", "0,5 s", "+50 mV", "Automatico"]),
+            voce(["N1", "18:59:40", "-", "Acqua", "A mano"]),
             voce([
                 "M1",
                 "18:59:40",
@@ -1053,8 +1019,7 @@ fn difetti_note_e_marcatori_stanno_in_un_elenco_in_ordine_di_ora() {
                 "Pulsante dell'apparecchio",
                 "Marcatore"
             ]),
-            voce(["D1", "19:00:29", "32 s", "Elettrodi staccati", "Automatico"]),
-            voce(["N1", "19:00:29", "15 s", "Sveglia", "A mano"]),
+            voce(["N2", "19:00:29", "15 s", "Sveglia", "A mano"]),
             voce([
                 "M2",
                 "19:00:29",
@@ -1062,7 +1027,6 @@ fn difetti_note_e_marcatori_stanno_in_un_elenco_in_ordine_di_ora() {
                 "Pulsante dell'apparecchio",
                 "Marcatore"
             ]),
-            voce(["N2", "19:00:40", "-", "Acqua", "A mano"]),
             voce([
                 "M3",
                 "19:01:10",
@@ -1074,9 +1038,9 @@ fn difetti_note_e_marcatori_stanno_in_un_elenco_in_ordine_di_ora() {
     );
     let elenco = c.voci().unwrap();
     assert_eq!(elenco.guasto, None);
-    let nota = &elenco.voci[2];
+    let nota = &elenco.voci[3];
     assert_eq!(nota.genere, Genere::Nota);
-    assert_eq!(nota.id, Some(c.note().unwrap().note[0].id));
+    assert_eq!(nota.id, Some(c.note().unwrap().note[1].id));
     assert_eq!(
         (nota.fine.as_str(), nota.inizio_ms),
         ("19:00:44", INIZIO + 59_000)
@@ -1084,10 +1048,16 @@ fn difetti_note_e_marcatori_stanno_in_un_elenco_in_ordine_di_ora() {
     assert_eq!(
         (
             elenco.voci[0].genere,
-            elenco.voci[1].genere,
-            elenco.voci[1].id
+            elenco.voci[0].id,
+            elenco.voci[0].tratto,
+            elenco.voci[2].genere
         ),
-        (Genere::Marcatore, Genere::Difetto, None)
+        (
+            Genere::Segnaposto,
+            None,
+            Some((INIZIO + 10_000, INIZIO + 10_500)),
+            Genere::Marcatore
+        )
     );
 }
 
@@ -1096,7 +1066,7 @@ fn una_notte_senza_voci_e_le_note_illeggibili() {
     let gruppi = [un_file("EMG000.CSV", valori([1380; 6000]), INIZIO)];
     let c = aperta("cons_voci_vuote", &gruppi);
     assert!(voci(&c).is_empty());
-    // Con le note illeggibili restano difetti e marcatori.
+    // Con le note illeggibili restano i marcatori.
     let testo =
         valori((0..6000).map(|i| if i == 3000 { 3 } else { 1380 })) + &evento("marcatore", 1000, 0);
     let prova = cartella_di_prova("cons_voci_guaste");
@@ -1109,7 +1079,7 @@ fn una_notte_senza_voci_e_le_note_illeggibili() {
     let elenco = c.voci().unwrap();
     assert!(elenco.guasto.is_some());
     let n: Vec<_> = elenco.voci.iter().map(|v| v.n.as_str()).collect();
-    assert_eq!(n, ["M1", "D1"]);
+    assert_eq!(n, ["M1"]);
 }
 
 #[test]
@@ -1145,18 +1115,17 @@ fn una_sessione_tutta_staccata_si_apre() {
         "cons_staccata",
         &[un_file("EMG000.CSV", valori([2750; 6000]), INIZIO)],
     );
-    let righe = difetti(&c);
-    assert_eq!(righe.len(), 1);
-    assert_eq!(righe[0].dettaglio, "Elettrodi staccati");
+    let g = c.grafico(None, 1000).unwrap();
+    assert_eq!(g.difetti.len(), 1);
+    assert_eq!(g.difetti[0].nome, Some("Elettrodi staccati"));
     // Il margine non esce dalla registrazione: inizia e finisce con lei.
     assert_eq!(
-        (righe[0].inizio.as_str(), righe[0].durata.as_str()),
-        ("18:59:30", "1 min")
+        (g.difetti[0].da_ms, g.difetti[0].a_ms),
+        (INIZIO, Some(INIZIO + 60_000))
     );
-    assert_eq!(righe[0].inizio_ms, INIZIO);
-    let g = c.grafico(None, 1000).unwrap();
-    assert_eq!(g.difetti[0].a_ms, Some(INIZIO + 60_000));
+    assert_eq!(c.dati().unwrap().non_usabile, "1 min");
     assert!(g.riposo.is_empty() && !g.tratti.is_empty() && !g.scala.is_empty());
+    assert!(c.voci().unwrap().voci.is_empty());
 }
 
 #[test]
@@ -1177,7 +1146,6 @@ fn i_difetti_non_toccano_i_file() {
             .map(|f| (f.clone(), impronta(&fs::read(f).unwrap())))
             .collect()
     };
-    gia_vista(&sessioni.join(&nome));
     let prima = impronte();
     let mut c = roma();
     c.apri(&sessioni, &nome).unwrap();
@@ -1187,249 +1155,14 @@ fn i_difetti_non_toccano_i_file() {
 }
 
 #[test]
-fn i_salti_uniti_dicono_la_durata_vera() {
-    let durate = |nome, da: u32, a: u32| -> Vec<(String, String)> {
-        let testo = valori((0..12_000).map(|i| {
-            if (da..a).contains(&i) && i % 2 == 1 {
-                1700
-            } else {
-                1380
-            }
-        }));
-        let c = aperta(nome, &[un_file("EMG000.CSV", testo, INIZIO)]);
-        let righe = difetti(&c).into_iter();
-        righe.map(|r| (r.dettaglio, r.durata)).collect()
-    };
-    let salto = |durata: &str| [("Salto isolato".to_string(), durata.to_string())];
-    // 1380 e 1700 alternati per un minuto, per tre campioni e un campione solo.
-    assert_eq!(durate("cons_salti_minuto", 1000, 7000), salto("59 s"));
-    assert_eq!(durate("cons_salti_tre", 1001, 1004), salto("meno di 1 s"));
-    assert_eq!(durate("cons_salto_solo", 1001, 1002), salto("un campione"));
-}
-
-/// Un minuto a 1380 mV con 1 s a 1480 (da 20 s) e a 1580 (da 40 s), poi gli elettrodi
-/// staccati dal secondo 50.
-fn con_strette() -> Vec<Gruppo> {
-    let testo = valori((0..6000).map(|i| match i {
-        2000..2100 => 1480,
-        4000..4100 => 1580,
-        5000.. => 2750,
-        _ => 1380,
-    }));
-    vec![un_file("EMG000.CSV", testo, INIZIO)]
-}
-
-/// La sessione delle strette aperta, con la sua cartella.
-fn strette_aperte(nome: &str) -> (Consultazione, PathBuf) {
-    let prova = cartella_di_prova(nome);
-    let sessioni = prova.join("sessioni");
-    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_strette());
-    let mut c = roma();
-    c.apri(&sessioni, &nome).unwrap();
-    (c, sessioni.join(nome))
-}
-
-/// Il valore normalizzato a `secondo` dall'inizio, se c'è.
-fn normalizzato(c: &Consultazione, secondo: i64) -> Option<f64> {
-    let centro = INIZIO + secondo * 1000;
-    let g = c.grafico(attorno(centro, SECONDI), 1000).unwrap();
-    let punti = g.normalizzato.tratti.concat();
-    let ms = (INIZIO + secondo * 1000) as f64;
-    punti.iter().find(|p| p[0] == ms).map(|p| p[1])
-}
-
-fn colonna(c: &Consultazione, dir: &Path) -> &'static str {
-    c.elenco(dir.parent()).sessioni[0].normalizzazione
-}
-
-const RIPOSO: &str = "Segnale normalizzato - metodo: volte il riposo";
-const MASSIMO: &str = "Segnale normalizzato - metodo: % del massimo volontario";
-
-fn titolo(c: &Consultazione) -> String {
+fn senza_riposo_non_ci_sono_segnaposti_e_si_dice_perche() {
+    // 4 s: meno dei 5 s che servono al riposo.
+    let testo = valori((0..400).map(|i| if i < 100 { 1500 } else { 1380 }));
+    let c = aperta("senza_riposo", &[un_file("EMG000.CSV", testo, INIZIO)]);
     let g = c.grafico(None, 1000).unwrap();
-    g.normalizzato.titolo
-}
-
-#[test]
-fn senza_prova_si_vedono_le_volte_il_riposo() {
-    let (c, dir) = strette_aperte("norm_riposo");
-    assert_eq!(titolo(&c), RIPOSO);
-    assert_eq!(colonna(&c, &dir), "Volte il riposo");
-    // La mediana è 0: l'unità è il minimo di 3 mV. 0 = riposo.
-    assert_eq!(normalizzato(&c, 10), Some(0.0));
-    assert_eq!(normalizzato(&c, 20), Some(100.0 / 3.0));
-    // Elettrodi staccati: vuoto, non zero.
-    assert_eq!(normalizzato(&c, 55), None);
-    let g = c.grafico(None, 100).unwrap();
-    let n = &g.normalizzato;
-    assert_eq!((n.unita, n.vuoto.as_deref(), n.avviso), ("x", None, None));
-    assert_eq!(n.scala, [0, 20, 40, 60, 80]);
-    assert!(n
-        .tratti
-        .concat()
-        .iter()
-        .all(|p| p[0] < (INIZIO + 49_000) as f64));
-    assert!(!g.tratti.concat().is_empty());
-}
-
-#[test]
-fn con_la_prova_si_vede_la_percentuale_del_massimo() {
-    let (mut c, dir) = strette_aperte("norm_massimo");
-    let uno = (INIZIO + 19_000, INIZIO + 22_000);
-    // I due clic vanno in qualsiasi ordine.
-    let due = c
-        .controlla_tratto(INIZIO + 42_000, INIZIO + 39_000)
-        .unwrap();
-    assert_eq!(due, (INIZIO + 39_000, INIZIO + 42_000));
-    c.salva_prova(&[uno]).unwrap();
-    assert_eq!(titolo(&c), MASSIMO);
-    assert_eq!(normalizzato(&c, 20), Some(100.0));
-    assert_eq!(normalizzato(&c, 40), Some(200.0));
-    // Con due tratti vale il più alto; in ordine di inizio.
-    c.salva_prova(&[due, uno]).unwrap();
-    assert_eq!(normalizzato(&c, 20), Some(50.0));
-    assert_eq!(c.prova().unwrap().tratti, [uno, due]);
-    assert_eq!(c.grafico(None, 1000).unwrap().normalizzato.unita, "%");
-    assert_eq!(colonna(&c, &dir), "% del massimo");
-    // Riaprendo è uguale.
-    let mut altra = roma();
-    altra
-        .apri(
-            dir.parent().unwrap(),
-            dir.file_name().unwrap().to_str().unwrap(),
-        )
-        .unwrap();
-    assert_eq!(altra.prova().unwrap().tratti, [uno, due]);
-    assert_eq!(normalizzato(&altra, 20), Some(50.0));
-    // Salvare senza tratti toglie la prova.
-    c.salva_prova(&[]).unwrap();
-    assert_eq!(
-        (titolo(&c), colonna(&c, &dir)),
-        (RIPOSO.into(), "Volte il riposo")
-    );
-    let json = fs::read_to_string(dir.join("sessione.json")).unwrap();
-    assert!(!json.contains("prova_massimo"), "{json}");
-}
-
-#[test]
-fn un_tratto_che_non_vale_si_rifiuta_con_il_motivo() {
-    let (mut c, dir) = strette_aperte("norm_rifiuti");
-    let prima = fs::read(dir.join("sessione.json")).unwrap();
-    let motivo = |da: i64, a: i64| c.controlla_tratto(INIZIO + da, INIZIO + a).unwrap_err();
-    let corto = "Il tratto non ha 500 ms di segnale buono di fila.";
-    assert_eq!(motivo(20_000, 20_400), corto);
-    assert_eq!(motivo(20_000, 20_000), corto);
-    assert_eq!(motivo(52_000, 55_000), corto);
-    assert_eq!(
-        motivo(90_000, 95_000),
-        "Il tratto è fuori dalla notte registrata."
-    );
-    assert_eq!(motivo(5000, 8000), "Il tratto non supera il riposo.");
-    let buono = (INIZIO + 19_000, INIZIO + 22_000);
-    let storto = (INIZIO + 52_000, INIZIO + 55_000);
-    assert_eq!(
-        c.salva_prova(&[storto, buono]).unwrap_err(),
-        "P2 non ha 500 ms di segnale buono di fila."
-    );
-    assert_eq!(fs::read(dir.join("sessione.json")).unwrap(), prima);
-    assert_eq!(titolo(&c), RIPOSO);
-}
-
-#[test]
-fn un_tratto_salvato_che_non_vale_piu_si_ignora() {
-    let (mut c, dir) = strette_aperte("norm_ignorato");
-    let file = dir.join("sessione.json");
-    let mut json: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-    let ns = |ms: i64| ((INIZIO + ms) * 1_000_000).to_string();
-    let tratto = |da, a| serde_json::json!({"inizio_unix_ns": ns(da), "fine_unix_ns": ns(a)});
-    json["prova_massimo"] = serde_json::json!([tratto(52_000, 55_000)]);
-    fs::write(&file, json.to_string()).unwrap();
-    riapri(&mut c, &dir);
-    assert_eq!(titolo(&c), RIPOSO);
-    assert_eq!(c.prova().unwrap().tratti.len(), 1);
-    // La colonna dice che la prova è salvata.
-    assert_eq!(colonna(&c, &dir), "% del massimo");
-
-    // Un campo illeggibile: si apre, si vede il motivo e non si sovrascrive.
-    json["prova_massimo"] = serde_json::json!("rotto");
-    fs::write(&file, json.to_string()).unwrap();
-    riapri(&mut c, &dir);
-    let g = c.grafico(None, 1000).unwrap();
-    assert_eq!(g.normalizzato.titolo, RIPOSO);
-    assert!(g.normalizzato.avviso.unwrap().contains("prova_massimo"));
-    assert!(c.prova().unwrap().guasto.is_some());
-    assert_eq!(colonna(&c, &dir), "Volte il riposo");
-    assert!(c.salva_prova(&[]).is_err());
-    assert_eq!(fs::read_to_string(&file).unwrap(), json.to_string());
-}
-
-#[test]
-fn salvare_la_prova_non_tocca_gli_originali_e_la_notte_resta_la_stessa() {
-    let prova = cartella_di_prova("norm_originali");
-    let sessioni = prova.join("sessioni");
-    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_strette());
-    let dir = sessioni.join(&nome);
-    let impronte = || -> Vec<String> {
-        ["originali/EMG000.CSV", "annotations.csv", "decisioni.json"]
-            .iter()
-            .map(|f| impronta(&fs::read(dir.join(f)).unwrap()))
-            .collect()
-    };
-    gia_vista(&dir);
-    let prima = impronte();
-    let mut c = roma();
-    c.apri(&sessioni, &nome).unwrap();
-    let tratto = [(INIZIO + 19_000, INIZIO + 22_000)];
-    c.salva_prova(&tratto).unwrap();
-    assert_eq!(impronte(), prima);
-    // Reimportando la stessa notte risulta già presente.
-    let (files, inizio) = con_strette().remove(0);
-    let testo = &files[0].1;
-    let sessione = Sessione {
-        app: "0.1.0".into(),
-        fuso: "Europe/Rome".into(),
-        originali: vec![Originale {
-            percorso: prova.join("sd/EMG000.CSV"),
-            nome: files[0].0.clone(),
-            byte: testo.len() as u64,
-            sha256: impronta(testo.as_bytes()),
-        }],
-        accensioni: vec![Accensione {
-            file: vec![files[0].0.clone()],
-            causa: Some(1),
-            inizio_ms: Some(inizio),
-            origine: Some(Origine::Mac),
-        }],
-    };
-    assert_eq!(crea(&sessioni, &sessione), Ok(Esito::GiaPresente));
-    // Un secondo salvataggio parte dal file scritto; una modifica da fuori lo ferma.
-    c.salva_prova(&tratto).unwrap();
-    fs::write(dir.join("sessione.json"), "{}").unwrap();
-    assert!(c
-        .salva_prova(&[])
-        .unwrap_err()
-        .contains("cambiato sul disco"));
-    assert_eq!(c.prova().unwrap().tratti, tratto);
-}
-
-#[test]
-fn senza_riposo_il_normalizzato_e_vuoto_e_dice_perche() {
-    // 20 s: meno dei 30 s che servono al riposo.
-    let gruppi = [un_file("EMG000.CSV", valori([1380; 2000]), INIZIO)];
-    let c = aperta("norm_senza_riposo", &gruppi);
-    let g = c.grafico(None, 1000).unwrap();
-    assert!(g.normalizzato.tratti.is_empty() && g.normalizzato.scala.is_empty());
-    assert!(g.normalizzato.vuoto.unwrap().contains("30 s"));
-    assert_eq!(
-        g.normalizzato.titolo,
-        "Segnale normalizzato - Non disponibile"
-    );
-    assert_eq!(g.normalizzato.metodo, "Non disponibile");
-    assert_eq!(
-        c.controlla_tratto(INIZIO, INIZIO + 5000).unwrap_err(),
-        "Senza il riposo stimato non si può usare la prova: in nessun minuto ci sono almeno 30 s di segnale buono."
-    );
+    assert!(g.riposo.is_empty() && g.segnaposti.quanti == 0);
+    assert!(g.senza_riposo.unwrap().contains("5 s"));
+    assert_eq!(c.valore(INIZIO).unwrap().unwrap().sopra, None);
 }
 
 /// Inizio e durata, dall'inizio della notte sintetica.
@@ -1529,485 +1262,417 @@ fn il_valore_e_quello_del_campione_piu_vicino() {
     }
     assert_eq!(c.valore(i64::MIN).unwrap().map(|v| v.mv), None);
     assert_eq!((mv(99_990), mv(101_000)), (Some(1380), Some(1380)));
-    // Il normalizzato è quello disegnato, e manca nei difetti.
-    assert_eq!(valore(10_000).unwrap().normalizzato, Some(0.0));
-    assert_eq!(valore(20_000).unwrap().normalizzato, None);
-    assert_eq!(valore(75_000).unwrap().normalizzato, None);
+    // Quanto sta sopra il riposo, che manca nei difetti.
+    assert_eq!(valore(10_000).unwrap().sopra, Some(0));
+    assert_eq!(valore(20_000).unwrap().sopra, None);
+    assert_eq!(valore(75_000).unwrap().sopra, None);
     assert_eq!(mv(75_000), Some(2750));
     assert!(roma().valore(INIZIO).is_err());
 }
 
 #[test]
 fn il_valore_coincide_con_la_curva_a_30_e_10_secondi() {
-    let c = aperta("cons_valore_curva", &con_strette());
+    let c = aperta(
+        "cons_valore_curva",
+        &[un_file("EMG000.CSV", attivi(), INIZIO)],
+    );
     for larga in [30_000, 10_000] {
         let g = c.grafico(Some((INIZIO, INIZIO + larga)), 100).unwrap();
         for p in punti(&g) {
             let valore = c.valore(p[0] as i64).unwrap().unwrap();
             assert_eq!(f64::from(valore.mv), p[1]);
         }
-        for p in g.normalizzato.tratti.concat() {
+        for p in g.riposo.concat() {
             let valore = c.valore(p[0] as i64).unwrap().unwrap();
-            assert_eq!(valore.normalizzato, Some(p[1]));
+            let sopra = valore.sopra.unwrap();
+            assert_eq!(f64::from(valore.mv - sopra), p[1]);
         }
     }
 }
 
-/// 90 s a 1380 mV, con 100 mV in più nei tratti dati (in campioni). L'unità è il minimo di
-/// 3 mV: lì il segnale vale 33,3 volte il riposo.
-fn con_attivi(attivi: &[std::ops::Range<i32>]) -> Vec<Gruppo> {
-    let testo = valori((0..9000).map(|i| {
-        if attivi.iter().any(|a| a.contains(&i)) {
-            1480
-        } else {
-            1380
-        }
-    }));
-    vec![un_file("EMG000.CSV", testo, INIZIO)]
+/// Gli elettrodi staccati detti dal logger, anche dove i mV sembrano buoni.
+#[test]
+fn segnale_perso_fa_una_zona_grigia_fino_a_segnale_ok() {
+    // Il primo file perde il segnale da 30 a 40 s e poi da 100 s fino alla fine.
+    let primo = valori([1380; 12_000])
+        + &evento("segnale_perso", 3000, 2750)
+        + &evento("segnale_ok", 4000, 1380)
+        + &evento("segnale_perso", 10_000, 2750);
+    let secondo = file(2, 5, 0..6000);
+    let c = aperta(
+        "cons_segnale_perso",
+        &[
+            un_file("EMG000.CSV", primo, INIZIO),
+            un_file("EMG001.CSV", secondo, INIZIO + 200_000),
+        ],
+    );
+    let zone: Vec<_> = c
+        .grafico(None, 1000)
+        .unwrap()
+        .difetti
+        .iter()
+        .filter(|d| d.nome == Some("Elettrodi staccati"))
+        .map(|d| (d.da_ms - INIZIO, d.a_ms.unwrap() - INIZIO))
+        .collect();
+    assert_eq!(zone, [(29_000, 41_000), (99_000, 120_000)]);
 }
 
-/// Una serie di scatti da 10 s, una stretta da 30 s e una mista da 50 s.
-const ATTIVI: [std::ops::Range<i32>; 6] = [
-    1000..1050,
-    1100..1150,
-    1200..1250,
-    3000..3400,
-    5000..5050,
-    5100..5500,
-];
+// Segnaposti di attività.
 
-fn intervallo(da_s: i64, a_ms: i64) -> (i64, i64) {
-    (INIZIO + da_s * 1000, INIZIO + a_ms)
+/// Due minuti a 1380 mV. A 40 mV ci sono tre strette: 1,3 s da 20 s, 0,3 s da 50 s e 1 s da
+/// 70 s. A 25 mV la prima e la terza cominciano prima (19 s e 68 s) e ne compare una di 2 s a
+/// 80 s.
+fn attivi() -> String {
+    valori((0..12_000).map(|i| match i {
+        1900..2000 | 6800..7000 | 8000..8200 => 1410,
+        2000..2130 | 7000..7100 => 1473,
+        5000..5030 => 1430,
+        _ => 1380,
+    }))
 }
 
-fn serie() -> (i64, i64) {
-    intervallo(10, 12_500)
+/// Le righe dei segnaposti: numero, ora, durata, dettaglio e stato.
+fn segnaposti(c: &Consultazione) -> Vec<[String; 5]> {
+    let voci = c.voci().unwrap().voci.into_iter();
+    voci.filter(|v| v.genere == Genere::Segnaposto)
+        .map(|v| [v.n, v.inizio, v.durata, v.dettaglio, v.stato.into()])
+        .collect()
 }
 
-fn stretta() -> (i64, i64) {
-    intervallo(30, 34_000)
+/// Muove il pad e restituisce gli intervalli sul grafico della notte intera, dall'inizio.
+fn mossa(c: &mut Consultazione, soglia: i16, durata: i64) -> Vec<(i64, i64)> {
+    let tutta = (i64::MIN, i64::MAX);
+    let s = c.muovi(soglia, durata, tutta).unwrap();
+    assert_eq!(
+        (s.soglia_mv, s.durata_ms, s.quanti),
+        (soglia, durata, s.fasce.len())
+    );
+    s.fasce
+        .iter()
+        .map(|f| (f.da_ms - INIZIO, f.a_ms - INIZIO))
+        .collect()
 }
 
-fn mista() -> (i64, i64) {
-    intervallo(50, 55_000)
-}
-
-/// La sessione con le tre contrazioni aperta, con la sua cartella.
-fn contratta(nome: &str) -> (Consultazione, PathBuf) {
+/// La sessione con le strette, in una cartella di lavoro con la sua configurazione.
+fn con_attivita(nome: &str) -> (Consultazione, PathBuf) {
     let prova = cartella_di_prova(nome);
     let sessioni = prova.join("sessioni");
-    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_attivi(&ATTIVI));
+    let gruppi = [un_file("EMG000.CSV", attivi(), INIZIO)];
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &gruppi);
     let mut c = roma();
+    c.preferenze_in(prova.join("config"));
     c.apri(&sessioni, &nome).unwrap();
     (c, sessioni.join(nome))
 }
 
-/// Numero, stato e intervallo delle righe delle contrazioni.
-fn contrazioni(c: &Consultazione) -> Vec<(String, &'static str, (i64, i64))> {
+#[test]
+fn i_segnaposti_stanno_in_tabella_e_sul_grafico() {
+    let (mut c, _) = con_attivita("att_tabella");
+    assert_eq!(
+        segnaposti(&c),
+        [
+            voce(["S1", "18:59:50", "1,3 s", "+93 mV", "Automatico"]),
+            voce(["S2", "19:00:20", "0,3 s", "+50 mV", "Automatico"]),
+            voce(["S3", "19:00:40", "1 s", "+93 mV", "Automatico"]),
+        ]
+    );
+    let g = c.grafico(None, 1000).unwrap();
+    assert_eq!((g.segnaposti.soglia_mv, g.segnaposti.durata_ms), (40, 250));
+    assert_eq!(g.segnaposti.quanti, 3);
+    let fasce: Vec<_> = g
+        .segnaposti
+        .fasce
+        .iter()
+        .map(|f| (f.n.as_str(), f.da_ms - INIZIO, f.a_ms - INIZIO))
+        .collect();
+    assert_eq!(
+        fasce,
+        [
+            ("S1", 20_000, 21_300),
+            ("S2", 50_000, 50_300),
+            ("S3", 70_000, 71_000)
+        ]
+    );
+    // In una vista ci sono solo le sue fasce, ma il conteggio è di tutta la notte.
+    let g = c.grafico(attorno(INIZIO + 50_000, SECONDI), 1000).unwrap();
+    assert_eq!((g.segnaposti.quanti, g.segnaposti.fasce.len()), (3, 1));
+    assert_eq!(g.segnaposti.fasce[0].n, "S2");
+    // Muovendo il pad cambiano.
+    assert_eq!(
+        mossa(&mut c, 25, 500),
+        [(19_000, 21_300), (68_000, 71_000), (80_000, 82_000)]
+    );
+    assert_eq!(segnaposti(&c).len(), 3);
+    assert!(c.muovi(4, 250, (0, 1)).is_err());
+    assert!(c.muovi(40, 5001, (0, 1)).is_err());
+    assert_eq!(c.grafico(None, 1000).unwrap().segnaposti.soglia_mv, 25);
+}
+
+#[test]
+fn il_riposo_riparte_dopo_wifi_spento_e_a_ogni_accensione() {
+    // A 60 s si spegne il Wi-Fi e tutto sale di 40 mV: non è attività.
+    let gradino = || valori((0..12_000).map(|i| if i < 6000 { 1380 } else { 1420 }));
+    let spento = gradino() + &evento("wifi_spento", 6000, 0);
+    let c = aperta("att_wifi", &[un_file("EMG000.CSV", spento, INIZIO)]);
+    assert_eq!(segnaposti(&c).len(), 0);
+    let c = aperta(
+        "att_senza_wifi",
+        &[un_file("EMG000.CSV", gradino(), INIZIO)],
+    );
+    assert_eq!(segnaposti(&c).len(), 1);
+    // Lo stesso tra due accensioni attaccate.
+    let c = aperta(
+        "att_accensioni",
+        &[
+            un_file("EMG000.CSV", valori([1380; 6000]), INIZIO),
+            un_file("EMG001.CSV", valori([1420; 6000]), INIZIO + 60_000),
+        ],
+    );
+    assert_eq!(segnaposti(&c).len(), 0);
+}
+
+#[test]
+fn dove_il_segnale_e_perso_non_ci_sono_segnaposti() {
+    let testo = attivi() + &evento("segnale_perso", 1800, 2750) + &evento("segnale_ok", 2300, 1380);
+    let c = aperta("att_persi", &[un_file("EMG000.CSV", testo, INIZIO)]);
+    let ore: Vec<_> = segnaposti(&c).into_iter().map(|v| v[1].clone()).collect();
+    assert_eq!(ore, ["19:00:20", "19:00:40"]);
+}
+
+#[test]
+fn il_pad_si_salva_per_notte_e_le_mai_regolate_partono_dall_ultimo() {
+    let prova = cartella_di_prova("att_regolazione");
+    let (sessioni, config) = (prova.join("sessioni"), prova.join("config"));
+    let prima = [un_file("EMG000.CSV", attivi(), INIZIO)];
+    let dopo = [un_file("EMG001.CSV", attivi(), INIZIO + 86_400_000)];
+    let prima = salva(&prova, "Europe/Rome", Origine::Mac, &prima);
+    let dopo = salva(&prova, "Europe/Rome", Origine::Mac, &dopo);
+    ricorda(&config, &sessioni).unwrap();
+    let pad = |nome: &str| {
+        let mut c = roma();
+        c.preferenze_in(config.clone());
+        c.apri(&sessioni, nome).unwrap();
+        let s = c.grafico(None, 100).unwrap().segnaposti;
+        (c, (s.soglia_mv, s.durata_ms))
+    };
+    let (mut c, partenza) = pad(&prima);
+    assert_eq!(partenza, (40, 250));
+    // Muovere non scrive: si salva al rilascio.
+    let file = sessioni.join(&prima).join("sessione.json");
+    let scritto = fs::read_to_string(&file).unwrap();
+    mossa(&mut c, 25, 500);
+    assert_eq!(fs::read_to_string(&file).unwrap(), scritto);
+    assert_eq!(c.salva_regolazione().unwrap().segnaposti, 3);
+    let json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(
+        json["attivita"],
+        serde_json::json!({"soglia_mv": 25, "durata_ms": 500, "cancellati": []})
+    );
+    assert_eq!(pad(&prima).1, (25, 500));
+    // La notte mai regolata usa l'ultima, e la cartella di lavoro resta.
+    let (mut c, partenza) = pad(&dopo);
+    assert_eq!(partenza, (25, 500));
+    assert_eq!(ricordata(&config), Some(sessioni.clone()));
+    mossa(&mut c, 60, 300);
+    c.salva_regolazione().unwrap();
+    assert_eq!((pad(&prima).1, pad(&dopo).1), ((25, 500), (60, 300)));
+}
+
+#[test]
+fn ripristinare_riporta_solo_il_segnaposto_scelto() {
+    // Tre picchi di +100 mV uniti da tratti a +30: a 25 mV un episodio solo, a 60 mV tre.
+    let testo = valori((0..6000).map(|i| match i {
+        1000..1050 | 1400..1450 | 1800..1850 => 1480,
+        1050..1800 => 1410,
+        _ => 1380,
+    }));
+    let prova = cartella_di_prova("att_ripristina_uno");
+    let gruppi = [un_file("EMG000.CSV", testo, INIZIO)];
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &gruppi);
+    let dir = prova.join("sessioni").join(&nome);
+    let mut c = roma();
+    c.apri(&prova.join("sessioni"), &nome).unwrap();
+    let lungo = (INIZIO + 10_000, INIZIO + 18_500);
+    assert_eq!(mossa(&mut c, 25, 250), [(10_000, 18_500)]);
+    c.cancella(lungo).unwrap();
+    assert!(mossa(&mut c, 60, 250).is_empty());
+    assert_eq!(c.voci().unwrap().cancellati, 3);
+    let voci = c.ripristina((INIZIO + 14_000, INIZIO + 14_500)).unwrap();
+    assert_eq!((voci.segnaposti, voci.cancellati), (1, 2));
+    riapri(&mut c, &dir);
+    let voci = c.voci().unwrap();
+    assert_eq!((voci.segnaposti, voci.cancellati), (1, 2));
+    assert_eq!(mossa(&mut c, 60, 250), [(14_000, 14_500)]);
+}
+
+fn tre_righe(c: &Consultazione) -> Vec<(String, &'static str)> {
     let voci = c.voci().unwrap().voci.into_iter();
-    voci.filter(|v| v.genere == Genere::Contrazione)
-        .map(|v| (v.n, v.stato, v.contrazione.unwrap()))
+    voci.filter(|v| v.genere == Genere::Segnaposto)
+        .map(|v| (v.inizio, v.stato))
         .collect()
 }
 
-fn scritto(dir: &Path) -> serde_json::Value {
-    serde_json::from_str(&fs::read_to_string(dir.join("decisioni.json")).unwrap()).unwrap()
-}
-
-fn decisa(n: &str, stato: &'static str, t: (i64, i64)) -> (String, &'static str, (i64, i64)) {
-    (n.into(), stato, t)
+fn righe_attese(stati: [(&str, &'static str); 3]) -> Vec<(String, &'static str)> {
+    stati.map(|(ora, stato)| (ora.into(), stato)).into()
 }
 
 #[test]
-fn le_proposte_stanno_in_tabella_e_sui_grafici() {
-    let prova = cartella_di_prova("contr_proposte");
-    let sessioni = prova.join("sessioni");
-    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_attivi(&ATTIVI));
-    let dir = sessioni.join(&nome);
-    let altri = || {
-        ["sessione.json", "annotations.csv", "originali/EMG000.CSV"]
-            .map(|f| fs::read(dir.join(f)).unwrap())
-    };
-    let prima = altri();
-    let mut c = roma();
-    c.apri(&sessioni, &nome).unwrap();
-    let voci = c.voci().unwrap();
-    assert_eq!((voci.da_rivedere, voci.confermate), (3, 0));
-    assert_eq!(voci.decisioni_guasto, None);
-    let righe: Vec<_> = voci
-        .voci
-        .iter()
-        .map(|v| {
-            (
-                v.n.as_str(),
-                v.inizio.as_str(),
-                v.durata.as_str(),
-                v.dettaglio.as_str(),
-                v.stato,
-                v.tipo,
-            )
-        })
-        .collect();
+fn si_cancella_e_si_ripristina_anche_cambiando_soglia() {
+    let (mut c, dir) = con_attivita("att_cancella");
+    let prima = (INIZIO + 20_000, INIZIO + 21_300);
+    let terza = (INIZIO + 70_000, INIZIO + 71_000);
+    let voci = c.cancella(prima).unwrap();
+    assert_eq!((voci.segnaposti, voci.cancellati), (2, 1));
+    let voci = c.cancella(terza).unwrap();
+    assert_eq!((voci.segnaposti, voci.cancellati), (1, 2));
     assert_eq!(
-        righe,
-        [
-            (
-                "C1",
-                "18:59:40",
-                "2,5 s",
-                "Serie di scatti, picco 33,3 volte il riposo",
-                "Da rivedere",
-                Some(Tipo::Scatti)
-            ),
-            (
-                "C2",
-                "19:00:00",
-                "4 s",
-                "Stretta prolungata, picco 33,3 volte il riposo",
-                "Da rivedere",
-                Some(Tipo::Stretta)
-            ),
-            (
-                "C3",
-                "19:00:20",
-                "5 s",
-                "Mista, picco 33,3 volte il riposo",
-                "Da rivedere",
-                Some(Tipo::Mista)
-            ),
-        ]
+        tre_righe(&c),
+        righe_attese([
+            ("18:59:50", "Cancellato"),
+            ("19:00:20", "Automatico"),
+            ("19:00:40", "Cancellato")
+        ])
     );
-    let segni = c.grafico(None, 1000).unwrap().contrazioni;
-    let segni: Vec<_> = segni
-        .iter()
-        .map(|s| (s.n.as_str(), (s.da_ms, s.a_ms), s.confermata))
-        .collect();
+    let fasce = c.grafico(None, 1000).unwrap().segnaposti.fasce;
+    assert_eq!(fasce.len(), 1);
+    assert_eq!(fasce[0].n, "S1");
+    // Ciò che non c'è non si cancella e non si ripristina.
+    let scritto = fs::read_to_string(dir.join("sessione.json")).unwrap();
+    assert!(c.cancella(prima).is_err());
+    assert!(c.ripristina((INIZIO + 50_000, INIZIO + 50_300)).is_err());
     assert_eq!(
-        segni,
-        [
-            ("C1", serie(), false),
-            ("C2", stretta(), false),
-            ("C3", mista(), false)
-        ]
+        fs::read_to_string(dir.join("sessione.json")).unwrap(),
+        scritto
     );
-    // Aprendo si ricorda quante ce ne sono da rivedere, e non si tocca altro.
-    assert_eq!(altri(), prima);
+    // A 25 mV la prima dura 2,3 s, di cui 1,3 cancellati: resta nascosta. La terza dura 3 s,
+    // di cui 1 solo cancellato: torna.
     assert_eq!(
-        scritto(&dir),
-        serde_json::json!({"versione": 1, "decisioni": [], "da_rivedere": 3})
+        mossa(&mut c, 25, 250),
+        [(50_000, 50_300), (68_000, 71_000), (80_000, 82_000)]
     );
-}
-
-#[test]
-fn nessuna_proposta_nei_difetti_ne_a_cavallo_di_un_buco() {
-    // Ogni stretta di 3 s è spezzata a metà da un difetto, da un buco o è tutta staccata.
-    let testo = intestazione(0, 1)
-        + &(0..9000)
-            // Un secondo perso da 20 a 21 s.
-            .filter(|i| !(2000..2100).contains(i))
-            .map(|i| {
-                let mv = match i {
-                    1150 => 1900,
-                    4000..4300 => 2750,
-                    1000..1300 | 1850..2250 => 1480,
-                    _ => 1380,
-                };
-                sintetico::riga(i as u32, mv)
-            })
-            .collect::<String>();
-    let c = aperta("contr_difetti", &[un_file("EMG000.CSV", testo, INIZIO)]);
-    assert_eq!(difetti(&c).len(), 3);
-    assert_eq!(contrazioni(&c), []);
-}
-
-#[test]
-fn si_conferma_e_si_scarta_una_o_piu_e_si_annulla() {
-    let (mut c, dir) = contratta("contr_decisioni");
-    let voci = c.decidi(&[serie()], Some(Parere::Confermata)).unwrap();
-    assert_eq!((voci.da_rivedere, voci.confermate), (2, 1));
-    c.decidi(&[stretta(), mista()], Some(Parere::Scartata))
-        .unwrap();
-    let decise = [
-        decisa("C1", "Confermata", serie()),
-        decisa("C2", "Scartata", stretta()),
-        decisa("C3", "Scartata", mista()),
-    ];
-    assert_eq!(contrazioni(&c), decise);
-    // Sui grafici restano le non scartate.
-    let segni = c.grafico(None, 1000).unwrap().contrazioni;
-    assert_eq!(segni.len(), 1);
-    assert!(segni[0].confermata);
-    let ns = |ms: i64| (ms * 1_000_000).to_string();
-    let voce = |t: (i64, i64), tipo: &str, esito: &str| {
-        serde_json::json!({"inizio_unix_ns": ns(t.0), "fine_unix_ns": ns(t.1),
-            "tipo": tipo, "esito": esito, "regola": 1})
-    };
-    assert_eq!(
-        scritto(&dir),
-        serde_json::json!({"versione": 1, "da_rivedere": 0, "decisioni": [
-            voce(serie(), "scatti", "confermata"),
-            voce(stretta(), "stretta", "scartata"),
-            voce(mista(), "mista", "scartata"),
-        ]})
-    );
-    // Riaprendo è uguale.
+    // Riaprendo resta cancellata.
+    mossa(&mut c, 40, 250);
     riapri(&mut c, &dir);
-    assert_eq!(contrazioni(&c), decise);
-    // Annulla: torna da rivedere.
-    c.decidi(&[stretta()], None).unwrap();
-    assert_eq!(contrazioni(&c)[1], decisa("C2", "Da rivedere", stretta()));
-    assert_eq!(scritto(&dir)["decisioni"].as_array().unwrap().len(), 2);
-    assert_eq!(scritto(&dir)["da_rivedere"], 1);
-    // Ciò che non c'è non si decide, e un gruppo vale tutto o niente.
-    let prima = fs::read(dir.join("decisioni.json")).unwrap();
-    assert!(c
-        .decidi(&[stretta(), serie()], Some(Parere::Scartata))
-        .is_err());
-    assert!(c.decidi(&[(INIZIO, INIZIO + 1000)], None).is_err());
-    assert_eq!(fs::read(dir.join("decisioni.json")).unwrap(), prima);
-}
-
-#[test]
-fn una_decisione_che_non_si_scrive_non_cambia_nulla() {
-    let (mut c, dir) = contratta("contr_scrittura");
-    let file = dir.join("decisioni.json");
-    let prima = fs::read(&file).unwrap();
-    let originale = fs::read(dir.join("originali/EMG000.CSV")).unwrap();
-    // Il temporaneo non si può creare: c'è una cartella con il suo nome.
-    fs::create_dir(dir.join(".decisioni.json.tmp")).unwrap();
-    let errore = c.decidi(&[serie()], Some(Parere::Confermata)).unwrap_err();
-    assert!(errore.contains("Non riesco a scrivere"), "{errore}");
-    assert_eq!(fs::read(&file).unwrap(), prima);
-    assert_eq!(c.voci().unwrap().confermate, 0);
-    fs::remove_dir(dir.join(".decisioni.json.tmp")).unwrap();
-    // Cambiato da fuori: non si sovrascrive.
-    let fuori = "{\"versione\":1,\"decisioni\":[]}";
-    fs::write(&file, fuori).unwrap();
-    let errore = c.decidi(&[serie()], Some(Parere::Confermata)).unwrap_err();
-    assert!(errore.contains("cambiato sul disco"), "{errore}");
-    assert_eq!(fs::read_to_string(&file).unwrap(), fuori);
-    assert_eq!(
-        fs::read(dir.join("originali/EMG000.CSV")).unwrap(),
-        originale
-    );
-}
-
-#[test]
-fn con_le_decisioni_rovinate_la_notte_si_apre_e_il_file_resta() {
-    let (mut c, dir) = contratta("contr_rovinato");
-    let file = dir.join("decisioni.json");
-    // La fine uguale all'inizio o prima.
-    let storta = |fine: u64| {
-        format!(
-            "{{\"versione\":1,\"decisioni\":[{{\"inizio_unix_ns\":\"2000000000\",\"fine_unix_ns\":\"{fine}\",\"tipo\":\"stretta\",\"esito\":\"scartata\",\"regola\":1}}]}}"
-        )
-    };
-    let (uguale, prima) = (storta(2_000_000_000), storta(1_000_000_000));
-    for rovinato in [
-        uguale.as_str(),
-        prima.as_str(),
-        "{",
-        "{\"versione\":2,\"decisioni\":[]}",
-        "{\"versione\":1,\"decisioni\":[{\"esito\":\"boh\"}]}",
-    ] {
-        fs::write(&file, rovinato).unwrap();
-        riapri(&mut c, &dir);
-        let voci = c.voci().unwrap();
-        assert!(voci.decisioni_guasto.unwrap().contains("decisioni.json"));
-        assert_eq!(contrazioni(&c).len(), 3);
-        assert!(c.decidi(&[serie()], Some(Parere::Confermata)).is_err());
-        assert_eq!(fs::read_to_string(&file).unwrap(), rovinato);
-    }
-}
-
-fn regola(c: &Consultazione) -> Regola {
-    c.regola().unwrap().regola
-}
-
-fn in_elenco(c: &Consultazione, dir: &Path) -> String {
-    c.elenco(dir.parent()).sessioni[0].contrazioni.clone()
-}
-
-#[test]
-fn la_regola_cambiata_vale_per_la_notte_e_le_scartate_non_tornano() {
-    let (mut c, dir) = contratta("contr_regola");
-    assert_eq!(regola(&c), Regola::default());
-    c.decidi(&[stretta()], Some(Parere::Scartata)).unwrap();
-    c.decidi(&[mista()], Some(Parere::Confermata)).unwrap();
-    // Con almeno 4 scatti la serie di 3 non è più una proposta.
-    let quattro = Regola {
-        scatti_minimi: 4,
-        ..Regola::default()
-    };
-    let voci = c.salva_regola(quattro).unwrap();
-    assert_eq!((voci.da_rivedere, voci.confermate), (0, 1));
-    assert_eq!(scritto(&dir)["da_rivedere"], 0);
+    assert_eq!(c.voci().unwrap().cancellati, 2);
+    let voci = c.ripristina(prima).unwrap();
+    assert_eq!((voci.segnaposti, voci.cancellati), (2, 1));
     riapri(&mut c, &dir);
-    assert_eq!(regola(&c), quattro);
-    // Con la soglia oltre il segnale non si propone nulla, ma le decise restano.
-    let alta = Regola {
-        soglia_riposo: 40.0,
-        ..Regola::default()
-    };
-    c.salva_regola(alta).unwrap();
-    assert_eq!(contrazioni(&c).len(), 2);
-    // Ai valori di prima la scartata non ricompare come proposta.
-    c.salva_regola(Regola::default()).unwrap();
     assert_eq!(
-        contrazioni(&c),
-        [
-            decisa("C1", "Da rivedere", serie()),
-            decisa("C2", "Scartata", stretta()),
-            decisa("C3", "Confermata", mista()),
-        ]
+        tre_righe(&c),
+        righe_attese([
+            ("18:59:50", "Automatico"),
+            ("19:00:20", "Automatico"),
+            ("19:00:40", "Cancellato")
+        ])
     );
-    // I valori della tabella non si scrivono.
-    let json = fs::read_to_string(dir.join("sessione.json")).unwrap();
-    assert!(!json.contains("regola_contrazioni"), "{json}");
 }
 
 #[test]
-fn con_la_prova_vale_la_soglia_in_percentuale_e_le_scartate_non_tornano() {
-    let (mut c, _) = contratta("contr_prova");
-    c.decidi(&[stretta()], Some(Parere::Scartata)).unwrap();
-    let alta = Regola {
-        soglia_riposo: 40.0,
-        ..Regola::default()
-    };
-    assert_eq!(c.salva_regola(alta).unwrap().da_rivedere, 0);
-    assert!(!c.regola().unwrap().massimo);
-    // 100 mV sopra il riposo sono il 100 % del massimo: oltre il 10 %.
-    c.salva_prova(&[stretta()]).unwrap();
-    assert!(c.regola().unwrap().massimo);
-    let voci = c.voci().unwrap();
-    assert_eq!(voci.da_rivedere, 2);
-    assert_eq!(
-        voci.voci[0].dettaglio,
-        "Serie di scatti, picco 100 % del massimo"
-    );
-    assert_eq!(contrazioni(&c)[1], decisa("C2", "Scartata", stretta()));
-}
-
-#[test]
-fn una_regola_che_non_vale_o_non_si_scrive_non_cambia_nulla() {
-    let (mut c, dir) = contratta("contr_regola_no");
+fn se_non_si_scrive_o_il_file_e_cambiato_non_cambia_nulla() {
+    let (mut c, dir) = con_attivita("att_scrittura");
     let file = dir.join("sessione.json");
-    let prima = fs::read_to_string(&file).unwrap();
-    for storta in [
-        Regola {
-            scatto_minimo_s: 0.0,
-            ..Regola::default()
-        },
-        Regola {
-            scatto_massimo_s: 0.1,
-            ..Regola::default()
-        },
-        Regola {
-            scatti_minimi: 0,
-            ..Regola::default()
-        },
-        Regola {
-            pausa_massima_s: f64::NAN,
-            ..Regola::default()
-        },
-        Regola {
-            soglia_massimo: -1.0,
-            ..Regola::default()
-        },
-    ] {
-        assert!(c.salva_regola(storta).is_err(), "{storta:?}");
-    }
-    assert_eq!(fs::read_to_string(&file).unwrap(), prima);
-    let quattro = Regola {
-        scatti_minimi: 4,
-        ..Regola::default()
-    };
-    fs::write(&file, format!("{prima} ")).unwrap();
-    let errore = c.salva_regola(quattro).unwrap_err();
-    assert!(errore.contains("cambiato sul disco"), "{errore}");
-    assert_eq!((regola(&c), contrazioni(&c).len()), (Regola::default(), 3));
+    let letto = fs::read_to_string(&file).unwrap();
+    let prima = (INIZIO + 20_000, INIZIO + 21_300);
+    fs::create_dir(dir.join(".sessione.json.tmp")).unwrap();
+    let errore = c.cancella(prima).unwrap_err();
+    assert!(errore.starts_with("Non riesco a scrivere"), "{errore}");
+    assert!(c.salva_regolazione().is_err());
+    assert_eq!((c.voci().unwrap().cancellati, segnaposti(&c).len()), (0, 3));
+    assert_eq!(fs::read_to_string(&file).unwrap(), letto);
+    // Nemmeno l'ultima regolazione si ricorda.
+    assert!(!dir.join("../../config/preferenze.json").exists());
+    fs::remove_dir(dir.join(".sessione.json.tmp")).unwrap();
+    fs::write(&file, format!("{letto} ")).unwrap();
+    assert!(c
+        .cancella(prima)
+        .unwrap_err()
+        .contains("cambiato sul disco"));
+    assert_eq!(c.voci().unwrap().cancellati, 0);
+    assert_eq!(fs::read_to_string(&file).unwrap(), format!("{letto} "));
+}
 
-    // Un campo illeggibile: si apre con i valori della tabella, lo si dice e resta.
-    let mut json: serde_json::Value = serde_json::from_str(&prima).unwrap();
-    json["regola_contrazioni"] = serde_json::json!({"scatti_minimi": "tanti"});
+#[test]
+fn un_campo_attivita_illeggibile_si_avvisa_e_non_si_sovrascrive() {
+    let (mut c, dir) = con_attivita("att_illeggibile");
+    assert_eq!(c.voci().unwrap().attivita_guasto, None);
+    assert!(c.grafico(None, 100).unwrap().segnaposti.cancellabili);
+    let file = dir.join("sessione.json");
+    let mut json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    json["attivita"] = serde_json::json!("rotto");
     fs::write(&file, json.to_string()).unwrap();
     riapri(&mut c, &dir);
-    let salvata = c.regola().unwrap();
-    assert!(salvata.guasto.unwrap().contains("regola_contrazioni"));
-    assert_eq!(
-        (salvata.regola, contrazioni(&c).len()),
-        (Regola::default(), 3)
-    );
-    assert!(c.salva_regola(quattro).is_err());
+    assert!(c
+        .voci()
+        .unwrap()
+        .attivita_guasto
+        .unwrap()
+        .contains("attivita"));
+    // Sul grafico non si offre di cancellare.
+    assert!(!c.grafico(None, 100).unwrap().segnaposti.cancellabili);
+    // Si guarda lo stesso, ma non si salva e non si cancella.
+    assert_eq!(mossa(&mut c, 25, 500).len(), 3);
+    assert!(c.salva_regolazione().is_err());
+    assert!(c.cancella((INIZIO + 19_000, INIZIO + 21_300)).is_err());
     assert_eq!(fs::read_to_string(&file).unwrap(), json.to_string());
-    // La prova si salva lo stesso e il campo resta.
-    c.salva_prova(&[stretta()]).unwrap();
-    let dopo = fs::read_to_string(&file).unwrap();
-    assert!(dopo.contains("\"tanti\""), "{dopo}");
+}
+
+/// Le posizioni sul pad vanno da 0 a 1, su assi logaritmici: 0,05 - 5 s e 5 - 200 mV.
+#[test]
+fn i_punti_del_pad_sono_i_candidati_raggruppati() {
+    let (c, _) = con_attivita("att_punti");
+    let punti = c.punti_pad().unwrap();
+    // A 5 mV e 50 ms le strette sono 1,3+1 s a 93, 0,3 s a 50, 3 s a 93 e 2 s a 30.
+    assert_eq!(punti.len(), 4);
+    let dove = |v: f64, min: f64, max: f64| (v / min).ln() / (max / min).ln();
+    for (durata, picco) in [
+        (2300.0, 93.0),
+        (300.0, 50.0),
+        (3000.0, 93.0),
+        (2000.0, 30.0),
+    ] {
+        let atteso = [dove(durata, 50.0, 5000.0), dove(picco, 5.0, 200.0)];
+        assert!(
+            punti
+                .iter()
+                .any(|p| (p[0] - atteso[0]).abs() < 0.02 && (p[1] - atteso[1]).abs() < 0.02),
+            "{atteso:?} {punti:?}"
+        );
+    }
+    // Cento strette uguali sono un punto solo.
+    let testo = valori((0..60_000).map(|i| if i % 600 < 30 { 1430 } else { 1380 }));
+    let c = aperta("att_raggruppati", &[un_file("EMG000.CSV", testo, INIZIO)]);
+    assert_eq!(c.punti_pad().unwrap().len(), 1);
 }
 
 #[test]
-fn l_elenco_dice_le_contrazioni_senza_analizzare_le_notti() {
-    let prova = cartella_di_prova("contr_elenco");
-    let sessioni = prova.join("sessioni");
-    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &con_attivi(&ATTIVI));
-    let dir = sessioni.join(&nome);
+fn in_tabella_al_massimo_500_segnaposti() {
+    // 520 scatti di 0,3 s, uno ogni 1,5 s.
+    let testo = valori((0..78_000).map(|i| if i % 150 < 30 { 1430 } else { 1380 }));
+    let c = aperta("att_tante", &[un_file("EMG000.CSV", testo, INIZIO)]);
+    let voci = c.voci().unwrap();
+    assert_eq!((voci.segnaposti, voci.voci.len()), (520, 500));
+    assert_eq!(voci.voci[499].n, "S500");
+    assert_eq!(c.grafico(None, 100).unwrap().segnaposti.quanti, 520);
+}
+
+#[test]
+#[ignore = "misura i tempi: cargo test --release --locked otto_ore -- --ignored --nocapture"]
+fn otto_ore_muovendo_il_pad() {
+    let prova = cartella_di_prova("att_otto_ore");
+    // Il caso peggiore: uno scatto di 50 ms ogni 1,06 s, ognuno un segnaposto al minimo del pad.
+    let testo = valori((0..2_880_000).map(|i| if i % 106 < 5 { 1500 } else { 1380 }));
+    let gruppi = [un_file("EMG000.CSV", testo, INIZIO)];
+    let nome = salva(&prova, "Europe/Rome", Origine::Mac, &gruppi);
     let mut c = roma();
-    assert_eq!(in_elenco(&c, &dir), "Da aprire");
-    c.apri(&sessioni, &nome).unwrap();
-    assert_eq!(in_elenco(&c, &dir), "3 da rivedere");
-    c.decidi(&[serie()], Some(Parere::Confermata)).unwrap();
-    c.decidi(&[stretta(), mista()], Some(Parere::Scartata))
-        .unwrap();
-    assert_eq!(in_elenco(&c, &dir), "1 confermata");
-    c.decidi(&[serie()], None).unwrap();
-    c.decidi(&[serie()], Some(Parere::Scartata)).unwrap();
-    assert_eq!(in_elenco(&c, &dir), "0 confermate");
-    fs::write(dir.join("decisioni.json"), "{").unwrap();
-    assert_eq!(in_elenco(&c, &dir), "-");
-}
-
-#[test]
-fn si_avvisa_delle_proposte_nascoste_che_vanno_oltre_il_deciso() {
-    let (mut c, dir) = contratta("contr_nascoste");
-    assert_eq!(c.voci().unwrap().nascoste, None);
-    // Il caso normale: la proposta coincide con ciò che si è deciso.
-    let voci = c.decidi(&[stretta()], Some(Parere::Scartata)).unwrap();
-    assert_eq!(voci.nascoste, None);
-    // Con una pausa lunga i tre episodi diventano uno, che tocca la scartata e va oltre.
-    let lunga = Regola {
-        pausa_massima_s: 20.0,
-        ..Regola::default()
-    };
-    let una = "1 proposta non si vede perché tocca una contrazione già decisa, \
-               ma comprende anche segnale che non hai deciso. Per vederla annulla quella decisione.";
-    assert_eq!(
-        c.salva_regola(lunga).unwrap().nascoste.as_deref(),
-        Some(una)
-    );
-    riapri(&mut c, &dir);
-    assert_eq!(c.voci().unwrap().nascoste.as_deref(), Some(una));
-    // Annullata la decisione, la proposta si vede.
-    let voci = c.decidi(&[stretta()], None).unwrap();
-    assert_eq!((voci.nascoste, voci.da_rivedere), (None, 1));
-}
-
-#[test]
-fn una_sporgenza_piu_corta_di_uno_scatto_non_si_avvisa() {
-    let (mut c, dir) = contratta("contr_sporgenza");
-    let mut avviso = |da_ms: i64| {
-        let ns = |ms: i64| (ms * 1_000_000).to_string();
-        let voce = |t: (i64, i64)| {
-            serde_json::json!({"inizio_unix_ns": ns(t.0), "fine_unix_ns": ns(t.1),
-                "tipo": "stretta", "esito": "confermata", "regola": 1})
-        };
-        // La stretta proposta è [30 s, 34 s): la decisione comincia `da_ms` dopo.
-        let decisa = voce((stretta().0 + da_ms, stretta().1));
-        let json = serde_json::json!({"versione": 1, "decisioni": [decisa]});
-        fs::write(dir.join("decisioni.json"), json.to_string()).unwrap();
-        riapri(&mut c, &dir);
-        c.voci().unwrap().nascoste.is_some()
-    };
-    assert!(!avviso(240));
-    assert!(avviso(250));
+    c.apri(&prova.join("sessioni"), &nome).unwrap();
+    let tutta = (INIZIO, INIZIO + 28_800_000);
+    let inizio = std::time::Instant::now();
+    let s = c.muovi(5, 50, tutta).unwrap();
+    let tempo = inizio.elapsed();
+    println!("muovi a 5 mV e 50 ms: {tempo:?}, {} segnaposti", s.quanti);
+    assert_eq!((s.quanti, s.fasce.len()), (27_170, 27_170));
+    assert!(tempo.as_millis() < 100, "{tempo:?}");
+    fs::remove_dir_all(prova).unwrap();
 }

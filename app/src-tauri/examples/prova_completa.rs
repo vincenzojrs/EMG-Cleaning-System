@@ -6,7 +6,6 @@
 mod sintetico;
 
 use emgpap::consultazione::Consultazione;
-use emgpap::contrazioni::Esito;
 use emgpap::esportazione::Scelte;
 use emgpap::importazione::Importazione;
 use jiff::tz::TimeZone;
@@ -79,16 +78,16 @@ fn main() {
 
     let mut c = Consultazione::new(fuso);
     c.apri(&lavoro, &nome).expect("apertura");
-    let proposte: Vec<(i64, i64)> = c
+    let segnaposti: Vec<(i64, i64)> = c
         .voci()
         .expect("voci")
         .voci
         .iter()
-        .filter_map(|v| v.contrazione)
+        .filter_map(|v| v.tratto)
         .collect();
-    assert_eq!(proposte.len(), 3, "tre serie di scatti proposte");
-    c.decidi(&proposte[..2], Some(Esito::Confermata))
-        .expect("conferma");
+    assert_eq!(segnaposti.len(), 3, "tre serie di scatti trovate");
+    // Il terzo si cancella: non deve arrivare in Sleep Guardian.
+    c.cancella(segnaposti[2]).expect("cancellazione");
     c.salva_nota(
         None,
         "22:05:00",
@@ -102,10 +101,7 @@ fn main() {
         .expect("nota");
 
     let scrivi = |c: &Consultazione, nome: &str, completo: bool| {
-        let scelte = Scelte {
-            normalizzato: completo,
-            eventi: completo,
-        };
+        let scelte = Scelte { eventi: completo };
         let scritto = c
             .pacchetto(scelte)
             .expect("pacchetto")
@@ -120,17 +116,17 @@ fn main() {
     scrivi(&c, "scarto.zip", true);
 
     let voce = |da: i64, a: Option<i64>, tipo: &str, testo: &str| json!({"inizio": alle(da), "fine": a.map(alle), "tipo": tipo, "testo": testo});
-    // Scatti a 1506 su riposo 1380: 126 mV, con 4 mV di mediana dei corretti, sono 31,5 volte.
-    let scatti = "Serie di scatti; picco 31.5 volte il riposo";
+    // Scatti a 1506 su un riposo che è la mediana di 1380, 1384 e 1388: +122 mV.
+    let scatti = "2.5 s; +122 mV";
     let attesi = json!({
         "notte": "2026-01-15",
         "scarto_s": SCARTO_S,
         // Primo e ultimo campione di ogni tratto senza buchi.
         "tratti": [[alle(0), alle(359_990)], [alle(390_000), alle(599_990)]],
         "eventi": [
-            voce(60_000, Some(62_500), "contrazione", scatti),
+            voce(60_000, Some(62_500), "attivita", scatti),
             voce(120_000, None, "marcatore", "Pulsante dell'apparecchio"),
-            voce(180_000, Some(182_500), "contrazione", scatti),
+            voce(180_000, Some(182_500), "attivita", scatti),
             voce(239_000, Some(271_000), "difetto", "Elettrodi staccati"),
             voce(300_000, Some(320_000), "nota", "Sveglio; bevo acqua"),
             voce(360_000, Some(390_000), "difetto", "Campioni persi"),

@@ -17,7 +17,7 @@ const {therapyFile, stamp} = require(path.join(sg, 'tests/synthetic/sample-night
 
 const attesi = JSON.parse(fs.readFileSync(path.join(dir, 'attesi.json'), 'utf8'));
 const shots = path.join(dir, 'schermate');
-const ORIGINALE = 'sensor:mV:EMG massetere', NORMALIZZATO = 'sensor:x:EMG massetere normalizzato (volte il riposo)';
+const ORIGINALE = 'sensor:mV:EMG massetere';
 const key = attesi.notte, scarto = attesi.scarto_s * 1000;
 const clock = ms => new Date(ms).toISOString().slice(11, 19);
 const secondi = ms => (ms / 1000).toLocaleString('it-IT', {useGrouping: 'always', maximumFractionDigits: 2});
@@ -84,7 +84,7 @@ async function prova(browser, archivio) {
           eventi: s.events.map(e => [e.type, e.time, e.end ?? null, e.value])}));
       }, [env.module, key]);
       const eventi = completo ? attesi.eventi : [];
-      const canali = completo ? [ORIGINALE, NORMALIZZATO] : [ORIGINALE];
+      const canali = [ORIGINALE];
       const piu = ms => ms === null ? null : ms + spostamento;
       assert.deepEqual(salvati, [{start: piu(inizio), end: piu(fine), pause: [[piu(pausaDa), piu(pausaA)]], canali,
         eventi: eventi.map(e => [e.tipo, piu(e.inizio), piu(e.fine), e.testo])}]);
@@ -104,7 +104,7 @@ async function prova(browser, archivio) {
     await foto('notte');
 
     // Nomi, testo e durata: si annota cosa si vede.
-    for (const tipo of ['contrazione', 'nota']) {
+    for (const tipo of ['attivita', 'nota']) {
       await page.locator('.sensor-events button', {hasText: tipo}).first().click();
       await settle(page);
       const plot = page.locator(`.signal[data-signal="${ORIGINALE}"] .plot`);
@@ -132,7 +132,7 @@ async function prova(browser, archivio) {
     await foto('scarto');
 
     await collega('solo_originale.zip');
-    visto('senza eventi né normalizzato', await controlla(0, false));
+    visto('senza eventi', await controlla(0, false));
     await foto('solo-originale');
 
     assert.deepEqual(errori, []);
