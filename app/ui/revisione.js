@@ -40,7 +40,9 @@
   /* "Annota alle" sul punto fissato, se si può scrivere una nota. */
   function annotaAlle() {
     const ms = vistaGrafico.punto?.() ?? null;
-    $("nota-alle").hidden = ms === null || !elenco || Boolean(elenco.guasto) || !modulo.hidden;
+    const nascosto = ms === null || !elenco || Boolean(elenco.guasto) || !modulo.hidden;
+    if (nascosto && document.activeElement === $("nota-alle")) $("cons-riquadro").focus({ preventScroll: true });
+    $("nota-alle").hidden = nascosto;
     if (ms !== null) $("nota-alle").textContent = `Annota alle ${vistaGrafico.orario(ms)}`;
   }
 
@@ -245,9 +247,8 @@
     marca();
     if (!attivo) return;
     const riga = rigaDi(chiave);
-    const stesso = attivo.dataset.azione
-      ? riga?.querySelector(`[data-azione="${attivo.dataset.azione}"]`)
-      : riga?.querySelector(".voce-riga");
+    const stesso = (attivo.dataset.azione && riga?.querySelector(`[data-azione="${attivo.dataset.azione}"]`))
+      || riga?.querySelector(".voce-riga");
     (stesso ?? $("colonna-titolo")).focus({ preventScroll: true });
   }
 
@@ -258,7 +259,11 @@
     const riga = voceScelta === null ? null : rigaDi(voceScelta);
     if (prima && prima !== riga) {
       prima.querySelector(".voce-riga").removeAttribute("aria-current");
-      prima.querySelector(".voce-scelta")?.remove();
+      const dettaglio = prima.querySelector(".voce-scelta");
+      if (dettaglio) {
+        if (dettaglio.contains(document.activeElement)) prima.querySelector(".voce-riga").focus({ preventScroll: true });
+        dettaglio.remove();
+      }
     }
     for (const nodo of righe.querySelectorAll('.voce-riga[tabindex="0"]')) nodo.tabIndex = -1;
     const nelGiro = (riga ?? righe.firstElementChild)?.querySelector(".voce-riga");
@@ -339,8 +344,11 @@
   vistaGrafico.segui = () => {
     const punto = vistaGrafico.punto();
     if (punto === puntoVisto) return;
-    puntoVisto = punto;
     annotaAlle();
+    /* La vista sta ancora scorrendo fin lì: il punto conta come visto quando è disegnato. */
+    const disegnato = vistaGrafico.disegnato();
+    if (punto !== null && disegnato && (punto < disegnato.da_ms || punto >= disegnato.a_ms)) return;
+    puntoVisto = punto;
     if (scegliendo) return;
     const fascia = punto === null
       ? null

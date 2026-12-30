@@ -208,6 +208,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Note troppo vicine sul grafico: si scrive il numero della prima; in tabella ci sono tutte.
 - Trascinando gli orari di una nota dentro un'ora esistita due volte, l'app chiede quale al salvataggio.
 - I gesti, la colonna, la tabella, la finestra "Esporta" e il box "Shift" non hanno test automatici del comportamento.
+- Tra 900 e 999 px, senza colonna, un segnaposto si cancella solo dalla tabella, che si ferma a 500 righe per tipo.
 - Le note vanno su una sessione per volta e non si annulla una rimozione.
 - Con gli elettrodi staccati per tutta la vista la scala è quella del distacco (circa 2750 mV).
 - Le soglie dei difetti non sono state provate su strette massime vere.

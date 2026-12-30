@@ -257,3 +257,17 @@ fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
     // La vista a 10 minuti a cui portava un'ora non c'è più.
     assert!(!read("consultazione.js").contains("RIGA"));
 }
+
+/// Un punto non ancora disegnato non è visto, o la sua riga non si sceglie; e un comando che
+/// sparisce passa il fuoco a chi resta. Il comportamento si prova a schermo.
+#[test]
+fn a_point_out_of_view_is_still_picked_and_focus_is_not_lost() {
+    let review = read("revisione.js");
+    for part in [
+        "punto < disegnato.da_ms || punto >= disegnato.a_ms",
+        "if (dettaglio.contains(document.activeElement)) prima.querySelector(\".voce-riga\").focus",
+        "if (nascosto && document.activeElement === $(\"nota-alle\")) $(\"cons-riquadro\").focus",
+    ] {
+        assert!(review.contains(part), "{part}");
+    }
+}
