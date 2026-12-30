@@ -96,4 +96,4 @@ la prova sulla notte vera.
 - Un classificatore addestrato sulle decisioni prese in Sleep Guardian.
 - Guida e prova guidata (EP-19).
 
-Ritorno: revert della PR; i `sessione.json` scritti dopo restano leggibili (i cancellati non cambiano).
+Ritorno: revert della PR. Attenzione: le notti in cui dopo EP-21 si è cancellato o ripristinato un segnaposto hanno il campo `attivita` nel formato nuovo, che la versione di EP-18 non legge: lì la notte si apre, ma segnaposti ed eventi non si possono modificare né esportare finché il campo non si toglie a mano. Nessun dato si perde.

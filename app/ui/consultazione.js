@@ -438,7 +438,7 @@ const vistaGrafico = {};
     g.setLineDash([]);
     g.restore();
 
-    /* Il nome degli elettrodi staccati, in basso. */
+    /* Il nome degli elettrodi staccati e del Wi-Fi acceso, in basso. */
     g.fillStyle = colore("--testo");
     g.textAlign = "left";
     g.textBaseline = "bottom";

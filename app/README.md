@@ -104,7 +104,7 @@ I difetti si ricalcolano a ogni apertura: la cartella di sessione e gli original
 | Saturazione | 5 mV o meno, oppure 3000 mV o più |
 | Salto isolato | un campione lontano più di 200 mV da entrambi i vicini, che tra loro differiscono meno di 50 mV; non dove è già staccato o saturo |
 | Campioni persi | i buchi trovati alla lettura, anche la pausa di un riavvio; un indice saltato senza tempo perso dura 10 ms |
-| Wi-Fi acceso | di ogni accensione, dall'inizio al primo `wifi_spento`; senza l'evento non si esclude nulla |
+| Wi-Fi acceso | di ogni accensione, dall'inizio al primo `wifi_spento`; senza l'evento, o se cade oltre i campioni letti, non si esclude nulla |
 
 Difetti dello stesso tipo sovrapposti o adiacenti si uniscono; tipi diversi possono sovrapporsi.
 
