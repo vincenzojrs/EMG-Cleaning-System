@@ -31,15 +31,15 @@
           g.seleziona([Math.min(trascino.da, trascino.a), Math.max(trascino.da, trascino.a)]);
         }
       }
-      g.passa(g.dentro(tela, evento) ? g.istante(tela, evento, disegnato) : null);
+      g.passa(g.dentro(tela, evento) ? g.istante(tela, evento, disegnato) : null, evento);
     });
-    tela.addEventListener("pointerup", () => {
+    tela.addEventListener("pointerup", (evento) => {
       const fatto = trascino;
       trascino = null;
       g.seleziona(null);
       if (!fatto || fatto.sposta) return;
       const [da, a] = [Math.min(fatto.da, fatto.a), Math.max(fatto.da, fatto.a)];
-      if (!fatto.mosso) g.scegli(fatto.da);
+      if (!fatto.mosso) g.scegli(fatto.da, evento);
       /* Con la nota aperta il tratto è suo; altrimenti ingrandisce. */
       else if (!g.trascinato(da, a, fatto.disegnato.a_ms)) g.zoom(da, a - da);
     });
