@@ -1,6 +1,6 @@
 # App EMGPAP
 
-App Tauri 2 in sviluppo. C'è una sola area, Consultazione: si importano i file del logger (l'app crea una cartella per sessione), si riapre una sessione, si guarda il segnale, si sceglie con un pad che cosa segnare come attività, si cancellano i segnaposti che non servono, si scrivono note e si esporta un file ZIP per Sleep Guardian.
+App Tauri 2 in sviluppo. C'è una sola area, Consultazione: si importano i file del logger (l'app crea una cartella per sessione), si riapre una sessione, si guarda il segnale, l'attività si trova da sola e riceve un tipo, si cancellano i segnaposti che non servono, si scrivono note e si esporta un file ZIP per Sleep Guardian.
 
 ## Compilare e provare
 
@@ -43,7 +43,7 @@ L'app si apre sull'elenco delle sessioni. "Importa file EMG..." (nell'elenco e n
 
 1. L'elenco mostra le sessioni della cartella di lavoro, la più recente in alto, con inizio e durata. La durata si ricava dai primi e dagli ultimi 64 KB di ogni originale. Le cartelle nascoste ed estranee si ignorano; un `sessione.json` rovinato o di una versione più recente resta in elenco con il motivo, senza "Apri".
 2. "Apri" ricalcola le impronte degli originali: se uno manca o è cambiato la sessione non si apre, e resta aperta quella di prima. "Apri" sulla notte già aperta e già mostrata la rivede com'era, bozze comprese: le impronte non si ricontrollano finché non la chiudi. L'unione dei file è quella scritta in `sessione.json`.
-3. Si vede il segnale in mV, con accanto il pad (sotto, su finestra stretta). Come si guardano è in "Zoom, cursore e durate".
+3. Si vede il segnale in mV. Come si guardano è in "Zoom, cursore e durate".
 4. Manca il segnale dove salta un indice `campione`, passano più di 15 ms o cambia l'accensione: la linea si interrompe e un avviso dice quanti tratti sono nel tratto visibile e quanto durano. Nelle viste lunghe ogni colonna di pixel mostra minimo e massimo, e un buco tutto dentro una colonna non si vede: c'è solo nell'avviso.
 5. Gli orari sono nel fuso scritto nella sessione; se non è riconosciuto, in quello del computer. I triangoli sull'asse sono i marcatori del logger. Un marcatore fino a circa 80 secondi prima del primo campione o dopo l'ultimo (campioni persi) allarga la notte intera per mostrarlo, con l'ora calcolata; più lontano è un indice rovinato e non si vede.
 
@@ -76,24 +76,23 @@ Gesti e tasti del grafico sono quelli di PolarPAP e Sleep Guardian.
 
 ## La notte aperta
 
-In alto: la data, i messaggi (note o pad non leggibili, nessun riposo), numero dei segnaposti, durata, numero dei difetti, segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra) e i dati della sessione (ora di inizio e sua origine, fuso, originali, cartella). Poi il grafico con il pad e le box "Shift" e "Segnaposti, note e marcatori", chiuse all'apertura.
+In alto: la data, i messaggi (note o cancellati non leggibili, nessun riposo), numero dei segnaposti in tutto e per tipo ("12 (3 punte, 5 brevi, 4 lunghe)"), durata, numero dei difetti, segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra) e i dati della sessione (ora di inizio e sua origine, fuso, originali, cartella). Poi il grafico e le box "Shift" e "Segnaposti, note e marcatori", chiuse all'apertura.
 
-Sul grafico: il segnale, il riposo (tratteggiato), la soglia (riposo più N mV), le zone grigie dei tratti esclusi (sugli elettrodi staccati c'è il nome), le fasce S1, S2... dei segnaposti, le note N1, N2... e i triangoli dei marcatori. La scala segue i campioni buoni in vista, il riposo e la soglia: i difettosi escono dal bordo. Se in vista non c'è nessun campione buono, li comprende.
+Sul grafico: il segnale, il riposo (tratteggiato), la soglia (riposo più 5 mV), le zone grigie dei tratti esclusi (sugli elettrodi staccati e sul Wi-Fi acceso c'è il nome), le fasce S1, S2... dei segnaposti, le note N1, N2... e i triangoli dei marcatori. La scala segue i campioni buoni in vista, il riposo e la soglia: i difettosi escono dal bordo. Se in vista non c'è nessun campione buono, li comprende.
 
-La tabella è in ordine di ora (alla stessa ora S, N, M), con i filtri Tutto, Segnaposti, Note, Marcatori e Cancellati ("Tutto" lascia fuori i cancellati). Si ferma a 500 righe e dice quante altre ce ne sono. Il clic sull'ora porta il grafico lì, a 10 minuti.
+La tabella è in ordine di ora (alla stessa ora S, N, M), con i filtri Tutto, Segnaposti, Punte, Brevi, Lunghe, Note, Marcatori e Cancellati ("Tutto" lascia fuori i cancellati). Di un segnaposto il dettaglio è "lunga, +38 mV, forza 60". Si ferma a 500 righe per filtro e dice quante altre ce ne sono. Il clic sull'ora porta il grafico lì, a 10 minuti.
 
-## Pad e segnaposti
+## Segnaposti
 
-Un segnaposto è un tratto in cui il segnale sta almeno N mV sopra il riposo per almeno la durata scelta. Non è una diagnosi. Il motore è in `src/attivita.rs`.
+Un segnaposto è un tratto in cui il segnale sta almeno 5 mV sopra il riposo per almeno 50 ms, contati dopo aver unito le pause sotto 1 s. La regola è larga e fissa: si scarta in Sleep Guardian ciò che non serve. Non è una diagnosi. Il motore è in `src/attivita.rs`.
 
 | Cosa | Regola |
 |---|---|
 | Riposo | la mediana dei campioni buoni su 60 s centrati, ogni secondo; riparte a ogni accensione e a ogni `wifi_spento`. Servono almeno 5 s buoni |
 | Episodio | pause sotto 1 s restano dentro; un buco, un difetto o un punto senza riposo lo chiude |
-| Pad | in orizzontale la durata minima (da 0,05 a 5 s), in verticale l'intensità minima (da 5 a 200 mV), assi logaritmici. Partenza 0,25 s e +40 mV |
-| Punti del pad | i candidati a 5 mV e 50 ms, raggruppati su una griglia 60 x 60: sono indicativi, il conteggio è esatto |
-| Salvataggio | al rilascio del pad, o a ogni passo dei due cursori (usabili da tastiera). Vale per quella notte e come partenza delle notti mai regolate |
-| Cancellare | dalla riga della tabella, o dal grafico fissando un punto dentro la fascia. Il segnaposto resta nascosto, anche cambiando soglia, se almeno metà della sua durata cade in un tratto cancellato. "Ripristina" sta nel filtro "Cancellati" e riporta solo il segnaposto scelto |
+| Tipo | dalla sola durata: `punta` sotto 0,25 s, `breve` da 0,25 a 2 s compresi, `lunga` oltre 2 s |
+| Forza | la somma dei mV sopra il riposo nei campioni sopra soglia, in mV per secondi (un gradino di +20 mV per 1 s vale 20) |
+| Cancellare | dalla riga della tabella, o dal grafico fissando un punto dentro la fascia. Il segnaposto resta nascosto se almeno metà della sua durata cade in un tratto cancellato. "Ripristina" sta nel filtro "Cancellati" e riporta solo il segnaposto scelto |
 
 ## Difetti
 
@@ -105,6 +104,7 @@ I difetti si ricalcolano a ogni apertura: la cartella di sessione e gli original
 | Saturazione | 5 mV o meno, oppure 3000 mV o più |
 | Salto isolato | un campione lontano più di 200 mV da entrambi i vicini, che tra loro differiscono meno di 50 mV; non dove è già staccato o saturo |
 | Campioni persi | i buchi trovati alla lettura, anche la pausa di un riavvio; un indice saltato senza tempo perso dura 10 ms |
+| Wi-Fi acceso | di ogni accensione, dall'inizio al primo `wifi_spento`; senza l'evento non si esclude nulla |
 
 Difetti dello stesso tipo sovrapposti o adiacenti si uniscono; tipi diversi possono sovrapporsi.
 
@@ -137,7 +137,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - I nanosecondi sono testo. `inizio_unix_ns` della sessione è il primo tra quelli delle accensioni, elencate in ordine di inizio con quelle senza ora in fondo.
 - `origine_ora` è `ntp` (da internet), `mac` o `mano`. Per un'accensione senza campioni ora e origine sono `null`; `causa` è `null` se manca l'evento di avvio.
 - `file` è l'unione confermata: riaprendo la sessione non si ricalcola.
-- `attivita` è facoltativo e `versione` resta 1: `{"soglia_mv":40,"durata_ms":250,"cancellati":[{"inizio_unix_ns":"...","fine_unix_ns":"..."}]}`. Senza il campo vale l'ultima regolazione (`attivita` in `preferenze.json`, accanto a `cartella`). Salvando si riscrive solo quel campo: gli altri, anche sconosciuti, restano e il file si riordina in ordine alfabetico; in un campo sconosciuto, numeri decimali o interi molto lunghi possono essere riscritti con meno cifre. Si scrive solo se `sessione.json` è ancora quello letto, con file temporaneo e rinomina. Se non si legge, la notte si apre, l'app lo dice e non lo sovrascrive.
+- `attivita` è facoltativo e `versione` resta 1: `{"regola":1,"cancellati":[{"inizio_unix_ns":"...","fine_unix_ns":"..."}]}`. Senza il campo non ci sono cancellati. `soglia_mv` e `durata_ms` scritti da EP-18 si ignorano e spariscono alla prima scrittura; con una `regola` diversa da 1 il campo vale come illeggibile. `attivita` in `preferenze.json` non si legge più. Salvando si riscrive solo quel campo: gli altri, anche sconosciuti, restano e il file si riordina in ordine alfabetico; in un campo sconosciuto, numeri decimali o interi molto lunghi possono essere riscritti con meno cifre. Si scrive solo se `sessione.json` è ancora quello letto, con file temporaneo e rinomina. Se non si legge, la notte si apre, l'app lo dice e non lo sovrascrive.
 - `scarto_pap_ns` è facoltativo e `versione` resta 1: i nanosecondi, come testo con segno, da sommare ai tempi esportati, multipli di un secondo, al massimo 24 ore. Senza shift il campo non c'è. Si scrive come `attivita`; se non si legge la notte si apre, l'app lo dice, non lo sovrascrive e non esporta.
 - `decisioni.json`, `prova_massimo` e `regola_contrazioni` delle versioni precedenti si ignorano e non si cancellano.
 - I marcatori restano negli originali, non si copiano in `annotations.csv`.
@@ -154,13 +154,13 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 |---|---|
 | `manifest.json` | `format` `sleep-guardian-sensor`, `version` 1, `id` (il nome della cartella di sessione: reimportando, la registrazione si aggiorna), `source` EMGPAP e versione, `time_zone`, `applied_shift_ns`, canali ed eventi con impronte SHA-256 |
 | `originale_NNN.bin` | Canale `originale`: `int16` little-endian, mV, 100 Hz, tutti i campioni, senza `valid_range` |
-| `events.csv` | A scelta: `start_unix_ns,type,end_unix_ns,value`, con `attivita` (i segnaposti non cancellati, `value` come "1.3 s; +93 mV"), `marcatore`, `nota` e `difetto` |
+| `events.csv` | A scelta: `start_unix_ns,type,end_unix_ns,value`, con `attivita` (i segnaposti non cancellati, `value` come "lunga; 3.4 s; +38 mV; forza 60"), `marcatore`, `nota` e `difetto` |
 
 - Un file per tratto. Un tratto nuovo a ogni buco (pausa oltre 15 ms, accensione, campioni persi) e a ogni ritardo di oltre 15 ms rispetto a `inizio + i * 10 ms`; un anticipo (il recupero dopo un ritardo, un orologio veloce) non ne apre.
 - Un tratto non comincia nel file prima dell'ultimo campione nominale del precedente: se serve l'inizio si sposta in avanti. Gli eventi tengono l'ora vera.
 - Se l'ora di un campione nel file andrebbe avanti di oltre 1 secondo sulla vera, l'esportazione si ferma: i campioni sono più fitti di 100 al secondo.
 - Se due accensioni hanno campioni nello stesso intervallo, la finestra lo dice all'apertura e non si esporta.
-- In `value` le virgole diventano `;` (il decimale della durata di un segnaposto ha il punto), le virgolette apici, gli a capo spazi e il carattere di sostituzione (U+FFFD) `?`. `annotations.csv` non cambia.
+- In `value` le virgole diventano `;` (i decimali di un segnaposto hanno il punto), le virgolette apici, gli a capo spazi e il carattere di sostituzione (U+FFFD) `?`. `annotations.csv` non cambia.
 - "Shift" (box nella notte aperta): l'orologio del PAP avanti vuol dire `+`, e tutti i tempi di canali ed eventi si spostano in avanti. Al massimo 24 ore.
 - Il nome è `AAAA-MM-GG_HHMMSS_EMG_export.zip`, con l'ora locale dell'inizio spostata; se esiste, `_2`, `_3`: non si sovrascrive mai. Si scrive un file temporaneo nella stessa cartella e poi prende il nome: annullando o con un errore non resta nulla a metà. Sui dischi senza collegamenti fisici (exFAT, rete) tra il controllo del nome e la rinomina un altro programma potrebbe creare lo stesso file.
 - Se `annotations.csv` o il campo `attivita` non si leggono, con attività, marcatori, note e difetti non si esporta; senza sì.
@@ -191,13 +191,13 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 ## Limiti
 
 - Provata solo con dati sintetici.
-- I segnaposti non sono misure né diagnosi: soglia e durata si scelgono a occhio e non sono state verificate su questo sensore.
+- I segnaposti non sono misure né diagnosi: regola, tipi e forza non sono stati verificati su questo sensore. La durata mostrata ha un decimale: 2,04 s si legge "2 s" ed è `lunga`.
 - Chiudendo l'app prima di "Crea sessioni" la proposta si perde; i file sulla microSD no.
 - Non si cancellano né si rinominano sessioni; per guardare il segnale non si scrivono a mano le ore di un intervallo.
 - Per passare una nota dalla prima alla seconda volta della stessa ora va rimossa e ricreata. Di un'ora esistita più di due volte (oltre 48 h) si scelgono solo le prime due.
 - Note troppo vicine sul grafico: si scrive il numero della prima; in tabella ci sono tutte.
 - Trascinando gli orari di una nota dentro un'ora esistita due volte, l'app chiede quale al salvataggio.
-- I gesti, il pad, la tabella, la finestra "Esporta" e il box "Shift" non hanno test automatici del comportamento.
+- I gesti, la tabella, la finestra "Esporta" e il box "Shift" non hanno test automatici del comportamento.
 - Le note vanno su una sessione per volta e non si annulla una rimozione.
 - Con gli elettrodi staccati per tutta la vista la scala è quella del distacco (circa 2750 mV).
 - Le soglie dei difetti non sono state provate su strette massime vere.

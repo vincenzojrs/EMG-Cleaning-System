@@ -116,8 +116,9 @@ fn main() {
     scrivi(&c, "scarto.zip", true);
 
     let voce = |da: i64, a: Option<i64>, tipo: &str, testo: &str| json!({"inizio": alle(da), "fine": a.map(alle), "tipo": tipo, "testo": testo});
-    // Scatti a 1506 su un riposo che è la mediana di 1380, 1384 e 1388: +122 mV.
-    let scatti = "2.5 s; +122 mV";
+    // Scatti a 1506 su un riposo che è la mediana di 1380, 1384 e 1388: +122 mV, e 1,5 s
+    // sopra soglia fanno 183 mV per secondi.
+    let scatti = "lunga; 2.5 s; +122 mV; forza 183";
     let attesi = json!({
         "notte": "2026-01-15",
         "scarto_s": SCARTO_S,
