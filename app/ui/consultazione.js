@@ -4,9 +4,9 @@
    I conti li fa Rust: qui si disegna.
    paint, timeAt e il ridisegno per larghezza e tema vengono da PolarPAP. */
 
-/* Ciò che gli strumenti della notte, il pad e i gesti chiedono al grafico. Gli strumenti vi
+/* Ciò che gli strumenti della notte e i gesti chiedono al grafico. Gli strumenti vi
    mettono `apriNota`, `trascinato`, che si prende un clic o un trascinamento per la nota,
-   `trascinata`, ciò che è finito nella nota, e `voci`; il pad vi mette `pad`. */
+   `trascinata`, ciò che è finito nella nota, e `voci`. */
 const vistaGrafico = {};
 
 (() => {
@@ -208,7 +208,6 @@ const vistaGrafico = {};
       if (finestra === chiesta.finestra) finestra = disegnata;
       mostrati = { finestra: disegnata, storia: chiesta.storia };
       if (erroreZoom) mostraErroreZoom(null);
-      vistaGrafico.pad?.(grafico.segnaposti);
       disegnaGrafico();
     }
     inCorso = false;
@@ -295,12 +294,6 @@ const vistaGrafico = {};
   };
   /* Con i decimi: un tratto di mezzo secondo non ha due ore uguali. */
   vistaGrafico.ora = (ms) => (grafico ? ora(ms, true) : "");
-  /* Il pad si è mosso: le fasce e la soglia cambiano subito. */
-  vistaGrafico.segnaposti = (segnaposti) => {
-    if (!grafico) return;
-    grafico.segnaposti = segnaposti;
-    disegnaGrafico();
-  };
   vistaGrafico.sotto = () => sotto;
   vistaGrafico.aggiorna = () => {
     mostra();
@@ -431,7 +424,7 @@ const vistaGrafico = {};
       }
     }
 
-    /* Il riposo, tratteggiato, e sopra la soglia del pad. Si interrompono dove il riposo manca. */
+    /* Il riposo, tratteggiato, e sopra la soglia dei segnaposti. Si interrompono dove il riposo manca. */
     for (const [piu, nome, tratteggio] of [[0, "--testo", [6, 4]], [soglia, "--accento", []]]) {
       g.strokeStyle = colore(nome);
       g.lineWidth = 1.5;

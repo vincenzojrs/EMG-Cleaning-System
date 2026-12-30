@@ -6,7 +6,6 @@
   <link rel="stylesheet" href="style.css">
   <script src="importazione.js" defer></script>
   <script src="consultazione.js" defer></script>
-  <script src="pad.js" defer></script>
   <script src="gesti.js" defer></script>
   <script src="esportazione.js" defer></script>
   <script src="revisione.js" defer></script>
@@ -170,24 +169,13 @@
         <p class="ap-nota">Trascina sul grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto, il doppio clic apre una nota: con la nota aperta, un clic o un trascinamento ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto, Maiusc e frecce lo spostano, Inizio e Fine lo portano ai bordi. Esc libera il punto, poi torna alla notte intera. Con il punto dentro una fascia compare il comando per cancellare il segnaposto.</p>
         <p class="solo-lettori" id="cons-punto" role="status"></p>
         <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
-        <div class="lavoro">
-          <div class="ap-scheda">
-            <h2 class="ap-sezione">Segnale (mV, 100 Hz)</h2>
-            <div class="chart" id="cons-riquadro" tabindex="0" role="group" aria-label="Grafico del segnale: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
-              <canvas id="cons-grafico" role="img"></canvas>
-            </div>
-            <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
-            <p class="ap-nota" id="legenda"></p>
+        <div class="ap-scheda">
+          <h2 class="ap-sezione">Segnale (mV, 100 Hz)</h2>
+          <div class="chart" id="cons-riquadro" tabindex="0" role="group" aria-label="Grafico del segnale: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
+            <canvas id="cons-grafico" role="img"></canvas>
           </div>
-          <div class="ap-scheda" id="pad">
-            <h2 class="ap-sezione">Che cosa segnare</h2>
-            <canvas id="pad-tela" role="img"></canvas>
-            <p id="pad-regola" role="status"></p>
-            <label class="ap-campo">Durata minima <input type="range" id="pad-durata" min="0" step="1"> <output id="pad-durata-valore" for="pad-durata"></output></label>
-            <label class="ap-campo">Intensità minima sopra il riposo <input type="range" id="pad-soglia" min="0" step="1"> <output id="pad-soglia-valore" for="pad-soglia"></output></label>
-            <div class="ap-errore" id="pad-errore" role="alert" hidden></div>
-            <p class="ap-nota">Trascina il punto: in orizzontale la durata, in verticale l'intensità. Ciò che sta nel riquadro viene segnato. I punti sono indicativi, il numero dei segnaposti è esatto. Il pad si salva per questa notte. Non è una diagnosi.</p>
-          </div>
+          <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
+          <p class="ap-nota" id="legenda"></p>
         </div>
 
         <details class="ap-scheda" id="shift">
@@ -216,6 +204,9 @@
             <div class="ap-selettore" role="group" aria-label="Voci mostrate">
               <button type="button" data-filtro="tutto">Tutto</button>
               <button type="button" data-filtro="segnaposto">Segnaposti</button>
+              <button type="button" data-filtro="punta">Punte</button>
+              <button type="button" data-filtro="breve">Brevi</button>
+              <button type="button" data-filtro="lunga">Lunghe</button>
               <button type="button" data-filtro="nota">Note</button>
               <button type="button" data-filtro="marcatore">Marcatori</button>
               <button type="button" data-filtro="cancellato">Cancellati</button>
@@ -224,7 +215,7 @@
             <p class="ap-nota" id="voci-nessuna" hidden>Non ci sono voci.</p>
             <div class="scorre" id="tabella-voci"></div>
             <p class="ap-nota" id="voci-altre" hidden></p>
-            <p class="ap-nota">Un clic sull'ora porta il grafico su quel punto. I segnaposti sono trovati in automatico con i valori del pad: quelli che non servono si cancellano.</p>
+            <p class="ap-nota">Un clic sull'ora porta il grafico su quel punto. I segnaposti sono trovati in automatico, almeno 5 mV sopra il riposo per almeno 50 ms: punte sotto 0,25 s, brevi fino a 2 s, lunghe oltre. La forza è in mV per secondi. Quelli che non servono si cancellano. Non è una diagnosi.</p>
           </div>
         </details>
       </section>
