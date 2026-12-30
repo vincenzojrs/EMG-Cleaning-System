@@ -258,7 +258,7 @@
     chiudiModulo();
     mostraVoci(letto);
     vistaGrafico.ricarica();
-    $("nota-aggiungi").focus();
+    $("cons-riquadro").focus();
   }
 
   function chiedi(n) {
@@ -305,7 +305,7 @@
   };
   $("nota-annulla").addEventListener("click", () => {
     chiudiModulo();
-    $("nota-aggiungi").focus();
+    $("cons-riquadro").focus();
   });
 
   vistaGrafico.trascinata = () => trascinata;

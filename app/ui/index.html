@@ -144,6 +144,12 @@
         </div>
 
         <div class="zoom-riga">
+          <div class="ap-comandi" id="cons-zoom" hidden>
+            <span id="cons-intervallo"></span>
+            <button type="button" class="ap-btn" id="cons-indietro" aria-label="Indietro nel tempo">Indietro</button>
+            <button type="button" class="ap-btn" id="cons-avanti" aria-label="Avanti nel tempo">Avanti</button>
+            <button type="button" class="ap-btn" id="cons-annulla-zoom">Annulla zoom</button>
+          </div>
           <div class="ap-selettore" id="cons-durate" role="group" aria-label="Durata">
             <button type="button" data-durata="notte">Notte intera</button>
             <button type="button" data-durata="3600000">1 ora</button>
@@ -159,12 +165,6 @@
           </div>
         </div>
         <div class="ap-errore" id="segnaposto-errore" role="alert" hidden></div>
-        <div class="ap-comandi" id="cons-zoom" hidden>
-          <span id="cons-intervallo"></span>
-          <button type="button" class="ap-btn" id="cons-indietro" aria-label="Indietro nel tempo">Indietro</button>
-          <button type="button" class="ap-btn" id="cons-avanti" aria-label="Avanti nel tempo">Avanti</button>
-          <button type="button" class="ap-btn" id="cons-annulla-zoom">Annulla zoom</button>
-        </div>
         <p class="ap-errore" id="cons-errore-zoom" role="alert" hidden></p>
         <p class="ap-nota">Trascina sul grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto, il doppio clic apre una nota: con la nota aperta, un clic o un trascinamento ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto, Maiusc e frecce lo spostano, Inizio e Fine lo portano ai bordi. Esc libera il punto, poi torna alla notte intera. Con il punto dentro una fascia compare il comando per cancellare il segnaposto.</p>
         <p class="solo-lettori" id="cons-punto" role="status"></p>

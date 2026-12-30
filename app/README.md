@@ -60,7 +60,7 @@ Gesti e tasti del grafico sono quelli di PolarPAP e Sleep Guardian.
 | Maiusc e trascinare | Sposta la vista senza cambiare durata |
 | Vista ingrandita | "Dalle ... alle ..." (con i secondi sotto i 10 minuti), "Indietro" e "Avanti" (80 per cento della vista), "Annulla zoom" (ultimi 50 ingrandimenti; gli spostamenti non contano) |
 | Passaggio del mouse | Linea con ora, mV e "+N mV sopra il riposo" |
-| Clic | Fissa il punto: ora e valore restano. "Annota" apre la nota a quell'ora. Con la nota aperta scrive invece l'ora nella nota |
+| Clic | Fissa il punto: ora e valore restano. Il doppio clic apre una nota a quell'ora. Con la nota aperta scrive invece l'ora nella nota |
 | Doppio clic | Apre una nota in quel punto (con una nota già aperta non la riapre né la azzera) |
 | Esc | Libera il punto, poi torna alla notte intera. Non agisce nei campi né con un dialogo aperto |
 | Frecce | Sinistra e destra spostano la vista. Non nei campi |
@@ -110,9 +110,9 @@ Difetti dello stesso tipo sovrapposti o adiacenti si uniscono; tipi diversi poss
 
 ## Le note
 
-1. "Annota": l'ora di inizio è già quella del punto fissato sul grafico (senza punto, il centro della vista). Con il modulo aperto, un clic sul grafico scrive l'inizio e svuota la fine, trascinare compila inizio e fine; sul grafico si vede il tratto o l'istante scelto. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
+1. Doppio clic sul grafico: l'ora di inizio è già quella del punto cliccato. Con il modulo aperto, un clic sul grafico scrive l'inizio e svuota la fine, trascinare compila inizio e fine; sul grafico si vede il tratto o l'istante scelto. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
 2. Le ore si scrivono come `hh:mm:ss`, nel fuso della sessione, e devono cadere nella notte; la fine viene dopo l'inizio. Se un'ora c'è stata due volte (cambio d'ora, registrazione oltre 24 h) l'app chiede "La prima volta" o "La seconda volta". Un'ora saltata dal cambio d'ora si rifiuta. Modificando una nota, un'ora lasciata com'era non fa domande e resta quella al millisecondo: in una nota scritta da un altro programma le frazioni sotto il millisecondo si perdono e `segment` si svuota.
-3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. "Annota" sta accanto alle durate e il modulo sotto di loro.
+3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. Il pulsante "Annota" per ora è nascosto; il modulo sta sotto le durate.
 4. "Rimuovi" chiede conferma.
 
 Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv` e i campi `attivita` e `scarto_pap_ns` di `sessione.json`.
