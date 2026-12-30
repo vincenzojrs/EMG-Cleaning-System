@@ -34,14 +34,13 @@
   /* Con il modulo aperto non si inizia un'altra nota: si perderebbe la bozza. */
   function comandi() {
     for (const nodo of document.querySelectorAll('[data-fuoco^="modifica "]')) nodo.hidden = !modulo.hidden;
-    $("nota-aggiungi").hidden = !elenco || Boolean(elenco.guasto) || !modulo.hidden;
     annotaAlle();
   }
 
   /* "Annota alle" sul punto fissato, se si può scrivere una nota. */
   function annotaAlle() {
     const ms = vistaGrafico.punto?.() ?? null;
-    $("nota-alle").hidden = ms === null || $("nota-aggiungi").hidden;
+    $("nota-alle").hidden = ms === null || !elenco || Boolean(elenco.guasto) || !modulo.hidden;
     if (ms !== null) $("nota-alle").textContent = `Annota alle ${vistaGrafico.orario(ms)}`;
   }
 
@@ -76,7 +75,7 @@
     comandi();
   }
 
-  /* `nota` assente: una nuova, all'ora `ms` o del punto fissato sul grafico. */
+  /* `nota` assente: una nuova, all'ora `ms`. */
   function apriModulo(nota, ms) {
     chiudiModulo();
     inModifica = nota?.id ?? null;
@@ -89,7 +88,7 @@
   }
 
   function erroreSegnaposto(testo, dove) {
-    for (const id of ["voci-errore", "segnaposto-errore", "colonna-errore"]) {
+    for (const id of ["voci-errore", "colonna-errore"]) {
       $(id).textContent = id === dove ? (testo ?? "") : "";
       $(id).hidden = id !== dove || !testo;
     }
@@ -233,7 +232,7 @@
       scegli.type = "button";
       scegli.tabIndex = -1;
       scegli.append(el("span", v.ora), el("span", maiuscola(v.tipo)));
-      scegli.addEventListener("click", () => scegliVoce(v, true));
+      scegli.addEventListener("click", () => scegliVoce(v));
       nodo.append(scegli);
       return nodo;
     }));
@@ -269,11 +268,13 @@
     if (!riga.querySelector(".voce-scelta")) riga.append(dettaglioDi(inColonna.find((v) => v.chiave === voceScelta)));
   }
 
+  /* Il nome per esteso, anche al passaggio del mouse: "X" da sola non dice che cosa toglie. */
   function azione(testo, nome, etichetta, fai) {
     const nodo = el("button", testo, "ap-btn");
     nodo.type = "button";
     nodo.dataset.azione = nome;
     nodo.setAttribute("aria-label", etichetta);
+    nodo.title = etichetta;
     nodo.addEventListener("click", fai);
     return nodo;
   }
@@ -293,11 +294,12 @@
 
   function dettaglioDi(v) {
     const nodo = el("div", undefined, "voce-scelta");
+    const testo = el("div");
     const azioni = el("div", undefined, "ap-comandi");
     if (v.fascia) {
-      nodo.append(el("p", `${v.fascia.n}, ${v.fascia.durata}`), el("p", v.fascia.dettaglio, "ap-nota"));
+      testo.append(el("p", `${v.fascia.n}, ${v.fascia.durata}`), el("p", v.fascia.dettaglio, "ap-nota"));
       if (vistaGrafico.disegnato().segnaposti.cancellabili) {
-        azioni.append(azione("Cancella", "cancella", `Cancella ${v.fascia.n}`, async (evento) => {
+        azioni.append(azione("X", "cancella", `Cancella ${v.fascia.n}`, async (evento) => {
           /* Il secondo clic di un doppio clic non cancella la voce che prende il posto. */
           if (evento.detail > 1) return;
           const vicina = accanto(v);
@@ -306,29 +308,28 @@
       }
     } else {
       const { n, fine, dettaglio, id } = v.voce;
-      nodo.append(el("p", fine ? `${n}, fino alle ${fine}` : n), el("p", dettaglio, "ap-nota"));
+      testo.append(el("p", fine ? `${n}, fino alle ${fine}` : n), el("p", dettaglio, "ap-nota"));
       if (id !== null && !elenco.guasto) {
         const modifica = azione("Modifica", "modifica", `Modifica ${n}`, () => apriModulo(v.voce));
         modifica.hidden = !modulo.hidden;
         modifica.dataset.fuoco = `modifica ${id}`;
-        azioni.append(modifica, azione("Rimuovi", "rimuovi", `Rimuovi ${n}`, () => {
+        azioni.append(modifica, azione("X", "rimuovi", `Rimuovi ${n}`, () => {
           const vicina = accanto(v);
           chiedi(v.voce, () => passaA(vicina));
         }));
       }
     }
+    nodo.append(testo);
     if (azioni.childElementCount) nodo.append(azioni);
     return nodo;
   }
 
-  /* `porta`: un clic sulla riga porta il grafico lì, a 10 minuti; le frecce fissano solo il punto,
-     così l'elenco non cambia mentre lo si scorre. */
-  function scegliVoce(v, porta = false) {
+  /* Fissa il punto sulla voce, senza cambiare la vista: l'elenco non cambia mentre lo si scorre.
+     Di una voce iniziata prima del tratto visibile il punto va al bordo. */
+  function scegliVoce(v) {
     voceScelta = v.chiave;
-    const { da_ms: da, a_ms: a } = vistaGrafico.disegnato();
     scegliendo = true;
-    if (porta && (a - da > 600_000 || v.ms < da)) vistaGrafico.vai(v.ms);
-    else vistaGrafico.fissa(v.ms);
+    vistaGrafico.fissa(v.ms);
     scegliendo = false;
     marca();
     rigaDi(v.chiave)?.scrollIntoView({ block: "nearest" });
@@ -379,11 +380,6 @@
       mostraVoci();
     });
   }
-
-  $("segnaposto-cancella").addEventListener("click", async () => {
-    const sotto = vistaGrafico.sotto();
-    if (sotto) await segnaposto("cancella", [sotto.da_ms, sotto.a_ms], "segnaposto-errore");
-  });
 
   function mostraDati(dati) {
     for (const [id, testo] of [
@@ -499,7 +495,6 @@
       salva();
     });
   }
-  $("nota-aggiungi").addEventListener("click", () => apriModulo());
   /* Il doppio clic: ciò che si sta scrivendo resta. */
   vistaGrafico.apriNota = (ms) => {
     if (!elenco || elenco.guasto || !modulo.hidden) return;

@@ -32,7 +32,7 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 .scorre code { white-space: normal; overflow-wrap: anywhere; }
 #cartella { overflow-wrap: anywhere; }
 .ap-selettore button:disabled { color: var(--testo-secondario); cursor: default; }
-#cons-grafico { display: block; width: 100%; height: 296px; color: var(--dato-azzurro); }
+#cons-grafico { display: block; width: 100%; height: 326px; color: var(--dato-azzurro); }
 .chart { position: relative; width: 100%; }
 .chart canvas { cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
 /* Cursore, selezione ed etichette stanno sopra il canvas e non prendono il mouse. */
@@ -47,18 +47,16 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 .scorre .ap-tabella .ap-comandi { flex-wrap: nowrap; }
 #campo-testo { flex: 1 1 240px; }
 .zoom-riga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-2) var(--spazio-3); width: 100%; }
-/* Alta quanto il pulsante: quando "Cancella" compare il grafico non si sposta. */
-.titolo-grafico { display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-3); width: 100%; min-height: var(--spazio-8); }
 #cons-durate { margin-left: auto; }
-/* "Annota" nascosto per ora: la nota si apre con il doppio clic sul grafico. */
-#nota-comando { display: none; }
 #cons-durate button { padding: 0 var(--spazio-3); font-size: 12px; }
 #cons-zoom { font-variant-numeric: tabular-nums; }
 dialog.ap-conferma:not([open]) { display: none; }
 dialog.ap-conferma { color: var(--testo); }
 dialog.ap-conferma::backdrop { background: var(--velo); }
 /* Esporta: il titolo della notte con il pulsante, la finestra e il box dello shift. */
-.testata-notte { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-3); width: 100%; }
+.testata-notte { padding: var(--spazio-4) var(--spazio-5); }
+.testata-notte > .ap-comandi { align-self: stretch; justify-content: space-between; }
+.testata-notte .dati { font-size: 12px; }
 #esporta { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; }
 #esporta h2, #esporta dd { margin: 0; }
 #esporta p { margin: 0; }
@@ -90,34 +88,35 @@ dialog.ap-conferma::backdrop { background: var(--velo); }
   .scorre .ap-tabella th:last-child, .scorre .ap-tabella td:last-child { padding-right: 0; }
   .scorre .ap-campo select { padding: 0 var(--spazio-1); font-size: 12px; }
 }
-/* La stessa famiglia di PolarPAP: menu, box sintetici, colonna delle voci, barra di annotazione. */
-.menu-altro, .comandi { position: relative; }
-.menu-altro > summary, .comandi > summary { list-style: none; }
-.menu-altro > summary::-webkit-details-marker, .comandi > summary::-webkit-details-marker { display: none; }
-.menu-altro > :not(summary), .comandi > :not(summary) { position: absolute; top: calc(100% + var(--spazio-2)); right: 0; z-index: 5; margin: 0; padding: var(--spazio-4) var(--spazio-5); background: var(--superficie); border: 1px solid var(--filetto); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-finestra); }
-.menu-altro > dl { flex-direction: column; gap: var(--spazio-3); width: min(320px, 80vw); }
+/* La stessa famiglia di PolarPAP: box sintetici, colonna delle voci, barra di annotazione. */
+.comandi { position: relative; }
+.comandi > summary { list-style: none; }
+.comandi > summary::-webkit-details-marker { display: none; }
+.comandi > :not(summary) { position: absolute; top: calc(100% + var(--spazio-2)); right: 0; z-index: 5; margin: 0; padding: var(--spazio-4) var(--spazio-5); background: var(--superficie); border: 1px solid var(--filetto); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-finestra); }
 main .comandi > p { width: min(420px, 70vw); }
 .box-sintetici { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spazio-4); width: 100%; margin: 0; }
 .box { padding: var(--spazio-4) var(--spazio-5); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); }
 .box dt { font-size: 12px; color: var(--testo-secondario); }
 .box dd { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .box small { display: block; line-height: 18px; font-size: 12px; font-weight: 400; color: var(--testo-secondario); }
-.grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spazio-4); align-items: start; width: 100%; }
+.grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spazio-4); width: 100%; }
 /* La colonna c'è da 1000 px in su: sotto c'è la tabella. */
 main section.colonna-voci { display: none; }
 @media (min-width: 1000px) {
   .grafici-fianco { grid-template-columns: minmax(0, 1fr) 280px; }
-  /* Scorre solo l'elenco: il messaggio d'errore non copre mai un pulsante. In basso resta il posto di "Annota alle". */
-  main section.colonna-voci { display: flex; align-items: stretch; gap: var(--spazio-2); position: sticky; top: var(--spazio-3); max-height: calc(100vh - 96px - var(--spazio-8) - 3 * var(--spazio-3)); padding: var(--spazio-3); }
+  /* Alta quanto il riquadro del segnale: `contain` la toglie dal calcolo della riga, e scorre solo l'elenco. */
+  main section.colonna-voci { display: flex; align-items: stretch; gap: var(--spazio-2); contain: size; position: sticky; top: var(--spazio-3); padding: var(--spazio-3); }
 }
 .colonna-voci .ap-selettore { flex-wrap: nowrap; justify-content: space-between; }
 .colonna-voci .ap-selettore button { padding: 0 var(--spazio-3); font-size: 12px; }
-main #colonna-righe { min-height: var(--spazio-9); overflow-y: auto; margin: 0; padding: var(--spazio-1); list-style: none; }
+main #colonna-righe { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: var(--spazio-1); list-style: none; }
 .voce-riga { display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-3); width: 100%; height: 32px; padding: 0 var(--spazio-3); border: 0; border-radius: var(--raggio-scheda); background: none; color: var(--testo); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .voce-riga:hover { background: var(--superficie-quieta); }
 .voce-riga[aria-current="true"] { background: var(--accento-tenue); }
-.voce-scelta { display: flex; flex-direction: column; gap: var(--spazio-2); padding: var(--spazio-2) var(--spazio-3) var(--spazio-3); overflow-wrap: anywhere; font-size: 13px; }
-.voce-scelta .ap-btn { font-size: 12px; }
+.voce-scelta { display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-2); padding: var(--spazio-2) var(--spazio-3) var(--spazio-3); overflow-wrap: anywhere; font-size: 13px; }
+.voce-scelta > div:first-child { min-width: 0; }
+.voce-scelta .ap-comandi { flex: none; flex-wrap: nowrap; gap: var(--spazio-1); }
+.voce-scelta .ap-btn { padding: 0 var(--spazio-3); font-size: 12px; }
 .chart .segnetto-scelto { position: absolute; pointer-events: none; border: 2px solid var(--testo); border-radius: var(--spazio-1); }
 .chart .segnetto-tipo { z-index: 1; }
 /* Il modulo della nota e "Annota alle", sollevati dal fondo: lasciano passare i clic ai lati. */

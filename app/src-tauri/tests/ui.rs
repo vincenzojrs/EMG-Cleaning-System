@@ -121,7 +121,6 @@ fn the_typed_activity_markers_are_on_screen_and_the_pad_is_gone() {
         "data-filtro=\"breve\"",
         "data-filtro=\"lunga\"",
         "data-filtro=\"cancellato\"",
-        "id=\"segnaposto-cancella\"",
     ] {
         assert!(page.contains(part), "{part}");
     }
@@ -184,18 +183,19 @@ fn the_original_signal_cannot_be_unticked() {
     assert!(fieldset.contains(">Segnale originale<"), "{fieldset}");
 }
 
-/// La stessa famiglia di PolarPAP: testata, box sintetici, menu "Altro", Shift in alto,
+/// La stessa famiglia di PolarPAP: riquadro del titolo, box sintetici, Shift in alto,
 /// "Comandi" al posto del testo di istruzioni, colonna delle voci e barra di annotazione.
 #[test]
 fn the_night_screen_has_the_family_layout() {
     let page = read("index.html");
     let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
     let order = [
-        "class=\"testata-notte\"",
+        "class=\"ap-scheda testata-notte\"",
         "class=\"box-sintetici\"",
         "id=\"shift\"",
         "class=\"zoom-riga\"",
         "<details class=\"comandi\"",
+        "class=\"grafici-fianco\"",
         "id=\"cons-grafico\"",
         "class=\"ap-scheda colonna-voci\"",
         "id=\"voci\"",
@@ -204,15 +204,21 @@ fn the_night_screen_has_the_family_layout() {
     let part = |from: &str, to: &str| &page[at(from)..][..page[at(from)..].find(to).unwrap()];
     let boxes = part("class=\"box-sintetici\"", "</dl>");
     assert_eq!(boxes.matches("class=\"box\"").count(), 3, "{boxes}");
-    let menu = part("<details class=\"menu-altro\"", "</details>");
+    let title = part(
+        "class=\"ap-scheda testata-notte\"",
+        "class=\"box-sintetici\"",
+    );
     for id in [
+        "titolo-cons-grafico",
+        "esporta-apri",
+        "note-guasto",
         "notte-difetti",
         "notte-fuso",
         "notte-origine",
         "notte-originali",
         "notte-cartella",
     ] {
-        assert!(menu.contains(id), "{id}");
+        assert!(title.contains(id), "{id}");
     }
     // Le istruzioni si leggono solo aprendo "Comandi".
     let help = part("<details class=\"comandi\"", "</details>");
@@ -223,4 +229,31 @@ fn the_night_screen_has_the_family_layout() {
         assert!(column.contains(filtro), "{filtro}");
     }
     assert!(read("index.html").contains("id=\"nota-alle\""));
+}
+
+/// Niente "Altro", "Annota" né "Cancella" accanto al grafico; in colonna la "X" ha un nome
+/// per esteso, e un clic su una voce o su un'ora non cambia la durata.
+#[test]
+fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
+    let page = read("index.html");
+    for part in [
+        "menu-altro",
+        ">Altro<",
+        "nota-aggiungi",
+        ">Annota<",
+        "segnaposto-cancella",
+    ] {
+        assert!(!page.contains(part), "{part}");
+    }
+    let review = read("revisione.js");
+    for part in [
+        "azione(\"X\", \"cancella\", `Cancella ${v.fascia.n}`",
+        "azione(\"X\", \"rimuovi\", `Rimuovi ${n}`",
+        "nodo.title = etichetta;",
+    ] {
+        assert!(review.contains(part), "{part}");
+    }
+    assert!(!review.contains("vistaGrafico.vai(v.ms)"));
+    // La vista a 10 minuti a cui portava un'ora non c'è più.
+    assert!(!read("consultazione.js").contains("RIGA"));
 }
