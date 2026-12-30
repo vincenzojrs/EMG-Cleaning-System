@@ -98,6 +98,11 @@ pub struct Segnaposto {
     pub n: String,
     pub da_ms: i64,
     pub a_ms: i64,
+    /// Ciò che la colonna a fianco e l'etichetta mostrano, scritto come in tabella.
+    pub tipo: &'static str,
+    pub inizio: String,
+    pub durata: String,
+    pub dettaglio: String,
 }
 
 /// I segnaposti: la soglia della regola, quanti nella notte e le fasce in vista.
@@ -437,6 +442,12 @@ fn breve(ms: i64) -> String {
     format!("{} s", decimale(ms as f64 / 1000.0))
 }
 
+/// "lunga, +38 mV, forza 60".
+fn dettaglio(v: &Attivita) -> String {
+    let tipo = attivita::tipo(v.a_ms - v.da_ms).nome();
+    format!("{tipo}, +{} mV, forza {}", v.picco_mv, decimale(v.forza))
+}
+
 /// Un decimale, con la virgola; senza se è zero.
 fn decimale(v: f64) -> String {
     let testo = format!("{v:.1}");
@@ -751,6 +762,10 @@ impl Notte {
                 n: format!("S{}", i + 1),
                 da_ms: v.da_ms,
                 a_ms: v.a_ms,
+                tipo: attivita::tipo(v.a_ms - v.da_ms).nome(),
+                inizio: hms(&self.fuso, v.da_ms),
+                durata: breve(v.a_ms - v.da_ms),
+                dettaglio: dettaglio(v),
             })
             .collect();
         Segnaposti {
@@ -770,7 +785,7 @@ impl Notte {
             inizio_ms: v.da_ms,
             fine: String::new(),
             durata: breve(v.a_ms - v.da_ms),
-            dettaglio: format!("{tipo}, +{} mV, forza {}", v.picco_mv, decimale(v.forza)),
+            dettaglio: dettaglio(v),
             stato,
             id: None,
             tratto: Some((v.da_ms, v.a_ms)),

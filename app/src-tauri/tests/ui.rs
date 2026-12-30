@@ -183,3 +183,44 @@ fn the_original_signal_cannot_be_unticked() {
     assert!(fieldset.contains("type=\"checkbox\" checked"), "{fieldset}");
     assert!(fieldset.contains(">Segnale originale<"), "{fieldset}");
 }
+
+/// La stessa famiglia di PolarPAP: testata, box sintetici, menu "Altro", Shift in alto,
+/// "Comandi" al posto del testo di istruzioni, colonna delle voci e barra di annotazione.
+#[test]
+fn the_night_screen_has_the_family_layout() {
+    let page = read("index.html");
+    let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
+    let order = [
+        "class=\"testata-notte\"",
+        "class=\"box-sintetici\"",
+        "id=\"shift\"",
+        "class=\"zoom-riga\"",
+        "<details class=\"comandi\"",
+        "id=\"cons-grafico\"",
+        "class=\"ap-scheda colonna-voci\"",
+        "id=\"voci\"",
+    ];
+    assert!(order.map(at).is_sorted(), "{order:?}");
+    let part = |from: &str, to: &str| &page[at(from)..][..page[at(from)..].find(to).unwrap()];
+    let boxes = part("class=\"box-sintetici\"", "</dl>");
+    assert_eq!(boxes.matches("class=\"box\"").count(), 3, "{boxes}");
+    let menu = part("<details class=\"menu-altro\"", "</details>");
+    for id in [
+        "notte-difetti",
+        "notte-fuso",
+        "notte-origine",
+        "notte-originali",
+        "notte-cartella",
+    ] {
+        assert!(menu.contains(id), "{id}");
+    }
+    // Le istruzioni si leggono solo aprendo "Comandi".
+    let help = part("<details class=\"comandi\"", "</details>");
+    assert!(help.contains("Trascina sul grafico"), "{help}");
+    assert_eq!(page.matches("Trascina sul grafico").count(), 1);
+    let column = part("class=\"ap-scheda colonna-voci\"", "</section>");
+    for filtro in [">Tutte<", ">Lunghe<", ">Brevi<", ">Punte<"] {
+        assert!(column.contains(filtro), "{filtro}");
+    }
+    assert!(read("index.html").contains("id=\"nota-alle\""));
+}

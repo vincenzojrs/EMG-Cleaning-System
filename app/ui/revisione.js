@@ -10,6 +10,7 @@
   let filtro = "tutto";
   let inModifica = null; /* l'identificativo della nota nel modulo; `null` se è nuova */
   let daRimuovere = null;
+  let dopoRimozione = null;
   let quale = {}; /* "prima" o "seconda", per `inizio` e `fine` */
   let chiesto = null; /* il campo di cui si chiede quale volta */
   let sessione = 0; /* le risposte per una sessione di prima si scartano */
@@ -17,6 +18,12 @@
   let trascinata = null; /* il tratto `[da, a]` scelto sul grafico per la nota nel modulo */
   const RIGHE = 500; /* le righe della tabella; Rust manda i primi 500 segnaposti di ogni tipo */
   const TIPI = ["punta", "breve", "lunga"]; /* nell'ordine di `elenco.tipi` */
+  let tipoColonna = "lunga";
+  let voceScelta = null; /* la chiave della riga scelta nella colonna */
+  let inColonna = []; /* le voci della colonna, in ordine di ora */
+  let disegnata = {}; /* di che cosa è fatta la colonna a video */
+  let puntoVisto = null;
+  let scegliendo = false; /* il punto lo sta fissando la colonna */
 
   function errore(testo) {
     $("nota-errore").textContent = testo ?? "";
@@ -28,6 +35,14 @@
   function comandi() {
     for (const nodo of document.querySelectorAll('[data-fuoco^="modifica "]')) nodo.hidden = !modulo.hidden;
     $("nota-aggiungi").hidden = !elenco || Boolean(elenco.guasto) || !modulo.hidden;
+    annotaAlle();
+  }
+
+  /* "Annota alle" sul punto fissato, se si può scrivere una nota. */
+  function annotaAlle() {
+    const ms = vistaGrafico.punto?.() ?? null;
+    $("nota-alle").hidden = ms === null || $("nota-aggiungi").hidden;
+    if (ms !== null) $("nota-alle").textContent = `Annota alle ${vistaGrafico.orario(ms)}`;
   }
 
   /* La fascia sul grafico dice quale tratto è finito negli orari. */
@@ -74,7 +89,7 @@
   }
 
   function erroreSegnaposto(testo, dove) {
-    for (const id of ["voci-errore", "segnaposto-errore"]) {
+    for (const id of ["voci-errore", "segnaposto-errore", "colonna-errore"]) {
       $(id).textContent = id === dove ? (testo ?? "") : "";
       $(id).hidden = id !== dove || !testo;
     }
@@ -163,14 +178,199 @@
     $("voci-nessuna").textContent = senzaNote ? "Le note non si possono leggere." : "Non ci sono voci.";
     const quante = elenco ? totale("tutto") : 0;
     $("voci-riassunto").textContent = elenco ? `${quante} ${quante === 1 ? "voce" : "voci"}` : "";
-    $("notte-segnaposti").textContent = elenco?.riepilogo ?? "";
+    /* "12 (3 punte, 5 brevi, 4 lunghe)": il totale in grande, i tipi accanto. */
+    const [quanti, tipi] = (elenco?.riepilogo ?? "").split(" (");
+    $("notte-segnaposti").textContent = quanti;
+    $("notte-tipi").textContent = tipi?.slice(0, -1) ?? "";
     $("attivita-guasto").textContent = elenco?.attivita_guasto ?? "";
     $("attivita-guasto").hidden = !elenco?.attivita_guasto;
     $("note-guasto").textContent = elenco?.guasto ?? "";
     $("note-guasto").hidden = !elenco?.guasto;
     comandi();
+    colonna();
   }
   vistaGrafico.voci = mostraVoci;
+
+  /* Le voci del tratto visibile: le fasce del grafico, che ci sono tutte (la tabella si ferma
+     alle prime 500 per tipo), più note e marcatori, che il filtro non toglie. */
+  function vociInColonna(grafico) {
+    const segnaposti = grafico.segnaposti.fasce.map((f) => ({
+      chiave: `s${f.da_ms}`, ms: f.da_ms, ora: f.inizio, tipo: f.tipo, fascia: f,
+    })).filter((v) => tipoColonna === "tutte" || v.tipo === tipoColonna || v.chiave === voceScelta);
+    const altre = (elenco?.voci ?? []).filter((v) => (v.genere === "nota"
+      ? grafico.note.some((n) => n.n === v.n)
+      : v.genere === "marcatore" && grafico.marcatori.includes(v.inizio_ms)))
+      .map((v) => ({ chiave: v.genere === "nota" ? `n${v.id}` : `m${v.inizio_ms}`, ms: v.inizio_ms, ora: v.inizio, tipo: v.genere, voce: v }));
+    return [...segnaposti, ...altre].sort((a, b) => a.ms - b.ms);
+  }
+
+  const maiuscola = (testo) => testo[0].toUpperCase() + testo.slice(1);
+  const rigaDi = (chiave) => $("colonna-righe").querySelector(`[data-chiave="${chiave}"]`);
+
+  /* Si rifà solo se cambiano il tratto, le voci o il filtro. */
+  function colonna() {
+    const grafico = vistaGrafico.disegnato?.() ?? null;
+    /* Una riga fuori dal filtro c'è solo finché è la scelta. */
+    const manca = (voceScelta !== null && !rigaDi(voceScelta)) || inColonna.some((v) => v.fascia
+      && tipoColonna !== "tutte" && v.tipo !== tipoColonna && v.chiave !== voceScelta);
+    if (grafico === disegnata.grafico && elenco === disegnata.elenco && tipoColonna === disegnata.tipo && !manca) {
+      marca();
+      return;
+    }
+    disegnata = { grafico, elenco, tipo: tipoColonna };
+    for (const nodo of document.querySelectorAll("[data-colonna]")) {
+      nodo.setAttribute("aria-pressed", String(nodo.dataset.colonna === tipoColonna));
+    }
+    const righe = $("colonna-righe");
+    /* Le righe si ricreano: il fuoco resta sulla stessa voce e sullo stesso pulsante. */
+    const attivo = righe.contains(document.activeElement) ? document.activeElement : null;
+    const chiave = attivo?.closest("li").dataset.chiave;
+    inColonna = grafico && elenco ? vociInColonna(grafico) : [];
+    righe.replaceChildren(...inColonna.map((v) => {
+      const nodo = el("li");
+      nodo.dataset.chiave = v.chiave;
+      const scegli = el("button", undefined, "voce-riga");
+      scegli.type = "button";
+      scegli.tabIndex = -1;
+      scegli.append(el("span", v.ora), el("span", maiuscola(v.tipo)));
+      scegli.addEventListener("click", () => scegliVoce(v, true));
+      nodo.append(scegli);
+      return nodo;
+    }));
+    $("colonna-conta").textContent = grafico && elenco ? `${inColonna.length} ${inColonna.length === 1 ? "voce" : "voci"}` : "";
+    const vuota = !grafico || !elenco
+      ? "In caricamento"
+      : [inColonna.length ? "" : "Nessuna voce in questo tratto.", elenco.guasto ? "Le note non si possono leggere." : ""].join(" ").trim();
+    $("colonna-vuota").textContent = vuota;
+    $("colonna-vuota").hidden = !vuota;
+    marca();
+    if (!attivo) return;
+    const riga = rigaDi(chiave);
+    const stesso = attivo.dataset.azione
+      ? riga?.querySelector(`[data-azione="${attivo.dataset.azione}"]`)
+      : riga?.querySelector(".voce-riga");
+    (stesso ?? $("colonna-titolo")).focus({ preventScroll: true });
+  }
+
+  /* La voce scelta mostra dettaglio e pulsanti, e tiene il posto nel giro del Tab. */
+  function marca() {
+    const righe = $("colonna-righe");
+    const prima = righe.querySelector('[aria-current="true"]')?.closest("li");
+    const riga = voceScelta === null ? null : rigaDi(voceScelta);
+    if (prima && prima !== riga) {
+      prima.querySelector(".voce-riga").removeAttribute("aria-current");
+      prima.querySelector(".voce-scelta")?.remove();
+    }
+    for (const nodo of righe.querySelectorAll('.voce-riga[tabindex="0"]')) nodo.tabIndex = -1;
+    const nelGiro = (riga ?? righe.firstElementChild)?.querySelector(".voce-riga");
+    if (nelGiro) nelGiro.tabIndex = 0;
+    if (!riga) return;
+    riga.querySelector(".voce-riga").setAttribute("aria-current", "true");
+    if (!riga.querySelector(".voce-scelta")) riga.append(dettaglioDi(inColonna.find((v) => v.chiave === voceScelta)));
+  }
+
+  function azione(testo, nome, etichetta, fai) {
+    const nodo = el("button", testo, "ap-btn");
+    nodo.type = "button";
+    nodo.dataset.azione = nome;
+    nodo.setAttribute("aria-label", etichetta);
+    nodo.addEventListener("click", fai);
+    return nodo;
+  }
+
+  /* La voce che prende il posto di quella tolta: la successiva, se c'è. */
+  const accanto = (v) => inColonna[inColonna.indexOf(v) + 1] ?? inColonna[inColonna.indexOf(v) - 1];
+
+  /* Il fuoco va alla voce vicina, senza muovere la vista. */
+  function passaA(vicina) {
+    if (vicina && rigaDi(vicina.chiave)) {
+      scegliVoce(vicina);
+      rigaDi(vicina.chiave).querySelector(".voce-riga").focus();
+    } else {
+      $("colonna-titolo").focus();
+    }
+  }
+
+  function dettaglioDi(v) {
+    const nodo = el("div", undefined, "voce-scelta");
+    const azioni = el("div", undefined, "ap-comandi");
+    if (v.fascia) {
+      nodo.append(el("p", `${v.fascia.n}, ${v.fascia.durata}`), el("p", v.fascia.dettaglio, "ap-nota"));
+      if (vistaGrafico.disegnato().segnaposti.cancellabili) {
+        azioni.append(azione("Cancella", "cancella", `Cancella ${v.fascia.n}`, async (evento) => {
+          /* Il secondo clic di un doppio clic non cancella la voce che prende il posto. */
+          if (evento.detail > 1) return;
+          const vicina = accanto(v);
+          if (await segnaposto("cancella", [v.fascia.da_ms, v.fascia.a_ms], "colonna-errore")) passaA(vicina);
+        }));
+      }
+    } else {
+      const { n, fine, dettaglio, id } = v.voce;
+      nodo.append(el("p", fine ? `${n}, fino alle ${fine}` : n), el("p", dettaglio, "ap-nota"));
+      if (id !== null && !elenco.guasto) {
+        const modifica = azione("Modifica", "modifica", `Modifica ${n}`, () => apriModulo(v.voce));
+        modifica.hidden = !modulo.hidden;
+        modifica.dataset.fuoco = `modifica ${id}`;
+        azioni.append(modifica, azione("Rimuovi", "rimuovi", `Rimuovi ${n}`, () => {
+          const vicina = accanto(v);
+          chiedi(v.voce, () => passaA(vicina));
+        }));
+      }
+    }
+    if (azioni.childElementCount) nodo.append(azioni);
+    return nodo;
+  }
+
+  /* `porta`: un clic sulla riga porta il grafico lì, a 10 minuti; le frecce fissano solo il punto,
+     così l'elenco non cambia mentre lo si scorre. */
+  function scegliVoce(v, porta = false) {
+    voceScelta = v.chiave;
+    const { da_ms: da, a_ms: a } = vistaGrafico.disegnato();
+    scegliendo = true;
+    if (porta && (a - da > 600_000 || v.ms < da)) vistaGrafico.vai(v.ms);
+    else vistaGrafico.fissa(v.ms);
+    scegliendo = false;
+    marca();
+    rigaDi(v.chiave)?.scrollIntoView({ block: "nearest" });
+  }
+
+  /* Il punto fissato sul grafico sceglie la riga del suo segnaposto. */
+  vistaGrafico.segui = () => {
+    const punto = vistaGrafico.punto();
+    if (punto === puntoVisto) return;
+    puntoVisto = punto;
+    annotaAlle();
+    if (scegliendo) return;
+    const fascia = punto === null
+      ? null
+      : vistaGrafico.disegnato()?.segnaposti.fasce.find((f) => punto >= f.da_ms && punto < f.a_ms);
+    voceScelta = fascia ? `s${fascia.da_ms}` : null;
+    colonna();
+    if (voceScelta !== null) rigaDi(voceScelta)?.scrollIntoView({ block: "nearest" });
+  };
+  vistaGrafico.disegnata = colonna;
+
+  $("colonna-righe").addEventListener("keydown", (evento) => {
+    const verso = { ArrowUp: -1, ArrowDown: 1 }[evento.key];
+    if (!verso || evento.altKey || evento.ctrlKey || evento.metaKey) return;
+    evento.preventDefault();
+    const qui = inColonna.findIndex((v) => v.chiave === evento.target.closest("li")?.dataset.chiave);
+    const prossima = inColonna[voceScelta === null ? qui : qui + verso];
+    if (!prossima) return;
+    scegliVoce(prossima);
+    rigaDi(prossima.chiave).querySelector(".voce-riga").focus();
+  });
+
+  for (const nodo of document.querySelectorAll("[data-colonna]")) {
+    nodo.addEventListener("click", () => {
+      tipoColonna = nodo.dataset.colonna;
+      /* Il filtro vale anche per la voce scelta: con il nuovo può non comparire. */
+      voceScelta = null;
+      colonna();
+    });
+  }
+
+  $("nota-alle").addEventListener("click", () => apriModulo(undefined, vistaGrafico.punto()));
 
   for (const nodo of document.querySelectorAll("[data-filtro]")) {
     nodo.dataset.nome = nodo.textContent;
@@ -261,8 +461,10 @@
     $("cons-riquadro").focus();
   }
 
-  function chiedi(n) {
+  /* `poi`: dove va il fuoco dopo la rimozione. */
+  function chiedi(n, poi = () => $("titolo-voci").focus()) {
     daRimuovere = n.id;
+    dopoRimozione = poi;
     $("nota-domanda").textContent = `Rimuovere la nota ${n.n} delle ${n.inizio}?`;
     /* Con Esc il valore resta quello di prima: si azzera. */
     conferma.returnValue = "";
@@ -277,7 +479,7 @@
     if (inModifica === id) chiudiModulo();
     mostraVoci(letto);
     vistaGrafico.ricarica();
-    $("titolo-voci").focus();
+    dopoRimozione();
   });
 
   modulo.addEventListener("submit", (evento) => {
@@ -324,6 +526,8 @@
     sessione++;
     if (conferma.open) conferma.close();
     filtro = "tutto";
+    tipoColonna = "lunga";
+    voceScelta = puntoVisto = null;
     erroreSegnaposto(null, "voci-errore");
     for (const nodo of document.querySelectorAll("details")) nodo.open = false;
     mostraDati(null);

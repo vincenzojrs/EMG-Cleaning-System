@@ -18,6 +18,8 @@ const vistaGrafico = {};
   const ASSE = 46;
   const NOTA_ALTA = 24; /* la fascia di una nota: solo in alto, sotto restano i difetti */
   const SEGNAPOSTO_ALTO = 20; /* la fascia di un segnaposto, subito sotto quella delle note */
+  const SEGNAPOSTO_DA = ALTO + NOTA_ALTA + 2;
+  const PORTATA = 8; /* da quanto lontano il mouse prende un segnaposto */
   const MINIMA = 10_000; /* la vista più stretta */
   const RIGA = 600_000; /* la vista a cui porta un'ora della tabella */
 
@@ -47,6 +49,7 @@ const vistaGrafico = {};
   let richiestaElenco = 0;
   let larghezzaDisegnata = 0;
   let sotto = null; /* il segnaposto in cui sta il punto fissato */
+  let vicino = null; /* il segnaposto a portata del mouse */
 
   function mostra() {
     const inNotte = !inImporta && inGrafico;
@@ -132,7 +135,7 @@ const vistaGrafico = {};
     richiesta++;
     caricata = null;
     grafico = null;
-    scelto = sopra = selezione = letto = null;
+    scelto = sopra = selezione = letto = vicino = null;
     notte = finestra = mostrati = null;
     storia = [];
     daRifare = false;
@@ -325,7 +328,10 @@ const vistaGrafico = {};
       "aria-label",
       `Segnale in mV. ${grafico.vedi} Marcatori in vista: ${grafico.marcatori.length}.${segni}${linee}`,
     );
+    /* La fascia sotto il mouse può non esserci più. */
+    vicino = null;
     dipingi();
+    vistaGrafico.disegnata?.();
     /* Un pulsante appena spento perde il fuoco: passa al grafico. */
     if (attivo?.disabled && document.activeElement === document.body) riquadro.focus();
   }
@@ -488,7 +494,7 @@ const vistaGrafico = {};
     let finita = 0;
     g.textAlign = "left";
     g.textBaseline = "middle";
-    const alta = ALTO + NOTA_ALTA + 2;
+    const alta = SEGNAPOSTO_DA;
     for (const f of grafico.segnaposti.fasce) {
       const inizio = dentro(f.da_ms);
       g.fillStyle = colore("--accento-pieno");
@@ -520,6 +526,8 @@ const vistaGrafico = {};
       return nodo;
     };
     return {
+      scelto: aggiungi("segnetto-scelto"),
+      tipo: aggiungi("chip segnetto-tipo"),
       nota: aggiungi("bozza"),
       zoom: aggiungi("ingrandisci"),
       linea: aggiungi("cursore"),
@@ -527,6 +535,55 @@ const vistaGrafico = {};
       orario: aggiungi("chip chip-ora"),
     };
   })();
+
+  /* Il segnaposto la cui fascia sta entro `PORTATA` dal mouse; con più d'uno il più vicino. */
+  function segnetto(evento) {
+    if (!grafico) return null;
+    const riquadroTela = tela.getBoundingClientRect();
+    const qui = evento.clientX - riquadroTela.left;
+    const alto = evento.clientY - riquadroTela.top;
+    const dy = Math.max(0, SEGNAPOSTO_DA - alto, alto - SEGNAPOSTO_DA - SEGNAPOSTO_ALTO);
+    let trovato = null;
+    let meglio = [Infinity, Infinity];
+    for (const f of grafico.segnaposti.fasce) {
+      const [da, a] = estremi(f);
+      const lontano = Math.hypot(Math.max(0, da - qui, qui - a), dy);
+      const centro = Math.abs((da + a) / 2 - qui);
+      if (lontano <= PORTATA && (lontano < meglio[0] || (lontano === meglio[0] && centro < meglio[1]))) {
+        trovato = f;
+        meglio = [lontano, centro];
+      }
+    }
+    return trovato;
+  }
+
+  /* Da che pixel a che pixel è disegnata una fascia. */
+  function estremi(f) {
+    const x = (ms) => SINISTRA
+      + ((Math.max(grafico.da_ms, Math.min(grafico.a_ms, ms)) - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * largo(tela);
+    const da = x(f.da_ms);
+    return [da, Math.max(da + 2, x(f.a_ms))];
+  }
+
+  /* La fascia del punto fissato è contornata; di quella sotto il mouse si leggono tipo e durata. */
+  function disegnaSegnetti() {
+    const fissata = scelto === null ? null : grafico?.segnaposti.fasce.find((f) => scelto >= f.da_ms && scelto < f.a_ms);
+    strati.scelto.hidden = !fissata;
+    if (fissata) {
+      const [da, a] = estremi(fissata);
+      Object.assign(strati.scelto.style, {
+        left: `${da - 2}px`, width: `${a - da + 4}px`, top: `${SEGNAPOSTO_DA - 2}px`, height: `${SEGNAPOSTO_ALTO + 4}px`,
+      });
+    }
+    strati.tipo.hidden = !vicino;
+    if (vicino) {
+      scrivi(strati.tipo, `${vicino.tipo[0].toUpperCase()}${vicino.tipo.slice(1)}, ${vicino.durata}`);
+      const [da, a] = estremi(vicino);
+      const meta = strati.tipo.offsetWidth / 2;
+      strati.tipo.style.top = `${SEGNAPOSTO_DA + SEGNAPOSTO_ALTO + 3}px`;
+      strati.tipo.style.left = `${Math.max(0, Math.min(tela.clientWidth - 2 * meta, (da + a) / 2 - meta))}px`;
+    }
+  }
 
   /* Il punto fissato vale più del mouse. */
   const istante = () => scelto ?? sopra;
@@ -616,8 +673,10 @@ const vistaGrafico = {};
         chip.style.left = `${Math.max(0, Math.min(tela.clientWidth - 2 * meta, qui - meta))}px`;
       }
     }
+    disegnaSegnetti();
     annuncia();
     chiedi();
+    vistaGrafico.segui?.();
   }
 
   /* Il punto resta dentro la vista, così si vede. */
@@ -644,8 +703,9 @@ const vistaGrafico = {};
       scelto = null;
       disegnaSopra();
     },
-    passa: (ms) => {
+    passa: (ms, evento) => {
       sopra = ms;
+      vicino = ms === null ? null : segnetto(evento);
       disegnaSopra();
     },
     seleziona: (tratto) => {
@@ -653,8 +713,11 @@ const vistaGrafico = {};
       disegnaSopra();
     },
     /* Il clic: con la nota aperta ne scrive l'ora, senza fissare il punto; altrimenti lo fissa. */
-    scegli: (ms) => {
-      if (grafico && !vistaGrafico.trascinato?.(ms, null, grafico.a_ms)) fissa(ms);
+    scegli: (ms, evento) => {
+      if (!grafico || vistaGrafico.trascinato?.(ms, null, grafico.a_ms)) return;
+      /* Un clic accanto a una fascia sottile la prende: il punto va al suo istante più vicino. */
+      const f = evento ? segnetto(evento) : null;
+      fissa(f ? Math.max(f.da_ms, Math.min(f.a_ms - 1, ms)) : ms);
     },
     /* Invio: come il clic sul punto fissato, o al centro se non c'è. */
     invio: () => vistaGrafico.scegli(punto()),
@@ -697,6 +760,19 @@ const vistaGrafico = {};
     else if (detail === "chiudi_sessione") aggiornaElenco(true);
     else if (detail === "cambia_cartella" || detail === "stato") aggiornaElenco(false);
   });
+
+  /* "Altro" e "Comandi" si chiudono con un clic fuori, e con Esc senza toccare il grafico. */
+  const aperti = "details.menu-altro[open], details.comandi[open]";
+  document.addEventListener("pointerdown", (evento) => {
+    for (const nodo of document.querySelectorAll(aperti)) if (!nodo.contains(evento.target)) nodo.open = false;
+  });
+  document.addEventListener("keydown", (evento) => {
+    const nodo = evento.key === "Escape" ? evento.target.closest?.(aperti) : null;
+    if (!nodo) return;
+    nodo.open = false;
+    nodo.querySelector("summary").focus();
+    evento.preventDefault();
+  }, true);
 
   /* Nuovo disegno quando cambia la larghezza (anche al ritorno sulla vista) o il tema. */
   new ResizeObserver(() => {
