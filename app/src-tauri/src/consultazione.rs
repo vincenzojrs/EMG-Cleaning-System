@@ -1031,11 +1031,14 @@ impl Notte {
 }
 
 /// Il tratto col Wi-Fi acceso: dall'inizio dell'accensione al suo primo `wifi_spento`. Senza
-/// l'evento non si esclude nulla.
+/// l'evento, o se cade oltre i campioni letti, non si esclude nulla.
 fn wifi_acceso(unita: &logger::Accensione, inizio: i64) -> Option<(i64, i64)> {
-    let spento = unita.eventi.iter().find(|e| e.tipo == "wifi_spento")?;
-    let fine = inizio + logger::durata_ms(&unita.campioni);
-    let a = (inizio + scarto_ms(&unita.campioni, spento.campione)?).min(fine);
+    let ultimo = unita.campioni.last()?.campione;
+    let spento = unita
+        .eventi
+        .iter()
+        .find(|e| e.tipo == "wifi_spento" && e.campione <= ultimo)?;
+    let a = inizio + scarto_ms(&unita.campioni, spento.campione)?;
     (a > inizio).then_some((inizio, a))
 }
 

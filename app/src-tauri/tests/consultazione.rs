@@ -1489,6 +1489,19 @@ fn col_wifi_acceso_e_zona_grigia_e_non_ci_sono_segnaposti() {
 }
 
 #[test]
+fn un_wifi_spento_oltre_i_campioni_non_esclude_nulla() {
+    // I campioni vanno da 0 a 11.999.
+    for (nome, indice) in [("att_wifi_oltre", 12_000), ("att_wifi_lontano", 1_000_000)] {
+        let testo = attivi() + &evento("wifi_spento", indice, 0);
+        let c = aperta(nome, &[un_file("EMG000.CSV", testo, INIZIO)]);
+        let g = c.grafico(None, 1000).unwrap();
+        assert!(g.difetti.is_empty(), "{indice}");
+        assert_eq!(g.segnaposti.quanti, 4, "{indice}");
+        assert_eq!(g.senza_riposo, None, "{indice}");
+    }
+}
+
+#[test]
 fn dove_il_segnale_e_perso_non_ci_sono_segnaposti() {
     let testo = attivi() + &evento("segnale_perso", 1800, 2750) + &evento("segnale_ok", 2300, 1380);
     let c = aperta("att_persi", &[un_file("EMG000.CSV", testo, INIZIO)]);
