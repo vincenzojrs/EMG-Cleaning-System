@@ -1,5 +1,5 @@
 // Segnaposti di attività su segnali sintetici: un campione ogni 10 ms.
-use emgpap::attivita::{riposo, trova, Attivita};
+use emgpap::attivita::{riposo, tipo, trova, Attivita, Tipo, DURATA_MS, SOGLIA_MV};
 use emgpap::difetti::{self, Punto};
 
 /// Un tratto senza buchi che parte da zero.
@@ -23,11 +23,12 @@ fn con(tratti: &[(usize, usize, i16)]) -> Vec<Punto> {
     punti(mv)
 }
 
-fn attivita(da_ms: i64, a_ms: i64, picco_mv: i16) -> Attivita {
+fn attivita(da_ms: i64, a_ms: i64, picco_mv: i16, forza: f64) -> Attivita {
     Attivita {
         da_ms,
         a_ms,
         picco_mv,
+        forza,
     }
 }
 
@@ -40,14 +41,14 @@ fn trovate(p: &[Punto]) -> Vec<Attivita> {
 fn conta_quanto_si_sale_sopra_il_riposo() {
     assert_eq!(
         trovate(&con(&[(500, 100, 1420)])),
-        [attivita(5000, 6000, 40)]
+        [attivita(5000, 6000, 40, 40.0)]
     );
     assert_eq!(trovate(&con(&[(500, 100, 1419)])), []);
     // Un calo sotto il riposo non è attività.
     assert_eq!(trovate(&con(&[(500, 100, 1300)])), []);
     assert_eq!(
         trovate(&con(&[(500, 100, 1420), (550, 1, 1500)])),
-        [attivita(5000, 6000, 120)]
+        [attivita(5000, 6000, 120, 40.8)]
     );
 }
 
@@ -55,13 +56,13 @@ fn conta_quanto_si_sale_sopra_il_riposo() {
 fn la_durata_minima_e_250_ms() {
     assert_eq!(
         trovate(&con(&[(500, 25, 1420)])),
-        [attivita(5000, 5250, 40)]
+        [attivita(5000, 5250, 40, 10.0)]
     );
     assert_eq!(trovate(&con(&[(500, 24, 1420)])), []);
     // Conta l'episodio unito: due scatti di 100 ms con 100 ms di pausa fanno 300 ms.
     assert_eq!(
         trovate(&con(&[(500, 10, 1420), (520, 10, 1420)])),
-        [attivita(5000, 5300, 40)]
+        [attivita(5000, 5300, 40, 8.0)]
     );
 }
 
@@ -70,22 +71,25 @@ fn le_pause_sotto_1_s_si_uniscono() {
     // Il primo tratto finisce a 3000: il secondo parte dopo 990 e poi dopo 1000 ms.
     assert_eq!(
         trovate(&con(&[(250, 50, 1420), (399, 50, 1420)])),
-        [attivita(2500, 4490, 40)]
+        [attivita(2500, 4490, 40, 40.0)]
     );
     assert_eq!(
         trovate(&con(&[(250, 50, 1420), (400, 50, 1420)])),
-        [attivita(2500, 3000, 40), attivita(4000, 4500, 40)]
+        [
+            attivita(2500, 3000, 40, 20.0),
+            attivita(4000, 4500, 40, 20.0)
+        ]
     );
     // Dieci scatti di 50 ms ogni 500 ms: un segnaposto solo.
     let scatti: Vec<_> = (0..10).map(|i| (100 + i * 50, 5, 1420)).collect();
-    assert_eq!(trovate(&con(&scatti)), [attivita(1000, 5550, 40)]);
+    assert_eq!(trovate(&con(&scatti)), [attivita(1000, 5550, 40, 20.0)]);
 }
 
 #[test]
 fn un_difetto_o_un_buco_chiude_l_episodio() {
     // Due tratti di 150 ms a 100 ms l'uno dall'altro: uniti fanno 400 ms.
     let p = con(&[(500, 15, 1420), (525, 15, 1420)]);
-    assert_eq!(trovate(&p), [attivita(5000, 5400, 40)]);
+    assert_eq!(trovate(&p), [attivita(5000, 5400, 40, 12.0)]);
     // Un campione difettoso nella pausa.
     let mut riposo = vec![Some(1380); p.len()];
     riposo[520] = None;
@@ -137,7 +141,7 @@ fn una_stretta_di_10_s_si_vede_per_intero() {
     mv[50 * SECONDO..60 * SECONDO].fill(1500);
     assert_eq!(
         calcolate(&punti(mv), &[], &[]),
-        [attivita(50_000, 60_000, 120)]
+        [attivita(50_000, 60_000, 120, 1200.0)]
     );
 }
 
@@ -157,7 +161,7 @@ fn il_gradino_del_wifi_non_e_attivita() {
     mv[60 * SECONDO..].fill(1420);
     let p = punti(mv);
     assert_eq!(calcolate(&p, &[], &[60_000]), []);
-    assert_eq!(calcolate(&p, &[], &[]), [attivita(60_000, 61_000, 40)]);
+    assert_eq!(calcolate(&p, &[], &[]), [attivita(60_000, 61_000, 40, 40.0)]);
 }
 
 #[test]
@@ -180,7 +184,7 @@ fn nulla_dentro_o_a_cavallo_di_un_difetto() {
     let mut mv = vec![1380; 60 * SECONDO];
     mv[1000..1015].fill(1420);
     mv[1025..1040].fill(1420);
-    let interi = [attivita(10_000, 10_400, 40)];
+    let interi = [attivita(10_000, 10_400, 40, 12.0)];
     assert_eq!(calcolate(&punti(mv.clone()), &[], &[]), interi);
     for difettoso in [3100, 1700] {
         let mut con_difetto = mv.clone();
@@ -221,7 +225,10 @@ fn una_stretta_accanto_a_un_bordo_si_vede_per_intero() {
     mv[60 * SECONDO..70 * SECONDO].fill(1500);
     assert_eq!(
         calcolate(&punti(mv), &[], &[60_000]),
-        [attivita(0, 10_000, 120), attivita(60_000, 70_000, 120)]
+        [
+            attivita(0, 10_000, 120, 1200.0),
+            attivita(60_000, 70_000, 120, 1200.0)
+        ]
     );
 }
 
@@ -249,4 +256,46 @@ fn con_pochi_campioni_buoni_vale_il_riposo_piu_vicino() {
     let p = punti(mv);
     let r = riposo(&p, &difetti::trova(&p, &[]), &[]);
     assert_eq!(r[201 * SECONDO], Some(1380));
+}
+
+#[test]
+fn il_tipo_dipende_solo_dalla_durata() {
+    for (durata, atteso) in [
+        (50, Tipo::Punta),
+        (240, Tipo::Punta),
+        (250, Tipo::Breve),
+        (2000, Tipo::Breve),
+        (2010, Tipo::Lunga),
+    ] {
+        assert_eq!(tipo(durata), atteso, "{durata}");
+    }
+}
+
+#[test]
+fn la_forza_somma_i_mv_dei_soli_campioni_sopra_soglia() {
+    // Un gradino di +20 mV per 1 s.
+    let p = con(&[(500, 100, 1400)]);
+    let riposo = vec![Some(1380); p.len()];
+    assert_eq!(
+        trova(&p, &riposo, 5, 50),
+        [attivita(5000, 6000, 20, 20.0)]
+    );
+    // Due scatti di 0,5 s: la pausa, 4 mV sopra il riposo, sta sotto soglia e non conta.
+    let p = con(&[(500, 50, 1400), (550, 50, 1384), (600, 50, 1400)]);
+    assert_eq!(
+        trova(&p, &riposo, 5, 50),
+        [attivita(5000, 6500, 20, 20.0)]
+    );
+}
+
+#[test]
+fn la_regola_fissa_e_5_mv_per_50_ms() {
+    let riposo = vec![Some(1380); 1000];
+    let regola = |p: &[Punto]| trova(p, &riposo, SOGLIA_MV, DURATA_MS);
+    assert_eq!(
+        regola(&con(&[(500, 5, 1385)])),
+        [attivita(5000, 5050, 5, 0.25)]
+    );
+    assert_eq!(regola(&con(&[(500, 5, 1384)])), []);
+    assert_eq!(regola(&con(&[(500, 4, 1385)])), []);
 }
