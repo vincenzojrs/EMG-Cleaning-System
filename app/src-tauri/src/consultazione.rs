@@ -761,6 +761,7 @@ impl Notte {
     }
 
     fn riga_segnaposto(&self, n: String, v: &Attivita, stato: &'static str) -> Voce {
+        let tipo = attivita::tipo(v.a_ms - v.da_ms).nome();
         Voce {
             genere: Genere::Segnaposto,
             n,
@@ -768,16 +769,11 @@ impl Notte {
             inizio_ms: v.da_ms,
             fine: String::new(),
             durata: breve(v.a_ms - v.da_ms),
-            dettaglio: format!(
-                "{}, +{} mV, forza {}",
-                attivita::tipo(v.a_ms - v.da_ms).nome(),
-                v.picco_mv,
-                decimale(v.forza)
-            ),
+            dettaglio: format!("{tipo}, +{} mV, forza {}", v.picco_mv, decimale(v.forza)),
             stato,
             id: None,
             tratto: Some((v.da_ms, v.a_ms)),
-            tipo: Some(attivita::tipo(v.a_ms - v.da_ms).nome()),
+            tipo: Some(tipo),
         }
     }
 
