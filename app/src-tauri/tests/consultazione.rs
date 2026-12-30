@@ -1432,6 +1432,30 @@ fn il_riposo_riparte_dopo_wifi_spento_e_a_ogni_accensione() {
 }
 
 #[test]
+fn col_wifi_acceso_e_zona_grigia_e_non_ci_sono_segnaposti() {
+    // Il Wi-Fi si spegne a 30 s: la stretta di 20 s sta prima.
+    let testo = attivi() + &evento("wifi_spento", 3000, 0);
+    let c = aperta("att_wifi_acceso", &[un_file("EMG000.CSV", testo, INIZIO)]);
+    let g = c.grafico(None, 1000).unwrap();
+    let zone: Vec<_> = g
+        .difetti
+        .iter()
+        .map(|d| (d.da_ms - INIZIO, d.a_ms.unwrap() - INIZIO, d.nome))
+        .collect();
+    assert_eq!(zone, [(0, 30_000, Some("Wi-Fi acceso"))]);
+    assert!(!g.segnaposti.fasce.is_empty());
+    assert!(g.segnaposti.fasce.iter().all(|f| f.da_ms >= INIZIO + 30_000));
+    // Senza `wifi_spento` non si esclude nulla.
+    let c = aperta(
+        "att_wifi_mai",
+        &[un_file("EMG000.CSV", attivi(), INIZIO)],
+    );
+    let g = c.grafico(None, 1000).unwrap();
+    assert!(g.difetti.is_empty());
+    assert_eq!(g.segnaposti.fasce[0].da_ms, INIZIO + 20_000);
+}
+
+#[test]
 fn dove_il_segnale_e_perso_non_ci_sono_segnaposti() {
     let testo = attivi() + &evento("segnale_perso", 1800, 2750) + &evento("segnale_ok", 2300, 1380);
     let c = aperta("att_persi", &[un_file("EMG000.CSV", testo, INIZIO)]);

@@ -230,7 +230,7 @@ pub struct Segno {
     pub n: String,
     pub da_ms: i64,
     pub a_ms: Option<i64>,
-    /// Ciò che si scrive sulla fascia: il nome degli elettrodi staccati.
+    /// Ciò che si scrive sulla fascia: il nome degli elettrodi staccati e del Wi-Fi acceso.
     pub nome: Option<&'static str>,
 }
 
@@ -421,6 +421,7 @@ fn nome_difetto(tipo: Tipo) -> &'static str {
         Tipo::Saturazione => "Saturazione",
         Tipo::Salto => "Salto isolato",
         Tipo::Persi => "Campioni persi",
+        Tipo::WiFi => "Wi-Fi acceso",
     }
 }
 
@@ -820,7 +821,7 @@ impl Notte {
                 n: format!("D{}", i + 1),
                 da_ms: d.da_ms,
                 a_ms: Some(d.a_ms),
-                nome: (d.tipo == Tipo::Staccati).then(|| nome_difetto(d.tipo)),
+                nome: matches!(d.tipo, Tipo::Staccati | Tipo::WiFi).then(|| nome_difetto(d.tipo)),
             })
             .collect()
     }
@@ -910,6 +911,7 @@ impl Notte {
         let mut campioni: Vec<(i64, usize, Campione)> = Vec::new();
         let mut marcatori = Vec::new();
         let mut persi = Vec::new();
+        let mut wifi = Vec::new();
         // Gli istanti in cui il riposo ricomincia: ogni accensione e ogni `wifi_spento`.
         let mut stacchi = Vec::new();
         for (n, (accensione, unita)) in sessione.accensioni.iter().zip(&unite).enumerate() {
@@ -924,6 +926,7 @@ impl Notte {
                 (ms, n, *c)
             }));
             persi.extend(segnale_perso(unita, inizio));
+            wifi.extend(wifi_acceso(unita, inizio));
             stacchi.push(inizio);
             stacchi.extend(
                 unita
@@ -984,7 +987,7 @@ impl Notte {
             .filter(|ms| (primo - margine..=ultimo + margine).contains(ms));
         let da_ms = vicini.clone().fold(primo, i64::min);
         let a_ms = vicini.fold(ultimo, i64::max) + PERIODO_MS;
-        let difetti = difetti::con_persi(difetti::trova(&punti, &buchi), &persi);
+        let difetti = difetti::con_eventi(difetti::trova(&punti, &buchi), &persi, &wifi);
         let cartella_nome = cartella.file_name().unwrap_or_default();
         let dati = Dati {
             inizio: sessione.inizio_ms().map_or("-".into(), |ms| hms(&fuso, ms)),
@@ -1033,6 +1036,15 @@ impl Notte {
             marcatori,
         })
     }
+}
+
+/// Il tratto col Wi-Fi acceso: dall'inizio dell'accensione al suo primo `wifi_spento`. Senza
+/// l'evento non si esclude nulla.
+fn wifi_acceso(unita: &logger::Accensione, inizio: i64) -> Option<(i64, i64)> {
+    let spento = unita.eventi.iter().find(|e| e.tipo == "wifi_spento")?;
+    let fine = inizio + logger::durata_ms(&unita.campioni);
+    let a = (inizio + scarto_ms(&unita.campioni, spento.campione)?).min(fine);
+    (a > inizio).then_some((inizio, a))
 }
 
 /// I tratti da `segnale_perso` a `segnale_ok` di un'accensione che comincia alle `inizio`;

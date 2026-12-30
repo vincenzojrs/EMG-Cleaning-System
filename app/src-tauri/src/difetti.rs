@@ -28,6 +28,7 @@ pub enum Tipo {
     Saturazione,
     Salto,
     Persi,
+    WiFi,
 }
 
 /// Intervallo semiaperto.
@@ -126,13 +127,20 @@ pub fn trova(punti: &[Punto], buchi: &[(i64, i64)]) -> Vec<Difetto> {
     trovati
 }
 
-/// Aggiunge gli elettrodi staccati detti dal logger (`segnale_perso`), già con il margine.
-pub fn con_persi(mut difetti: Vec<Difetto>, persi: &[(i64, i64)]) -> Vec<Difetto> {
-    difetti.extend(persi.iter().map(|&(da_ms, a_ms)| Difetto {
-        tipo: Tipo::Staccati,
-        da_ms,
-        a_ms,
-    }));
+/// Aggiunge i tratti detti dal logger: gli elettrodi staccati (`segnale_perso`), già con il
+/// margine, e quelli prima di `wifi_spento`, con il Wi-Fi acceso.
+pub fn con_eventi(
+    mut difetti: Vec<Difetto>,
+    persi: &[(i64, i64)],
+    wifi: &[(i64, i64)],
+) -> Vec<Difetto> {
+    for (tipo, tratti) in [(Tipo::Staccati, persi), (Tipo::WiFi, wifi)] {
+        difetti.extend(
+            tratti
+                .iter()
+                .map(|&(da_ms, a_ms)| Difetto { tipo, da_ms, a_ms }),
+        );
+    }
     let mut difetti = uniti(difetti);
     difetti.sort_by_key(|d| (d.da_ms, d.tipo));
     difetti
