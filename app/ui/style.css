@@ -47,6 +47,8 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 .scorre .ap-tabella .ap-comandi { flex-wrap: nowrap; }
 #campo-testo { flex: 1 1 240px; }
 .zoom-riga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-2) var(--spazio-3); width: 100%; }
+/* Alta quanto il pulsante: quando "Cancella" compare il grafico non si sposta. */
+.titolo-grafico { display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-3); width: 100%; min-height: var(--spazio-8); }
 #cons-durate { margin-left: auto; }
 /* "Annota" nascosto per ora: la nota si apre con il doppio clic sul grafico. */
 #nota-comando { display: none; }

@@ -153,16 +153,13 @@
           <div class="ap-selettore" id="cons-durate" role="group" aria-label="Durata">
             <button type="button" data-durata="notte">Notte intera</button>
             <button type="button" data-durata="3600000">1 ora</button>
-            <button type="button" data-durata="600000">10 minuti</button>
-            <button type="button" data-durata="300000">5 minuti</button>
-            <button type="button" data-durata="120000">2 minuti</button>
-            <button type="button" data-durata="30000">30 secondi</button>
-            <button type="button" data-durata="10000">10 secondi</button>
+            <button type="button" data-durata="600000">10 min</button>
+            <button type="button" data-durata="300000">5 min</button>
+            <button type="button" data-durata="120000">2 min</button>
+            <button type="button" data-durata="30000">30 s</button>
+            <button type="button" data-durata="10000">10 s</button>
           </div>
-          <div class="ap-comandi">
-            <button type="button" class="ap-btn" id="segnaposto-cancella" hidden></button>
-            <span id="nota-comando"><button type="button" class="ap-btn" id="nota-aggiungi" hidden>Annota</button></span>
-          </div>
+          <span id="nota-comando"><button type="button" class="ap-btn" id="nota-aggiungi" hidden>Annota</button></span>
         </div>
         <div class="ap-errore" id="segnaposto-errore" role="alert" hidden></div>
         <p class="ap-errore" id="cons-errore-zoom" role="alert" hidden></p>
@@ -170,7 +167,10 @@
         <p class="solo-lettori" id="cons-punto" role="status"></p>
         <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
         <div class="ap-scheda">
-          <h2 class="ap-sezione">Segnale (mV, 100 Hz)</h2>
+          <div class="titolo-grafico">
+            <h2 class="ap-sezione">Segnale (mV, 100 Hz)</h2>
+            <button type="button" class="ap-btn" id="segnaposto-cancella" hidden></button>
+          </div>
           <div class="chart" id="cons-riquadro" tabindex="0" role="group" aria-label="Grafico del segnale: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
             <canvas id="cons-grafico" role="img"></canvas>
           </div>
