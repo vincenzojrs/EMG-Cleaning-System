@@ -265,6 +265,8 @@ fn a_point_out_of_view_is_still_picked_and_focus_is_not_lost() {
     let review = read("revisione.js");
     for part in [
         "punto < disegnato.da_ms || punto >= disegnato.a_ms",
+        // Visto nulla: un Esc che torna a `null` deve comunque togliere "Annota alle".
+        "puntoVisto = undefined;",
         "if (dettaglio.contains(document.activeElement)) prima.querySelector(\".voce-riga\").focus",
         "if (nascosto && document.activeElement === $(\"nota-alle\")) $(\"cons-riquadro\").focus",
     ] {

@@ -347,7 +347,10 @@
     annotaAlle();
     /* La vista sta ancora scorrendo fin lì: il punto conta come visto quando è disegnato. */
     const disegnato = vistaGrafico.disegnato();
-    if (punto !== null && disegnato && (punto < disegnato.da_ms || punto >= disegnato.a_ms)) return;
+    if (punto !== null && disegnato && (punto < disegnato.da_ms || punto >= disegnato.a_ms)) {
+      puntoVisto = undefined;
+      return;
+    }
     puntoVisto = punto;
     if (scegliendo) return;
     const fascia = punto === null
