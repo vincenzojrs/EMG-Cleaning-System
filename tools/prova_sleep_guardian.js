@@ -104,7 +104,7 @@ async function prova(browser, archivio) {
     await foto('notte');
 
     // Nomi, testo e durata: si annota cosa si vede.
-    for (const tipo of ['attivita', 'nota']) {
+    for (const tipo of ['lunga', 'nota']) {
       await page.locator('.sensor-events button', {hasText: tipo}).first().click();
       await settle(page);
       const plot = page.locator(`.signal[data-signal="${ORIGINALE}"] .plot`);

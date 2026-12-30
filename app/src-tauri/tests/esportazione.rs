@@ -378,7 +378,7 @@ fn gli_eventi_hanno_i_segnaposti_non_cancellati_e_nessuna_virgola_nel_valore() {
         [
             "start_unix_ns,type,end_unix_ns,value".to_string(),
             format!(
-                "{},attivita,{},lunga; 2.5 s; +122 mV; forza 183",
+                "{},lunga,{},2.5 s; +122 mV; forza 183",
                 alle(10_000),
                 alle(12_500)
             ),
@@ -412,6 +412,27 @@ fn gli_eventi_hanno_i_segnaposti_non_cancellati_e_nessuna_virgola_nel_valore() {
     assert_eq!(canali[0]["id"], "originale");
     let senza = esporta(&c, &dir, SOLO).1;
     assert!(!senza.contains_key("events.csv"));
+}
+
+#[test]
+fn il_tipo_del_segnaposto_sta_nella_colonna_type_e_il_wifi_acceso_e_un_difetto() {
+    // Wi-Fi acceso fino a 10 s, poi tre tratti di +50 mV: 0,1 s, 1 s e 3 s.
+    let testo = valori((0..12_000).map(|i| match i {
+        3000..3010 | 5000..5100 | 7000..7300 => 1430,
+        _ => 1380,
+    })) + &evento("wifi_spento", 1000, 0);
+    let (c, dir) = aperta("esp_tipi", "Europe/Rome", &[(testo, INIZIO)]);
+    let (_, zip) = esporta(&c, &dir, TUTTO);
+    let riga = |da, tipo, a, valore| format!("{},{tipo},{},{valore}", alle(da), alle(a));
+    assert_eq!(
+        righe_eventi(&zip)[1..],
+        [
+            riga(0, "difetto", 10_000, "Wi-Fi acceso"),
+            riga(30_000, "punta", 30_100, "0.1 s; +50 mV; forza 5"),
+            riga(50_000, "breve", 51_000, "1 s; +50 mV; forza 50"),
+            riga(70_000, "lunga", 73_000, "3 s; +50 mV; forza 150"),
+        ]
+    );
 }
 
 #[test]

@@ -622,17 +622,18 @@ impl Notte {
             evento(ns(d.da_ms), "difetto", Some(ns(d.a_ms)), nome)
         });
         let (viste, _) = self.attivita();
+        // In `type` va il tipo: Sleep Guardian mostra quello e la durata, non il testo.
         let attivita = viste.iter().map(|v| {
             // I decimali hanno il punto; le virgole che separano diventano poi ";".
             let punto = |numero: String| numero.replace(',', ".");
             let testo = format!(
-                "{}, {}, +{} mV, forza {}",
-                attivita::tipo(v.a_ms - v.da_ms).nome(),
+                "{}, +{} mV, forza {}",
                 punto(breve(v.a_ms - v.da_ms)),
                 v.picco_mv,
                 punto(decimale(v.forza)),
             );
-            evento(ns(v.da_ms), "attivita", Some(ns(v.a_ms)), &testo)
+            let tipo = attivita::tipo(v.a_ms - v.da_ms).nome();
+            evento(ns(v.da_ms), tipo, Some(ns(v.a_ms)), &testo)
         });
         let marcatori = self
             .marcatori_dentro()
