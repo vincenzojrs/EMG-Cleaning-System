@@ -37,14 +37,21 @@
     annotaAlle();
   }
 
-  /* "Annota alle" sul punto fissato, se si può scrivere una nota. */
+  /* "Annota alle" sta nel navigatore: compare con un punto fissato, se si può scrivere. */
+  vistaGrafico.annotabile = () => Boolean(elenco) && !elenco.guasto && modulo.hidden;
+
   function annotaAlle() {
-    const ms = vistaGrafico.punto?.() ?? null;
-    const nascosto = ms === null || !elenco || Boolean(elenco.guasto) || !modulo.hidden;
+    const nascosto = (vistaGrafico.punto?.() ?? null) === null || !vistaGrafico.annotabile();
     if (nascosto && document.activeElement === $("nota-alle")) $("cons-riquadro").focus({ preventScroll: true });
-    $("nota-alle").hidden = nascosto;
-    if (ms !== null) $("nota-alle").textContent = `Annota alle ${vistaGrafico.orario(ms)}`;
+    vistaGrafico.naviga?.();
   }
+
+  /* Gli istanti di "<" e ">" in tutta la notte: i segnaposti del filtro, non cancellati, le
+     note e i marcatori. */
+  vistaGrafico.istanti = () => [
+    ...(elenco?.istanti ?? []).filter(([, tipo]) => tipoColonna === "tutte" || tipo === tipoColonna).map(([ms]) => ms),
+    ...(elenco?.voci ?? []).filter((v) => v.genere !== "segnaposto").map((v) => v.inizio_ms),
+  ];
 
   /* La fascia sul grafico dice quale tratto è finito negli orari. */
   function segna(tratto) {
@@ -347,10 +354,12 @@
     }
     puntoVisto = punto;
     if (scegliendo) return;
+    const voce = elenco?.voci.find((v) => v.genere !== "segnaposto" && v.inizio_ms === punto);
     const fascia = punto === null
       ? null
       : vistaGrafico.disegnato()?.segnaposti.fasce.find((f) => punto >= f.da_ms && punto < f.a_ms);
-    voceScelta = fascia ? `s${fascia.da_ms}` : null;
+    if (voce) voceScelta = voce.genere === "nota" ? `n${voce.id}` : `m${voce.inizio_ms}`;
+    else voceScelta = fascia ? `s${fascia.da_ms}` : null;
     colonna();
     if (voceScelta !== null) rigaDi(voceScelta)?.scrollIntoView({ block: "nearest" });
   };
@@ -373,10 +382,10 @@
       /* Il filtro vale anche per la voce scelta: con il nuovo può non comparire. */
       voceScelta = null;
       colonna();
+      /* "<" e ">" seguono lo stesso filtro. */
+      vistaGrafico.naviga();
     });
   }
-
-  $("nota-alle").addEventListener("click", () => apriModulo(undefined, vistaGrafico.punto()));
 
   for (const nodo of document.querySelectorAll("[data-filtro]")) {
     nodo.dataset.nome = nodo.textContent;

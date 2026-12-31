@@ -121,19 +121,16 @@ fn con_media(tratti: &[Tratto], medie: &[Option<f64>]) -> Vec<Tratto> {
     let mut spezzati = Vec::new();
     for t in tratti {
         let mut primo = t.primo;
-        for dopo in t.primo..=t.dopo {
-            if dopo < t.dopo && medie[dopo].is_some() {
-                continue;
-            }
-            if primo < dopo {
-                let inizio_ms = t.inizio_ms + (primo - t.primo) as i64 * PERIODO_MS;
+        for corsa in medie[t.primo..t.dopo].split(Option::is_none) {
+            if !corsa.is_empty() {
                 spezzati.push(Tratto {
                     primo,
-                    dopo,
-                    inizio_ms,
+                    dopo: primo + corsa.len(),
+                    inizio_ms: t.inizio_ms + (primo - t.primo) as i64 * PERIODO_MS,
                 });
             }
-            primo = dopo + 1;
+            // Dopo ogni corsa c'è il campione senza media che l'ha chiusa.
+            primo += corsa.len() + 1;
         }
     }
     spezzati

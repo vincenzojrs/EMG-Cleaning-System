@@ -5,6 +5,15 @@ fn read(name: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
+/// Il testo senza i commenti di riga, che iniziano con `// ` (un indirizzo no).
+fn without_comments(text: &str) -> String {
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with("// "))
+        .map(|line| line.split(" // ").next().unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Il primo colore scritto a mano o indirizzo di rete trovato.
 fn forbidden(text: &str) -> Option<String> {
     let text = text.to_lowercase();
@@ -49,6 +58,11 @@ fn no_hand_written_colours_and_no_network() {
     ] {
         assert_eq!(forbidden(&read(name)), None, "{name}");
     }
+    for name in ["navigatore.js", "navigatore.css"] {
+        // `color("--...")` è la sua funzione che legge un token, non il colore CSS `color()`.
+        let text = without_comments(&read(name)).replace("color(\"--", "token(\"--");
+        assert_eq!(forbidden(&text), None, "{name}");
+    }
 }
 
 /// Nomi e motivi vengono dai file scelti: entrano nella pagina solo come testo.
@@ -60,6 +74,7 @@ fn no_html_built_from_text() {
         "gesti.js",
         "revisione.js",
         "esportazione.js",
+        "navigatore.js",
     ] {
         let script = read(name);
         for part in [
@@ -194,7 +209,6 @@ fn the_night_screen_has_the_family_layout() {
         "class=\"ap-scheda testata-notte\"",
         "class=\"box-sintetici\"",
         "id=\"shift\"",
-        "class=\"zoom-riga\"",
         "class=\"grafici-fianco\"",
         "id=\"cons-grafico\"",
         "class=\"ap-scheda colonna-voci\"",
@@ -230,7 +244,6 @@ fn the_night_screen_has_the_family_layout() {
     for filtro in [">Tutte<", ">Lunghe<", ">Brevi<", ">Punte<"] {
         assert!(column.contains(filtro), "{filtro}");
     }
-    assert!(read("index.html").contains("id=\"nota-alle\""));
 }
 
 /// Niente "Altro", "Annota" né "Cancella" accanto al grafico; in colonna ogni riga ha i suoi
@@ -261,7 +274,9 @@ fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
         assert!(!review.contains(part), "{part}");
     }
     assert!(review.contains("pulsante(\"Modifica\""));
-    assert!(read("style.css").contains(".voce-cancellata .voce-riga { text-decoration: line-through;"));
+    assert!(
+        read("style.css").contains(".voce-cancellata .voce-riga { text-decoration: line-through;")
+    );
     assert!(!review.contains("vistaGrafico.vai(v.ms)"));
     // La vista a 10 minuti a cui portava un'ora non c'è più.
     assert!(!read("consultazione.js").contains("RIGA"));
@@ -335,4 +350,37 @@ fn the_moving_average_controls_are_on_screen() {
     let script = read("consultazione.js");
     assert!(script.contains("colore(\"--accento-medio\")"));
     assert!(script.contains("curve(grafico.media, colore(\"--accento-pieno\"), 2.5)"));
+}
+
+/// Il navigatore comune a PolarPAP, in basso: la notte in piccolo al posto delle durate e
+/// della riga dello zoom. "Annota alle" sta nel pannello, il modulo della nota sopra.
+#[test]
+fn the_navigator_replaces_the_zoom_row() {
+    let page = read("index.html");
+    let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(page.contains("href=\"navigatore.css\""));
+    assert!(at("navigatore.js") < at("consultazione.js"));
+    assert!(at("id=\"rev-note\"") < at("id=\"nota-modulo\""));
+    assert!(at("id=\"nota-modulo\"") < at("id=\"cons-navigatore\""));
+    for part in [
+        "data-durata",
+        "cons-zoom",
+        "cons-intervallo",
+        "cons-indietro",
+        "cons-avanti",
+        "Annulla zoom",
+    ] {
+        assert!(!page.contains(part), "{part}");
+    }
+    let charts = read("consultazione.js");
+    for part in [
+        "window.navigatore($(\"cons-navigatore\")",
+        "nav.annotate.id = \"nota-alle\";",
+        "nav.watch([riquadro]);",
+    ] {
+        assert!(charts.contains(part), "{part}");
+    }
+    assert!(!charts.contains("storia"));
+    // "<" e ">" hanno tutti gli istanti, anche oltre le righe della tabella.
+    assert!(read("revisione.js").contains("elenco?.istanti"));
 }

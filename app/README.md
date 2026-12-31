@@ -10,6 +10,7 @@ Da `app/src-tauri/`:
 
 ```sh
 cargo test --locked                  # test
+node --test ../ui-tests/*.test.js    # navigatore (non è nei controlli automatici)
 cargo run --locked                   # apre l'app
 cargo tauri build --bundles app      # crea target/release/bundle/macos/EMGPAP.app
 cargo run --example genera_notte -- <cartella>   # file sintetici per provare l'app
@@ -43,7 +44,7 @@ L'app si apre sull'elenco delle sessioni. "Importa file EMG..." (nell'elenco e n
 
 1. L'elenco mostra le sessioni della cartella di lavoro, la più recente in alto, con inizio e durata. La durata si ricava dai primi e dagli ultimi 64 KB di ogni originale. Le cartelle nascoste ed estranee si ignorano; un `sessione.json` rovinato o di una versione più recente resta in elenco con il motivo, senza "Apri".
 2. "Apri" ricalcola le impronte degli originali: se uno manca o è cambiato la sessione non si apre, e resta aperta quella di prima. "Apri" sulla notte già aperta e già mostrata la rivede com'era, bozze comprese: le impronte non si ricontrollano finché non la chiudi. L'unione dei file è quella scritta in `sessione.json`.
-3. Si vede il segnale in mV. Come si guardano è in "Zoom, cursore e durate".
+3. Si vede il segnale in mV. Come si guardano è in "Zoom e cursore".
 4. Manca il segnale dove salta un indice `campione`, passano più di 15 ms o cambia l'accensione: la linea si interrompe e un avviso dice quanti tratti sono nel tratto visibile e quanto durano. Nelle viste lunghe ogni colonna di pixel mostra minimo e massimo, e un buco tutto dentro una colonna non si vede: c'è solo nell'avviso.
 5. Gli orari sono nel fuso scritto nella sessione; se non è riconosciuto, in quello del computer. I triangoli sull'asse sono i marcatori del logger. Un marcatore fino a circa 80 secondi prima del primo campione o dopo l'ultimo (campioni persi) allarga la notte intera per mostrarlo, con l'ora calcolata; più lontano è un indice rovinato e non si vede.
 
@@ -57,16 +58,18 @@ Nel riquadro del titolo, "Sensore" è un nome a testo libero (una riga, al massi
 
 Sopra il grafico: la casella "Media mobile" (spenta all'apertura) e l'ampiezza da 1 a 60 secondi, partendo da 10. È la media dei mV in una finestra centrata, calcolata in Rust sui soli campioni buoni: non attraversa i buchi e si ferma sui difetti. La curva è blu come i segnaposti; l'originale passa in grigio chiaro sotto.
 
-## Zoom, cursore e durate
+## Zoom e cursore
 
 Gesti e tasti del grafico sono quelli di PolarPAP e Sleep Guardian.
 
 | Cosa | Regola |
 |---|---|
-| Durate | Notte intera, 1 ora, 10, 5 e 2 minuti, 30 e 10 secondi (sui pulsanti "min" e "s"). Una durata più lunga della notte è spenta. Si centra sul punto, se si vede, altrimenti sul centro |
+| Navigatore | Pannello in basso, in sovraimpressione, solo mentre il grafico è a schermo: la notte in piccolo con il riquadro blu del tratto mostrato. Il riquadro si trascina, dai bordi si ingrandisce; un clic fuori centra lì la vista |
+| "+" e "-" | Dimezzano e raddoppiano il tratto, attorno al punto fissato se si vede, altrimenti al centro |
+| "<" e ">" | Voce precedente e successiva in tutta la notte (segnaposti del filtro non cancellati, note, marcatori), senza cambiare la durata |
+| "Notte intera" | Torna a tutta la notte |
 | Trascinare | Ingrandisce sul tratto scelto, minimo 10 secondi. Parte dopo 5 px: prima vale come clic |
 | Maiusc e trascinare | Sposta la vista senza cambiare durata |
-| Vista ingrandita | "Dalle ... alle ..." (con i secondi sotto i 10 minuti), "Indietro" e "Avanti" (80 per cento della vista), "Annulla zoom" (ultimi 50 ingrandimenti; gli spostamenti non contano) |
 | Passaggio del mouse | Linea con ora, mV e "+N mV sopra il riposo" |
 | Clic | Fissa il punto: ora e valore restano. Il doppio clic apre una nota a quell'ora. Con la nota aperta scrive invece l'ora nella nota |
 | Doppio clic | Apre una nota in quel punto (con una nota già aperta non la riapre né la azzera) |
@@ -79,7 +82,7 @@ Gesti e tasti del grafico sono quelli di PolarPAP e Sleep Guardian.
 - Il valore è quello del campione più vicino all'ora del cursore, non della riga disegnata: nelle viste sopra i 30 secondi una colonna riunisce più campioni. In un buco è "non disponibile"; nei difetti e senza riposo mancano i mV sopra il riposo.
 - Fino a 30 secondi nessun campione si unisce a un altro.
 - Un clic su una voce, in colonna o sull'ora in tabella, fissa lì il punto e non cambia la durata. Dalla tabella, se l'evento non si vede, la vista scorre fin lì. Di una voce iniziata prima del tratto visibile la colonna porta il punto al bordo.
-- Se il grafico non si ricarica resta la vista di prima e compare l'errore. Cambiando sessione si azzerano vista, punto e storia.
+- Se il grafico non si ricarica resta la vista di prima e compare l'errore. Cambiando sessione si azzerano vista e punto.
 - Una notte più corta di 10 secondi si vede solo intera.
 
 ## La notte aperta
@@ -90,9 +93,10 @@ La disposizione è quella comune con PolarPAP. Dall'alto:
 2. Avvisi, solo se c'è un problema (cancellati non leggibili, nessun riposo).
 3. Tre box: Durata, Segnaposti (in tutto e per tipo) e Segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra).
 4. "Shift", chiuso all'apertura, con il valore e la freccia a destra. Da aperto, gli orari di inizio e fine "Originale" e "Con lo scarto".
-5. La riga dello zoom, a tutta larghezza, con le durate. I gesti di mouse e tastiera sono in "Zoom, cursore e durate".
-6. Il riquadro del segnale e, da 1000 px in su, la colonna "Nel tratto visibile", larga 280 px e alta quanto il riquadro: l'elenco scorre al suo interno.
-7. La box "Segnaposti, note e marcatori", chiusa all'apertura.
+5. Il riquadro del segnale e, da 1000 px in su, la colonna "Nel tratto visibile", larga 280 px e alta quanto il riquadro: l'elenco scorre al suo interno.
+6. La box "Segnaposti, note e marcatori", chiusa all'apertura.
+
+In basso sta il navigatore, descritto in "Zoom e cursore".
 
 La colonna elenca tutti i segnaposti del tratto visibile (senza il limite di 500 della tabella), anche i cancellati, le note e i marcatori. Il filtro Tutte, Lunghe, Brevi, Punte vale per i soli segnaposti e parte da "Lunghe"; sotto si legge quanti altri segnaposti del tratto, fuori dal filtro, andranno comunque in export. Ogni riga ha ora e nome, senza dettaglio a comparsa. Un segnaposto ha un segno di spunta (acceso finché non lo si cancella) e una croce: con la croce la riga resta barrata, con la spunta si recupera. Una nota ha la sola croce, con conferma; si modifica dalla tabella in basso. Un clic su una riga e le frecce su e giù spostano solo il punto, così l'elenco non cambia mentre lo si scorre. Fissare il punto su un segnaposto ne sceglie la riga.
 
@@ -130,7 +134,7 @@ Difetti dello stesso tipo sovrapposti o adiacenti si uniscono; tipi diversi poss
 
 1. Doppio clic sul grafico: l'ora di inizio è già quella del punto cliccato. Con il modulo aperto, un clic sul grafico scrive l'inizio e svuota la fine, trascinare compila inizio e fine; sul grafico si vede il tratto o l'istante scelto. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
 2. Le ore si scrivono come `hh:mm:ss`, nel fuso della sessione, e devono cadere nella notte; la fine viene dopo l'inizio. Se un'ora c'è stata due volte (cambio d'ora, registrazione oltre 24 h) l'app chiede "La prima volta" o "La seconda volta". Un'ora saltata dal cambio d'ora si rifiuta. Modificando una nota, un'ora lasciata com'era non fa domande e resta quella al millisecondo: in una nota scritta da un altro programma le frazioni sotto il millisecondo si perdono e `segment` si svuota.
-3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. Con il punto fissato compare in sovraimpressione "Annota alle", sollevato come il modulo di circa 96 px dal fondo della finestra: è l'altro modo di aprire una nota, oltre al doppio clic.
+3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. Con il punto fissato compare nel navigatore "Annota alle": è l'altro modo di aprire una nota, oltre al doppio clic. Il modulo si apre sopra il navigatore.
 4. "Rimuovi" chiede conferma.
 
 Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv` e i campi `attivita`, `scarto_pap_ns` e `sensore` di `sessione.json`.
@@ -234,6 +238,10 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Il pacchetto per Mac è firmato solo in locale (ad hoc), non notarizzato. Richiede macOS 14 o successivo.
 - Icona provvisoria.
 - Non è per diagnosi.
+
+## File comuni con PolarPAP
+
+`ui/navigatore.js`, `ui/navigatore.css` e `ui-tests/navigatore.test.js` sono copie identiche di quelli di [PolarPAP](https://github.com/vincenzojrs/ECG-Polar-Recording-System): si cambiano insieme. Il collegamento con l'app è in `ui/consultazione.js`.
 
 ## File copiati da Sleep Guardian
 

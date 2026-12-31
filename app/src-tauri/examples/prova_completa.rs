@@ -101,7 +101,10 @@ fn main() {
         .expect("nota");
 
     let scrivi = |c: &Consultazione, nome: &str, completo: bool| {
-        let scelte = Scelte { eventi: completo, media: None };
+        let scelte = Scelte {
+            eventi: completo,
+            media: None,
+        };
         let scritto = c
             .pacchetto(scelte)
             .expect("pacchetto")

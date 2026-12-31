@@ -871,8 +871,5 @@ fn due_sensori_con_lo_stesso_orario_danno_due_sessioni() {
         let (_, dir) = aperta(nome, "Europe/Rome", &[(valori([mv; 100]), INIZIO)]);
         dir.file_name().unwrap().to_owned()
     };
-    assert_ne!(
-        cartella("esp_destro", 1380),
-        cartella("esp_sinistro", 1381)
-    );
+    assert_ne!(cartella("esp_destro", 1380), cartella("esp_sinistro", 1381));
 }

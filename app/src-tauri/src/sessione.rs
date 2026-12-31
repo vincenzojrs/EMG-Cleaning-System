@@ -299,7 +299,8 @@ pub type SensoreLetto = Result<String, &'static str>;
 
 const SENSORE: &str = "sensore";
 const SENSORE_MASSIMO: usize = 60;
-const SENSORE_ILLEGGIBILE: &str = "Il campo sensore di sessione.json non si legge: non lo sovrascrivo e non posso esportare.";
+const SENSORE_ILLEGGIBILE: &str =
+    "Il campo sensore di sessione.json non si legge: non lo sovrascrivo e non posso esportare.";
 
 /// Una riga sola, al massimo 60 caratteri, senza spazi ai bordi.
 fn nome_sensore(nome: &str) -> Option<String> {
