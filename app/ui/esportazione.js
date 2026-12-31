@@ -131,6 +131,14 @@
     passa("scelta");
     leggi("finestra_esporta");
   });
+  $("sessione-mostra").addEventListener("click", async () => {
+    mostraErrore(null);
+    try {
+      await invoke("mostra_sessione");
+    } catch (e) {
+      mostraErrore(String(e));
+    }
+  });
   $("esporta-mostra").addEventListener("click", async () => {
     try {
       await invoke("mostra_esportato");

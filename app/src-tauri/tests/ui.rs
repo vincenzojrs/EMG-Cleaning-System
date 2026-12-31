@@ -537,3 +537,15 @@ fn crowded_labels_become_a_number() {
     }
     assert!(!script.contains("Nomi troppo vicini: resta il primo; sono in tabella."));
 }
+
+/// "Mostra nella cartella" sta nella testata, a destra accanto a "Esporta"; la pagina non
+/// passa nessun percorso.
+#[test]
+fn the_session_folder_button_sits_next_to_export() {
+    let page = read("index.html");
+    let head = page.split("testata-notte").nth(1).unwrap();
+    let head = head.split("<dl").next().unwrap();
+    let at = |part: &str| head.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(at(">Mostra nella cartella</button>") < at(">Esporta</button>"));
+    assert!(read("esportazione.js").contains("invoke(\"mostra_sessione\")"));
+}
