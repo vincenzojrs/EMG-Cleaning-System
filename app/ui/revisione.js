@@ -37,12 +37,12 @@
     annotaAlle();
   }
 
-  /* "Annota alle" sta nel navigatore: compare con un punto fissato, se si può scrivere. */
+  /* "+ Annota" si accende con un punto fissato, se si può scrivere. */
   vistaGrafico.annotabile = () => Boolean(elenco) && !elenco.guasto && modulo.hidden;
 
   function annotaAlle() {
     const nascosto = (vistaGrafico.punto?.() ?? null) === null || !vistaGrafico.annotabile();
-    if (nascosto && document.activeElement === $("nota-alle")) $("cons-riquadro").focus({ preventScroll: true });
+    if (nascosto && document.activeElement === $("annota")) $("cons-riquadro").focus({ preventScroll: true });
     vistaGrafico.naviga?.();
   }
 
@@ -307,27 +307,49 @@
     }
   }
 
-  /* Un segnaposto si tiene (acceso finché non si cancella) o si cancella, e la riga resta
-     barrata; una nota si rimuove, con la conferma. I marcatori non hanno pulsanti. */
+  const MATITA = "\u270E\uFE0E";
+  const CROCE = "\u2715\uFE0E";
+  const RECUPERA = "\u21BA";
+
+  /* La nota si apre accanto al punto, fissato sulla voce. */
+  function scriviNota(v, apri) {
+    if (!modulo.hidden) return $("nota-testo").focus();
+    scegliVoce(v);
+    apri();
+  }
+
+  /* La matita annota un segnaposto, che resta, o modifica una nota. La croce cancella un
+     segnaposto, che si recupera dalla riga barrata, o rimuove una nota, con la conferma.
+     I marcatori non hanno pulsanti. */
   function tasti(v) {
     if (v.fascia) {
-      if (!vistaGrafico.disegnato().segnaposti.cancellabili) return [];
+      const { cancellabili } = vistaGrafico.disegnato().segnaposti;
       const nome = v.cancellata ? `il segnaposto delle ${v.ora}` : v.fascia.n;
-      const cambia = (comando) => segnaposto(comando, [v.fascia.da_ms, v.fascia.a_ms], "colonna-errore");
-      const tieni = azione("✓", "tieni", `Tieni ${nome}`, () => v.cancellata && cambia("ripristina"));
-      const togli = azione("✕", "cancella", `Cancella ${nome}`, () => v.cancellata || cambia("cancella"));
-      tieni.setAttribute("aria-pressed", String(!v.cancellata));
-      togli.setAttribute("aria-pressed", String(v.cancellata));
-      return [tieni, togli];
+      /* Il secondo clic di un doppio clic non disfa il primo. */
+      const cambia = (comando) => (evento) => evento.detail > 1
+        || segnaposto(comando, [v.fascia.da_ms, v.fascia.a_ms], "colonna-errore");
+      if (v.cancellata) {
+        if (!cancellabili) return [];
+        return [el("span", undefined, "voce-vuota"), azione(RECUPERA, "stato", `Recupera ${nome}`, cambia("ripristina"))];
+      }
+      const annota = elenco.guasto ? el("span", undefined, "voce-vuota")
+        : azione(MATITA, "annota", `Annota ${nome}`, () => scriviNota(v, () => {
+          apriModulo(undefined, v.fascia.da_ms);
+          orari(v.fascia.da_ms, v.fascia.a_ms, Math.max(v.fascia.a_ms, vistaGrafico.disegnato().a_ms));
+        }));
+      return cancellabili ? [annota, azione(CROCE, "stato", `Cancella ${nome}`, cambia("cancella"))] : [annota];
     }
     if (v.tipo !== "nota" || v.voce.id === null || elenco.guasto) return [];
     const { n } = v.voce;
-    return [azione("✕", "rimuovi", `Rimuovi ${n}`, (evento) => {
-      /* Il secondo clic di un doppio clic non rimuove la voce che prende il posto. */
-      if (evento.detail > 1) return;
-      const vicina = accanto(v);
-      chiedi(v.voce, () => passaA(vicina));
-    })];
+    return [
+      azione(MATITA, "modifica", `Modifica ${n}`, () => scriviNota(v, () => apriModulo(v.voce))),
+      azione(CROCE, "rimuovi", `Rimuovi ${n}`, (evento) => {
+        /* Il secondo clic di un doppio clic non rimuove la voce che prende il posto. */
+        if (evento.detail > 1) return;
+        const vicina = accanto(v);
+        chiedi(v.voce, () => passaA(vicina));
+      }),
+    ];
   }
 
   /* Fissa il punto sulla voce, senza cambiare la vista: l'elenco non cambia mentre lo si scorre.

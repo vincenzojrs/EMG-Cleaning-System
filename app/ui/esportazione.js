@@ -215,7 +215,7 @@
 
   function mostraSensore(sensore) {
     nomeSensore = sensore?.nome ?? "";
-    $("titolo-segnale").textContent = `${nomeSensore || "Segnale"} (mV, 100 Hz)`;
+    $("titolo-segnale").textContent = $("titolo-segnale").title = `${nomeSensore || "Segnale"} (mV, 100 Hz)`;
     $("sensori-usati").replaceChildren(...(sensore?.usati ?? []).map((nome) => {
       const scelta = el("option");
       scelta.value = nome;

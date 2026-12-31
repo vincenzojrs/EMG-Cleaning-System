@@ -258,22 +258,26 @@ fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
         "menu-altro",
         ">Altro<",
         "nota-aggiungi",
-        ">Annota<",
         "segnaposto-cancella",
     ] {
         assert!(!page.contains(part), "{part}");
     }
     let review = read("revisione.js");
     for part in [
-        "azione(\"\u{2713}\", \"tieni\", `Tieni ${nome}`",
-        "azione(\"\u{2715}\", \"cancella\", `Cancella ${nome}`",
-        "azione(\"\u{2715}\", \"rimuovi\", `Rimuovi ${n}`",
+        "const MATITA = \"\\u270E\\uFE0E\";",
+        "const CROCE = \"\\u2715\\uFE0E\";",
+        "const RECUPERA = \"\\u21BA\";",
+        "azione(MATITA, \"annota\", `Annota ${nome}`",
+        "azione(CROCE, \"stato\", `Cancella ${nome}`",
+        "azione(RECUPERA, \"stato\", `Recupera ${nome}`",
+        "azione(MATITA, \"modifica\", `Modifica ${n}`",
+        "azione(CROCE, \"rimuovi\", `Rimuovi ${n}`",
         "nodo.title = etichetta;",
     ] {
         assert!(review.contains(part), "{part}");
     }
     // Niente dettaglio a comparsa; "Modifica" resta nella tabella in basso.
-    for part in ["voce-scelta", "azione(\"Modifica\""] {
+    for part in ["voce-scelta", "azione(\"Modifica\"", "\"tieni\""] {
         assert!(!review.contains(part), "{part}");
     }
     assert!(review.contains("pulsante(\"Modifica\""));
@@ -301,9 +305,9 @@ fn a_point_out_of_view_is_still_picked_and_focus_is_not_lost() {
     let review = read("revisione.js");
     for part in [
         "punto < disegnato.da_ms || punto >= disegnato.a_ms",
-        // Visto nulla: un Esc che torna a `null` deve comunque togliere "Annota alle".
+        // Visto nulla: un Esc che torna a `null` deve comunque spegnere "Annota".
         "puntoVisto = undefined;",
-        "if (nascosto && document.activeElement === $(\"nota-alle\")) $(\"cons-riquadro\").focus",
+        "if (nascosto && document.activeElement === $(\"annota\")) $(\"cons-riquadro\").focus",
     ] {
         assert!(review.contains(part), "{part}");
     }
@@ -357,7 +361,7 @@ fn the_moving_average_controls_are_on_screen() {
 }
 
 /// Il navigatore comune a PolarPAP, in basso: la notte in piccolo al posto delle durate e
-/// della riga dello zoom. "Annota alle" sta nel pannello, il modulo della nota sopra.
+/// della riga dello zoom, senza "Annota alle". Il modulo della nota sta sopra.
 #[test]
 fn the_navigator_replaces_the_zoom_row() {
     let page = read("index.html");
@@ -379,12 +383,12 @@ fn the_navigator_replaces_the_zoom_row() {
     let charts = read("consultazione.js");
     for part in [
         "window.navigatore($(\"cons-navigatore\")",
-        "nav.annotate.id = \"nota-alle\";",
         "nav.watch([riquadro]);",
     ] {
         assert!(charts.contains(part), "{part}");
     }
     assert!(!charts.contains("storia"));
+    assert!(!charts.contains("nota-alle"));
     // "<" e ">" hanno tutti gli istanti, anche oltre le righe della tabella.
     assert!(read("revisione.js").contains("elenco?.istanti"));
 }
@@ -445,11 +449,20 @@ fn the_sensor_is_renamed_next_to_the_chart_title() {
         "list=\"sensori-usati\"",
         "<span class=\"unita\">(mV, 100 Hz)</span>",
         "id=\"sensore-annulla\"",
-        "Premi Invio per salvare - Nome originale: Segnale",
+        "title=\"Invio salva, Esc annulla - Nome originale: Segnale\"",
     ] {
         assert!(card.contains(part), "{part}");
     }
     assert!(!page.contains("campo-sensore"));
+    // Niente riga sotto il campo: entrando e uscendo dalla modifica nulla si sposta.
+    assert!(!page.contains("sensore-aiuto"));
+    let style = read("style.css");
+    for part in [
+        ".titolo-segnale, #sensore-modulo { display: flex; flex-basis: 100%; align-items: center; gap: var(--spazio-2); height: var(--spazio-8); min-width: 0; margin: 0; }",
+        ".segnale-comandi { display: flex; flex-basis: 100%;",
+    ] {
+        assert!(style.contains(part), "{part}");
+    }
     let script = read("esportazione.js");
     for part in [
         "evento.key !== \"Escape\"",
@@ -457,4 +470,21 @@ fn the_sensor_is_renamed_next_to_the_chart_title() {
     ] {
         assert!(script.contains(part), "{part}");
     }
+}
+
+/// "+ Annota", con il tasto A, accanto ai comandi della media: spento senza un punto fissato.
+#[test]
+fn the_annotate_button_sits_by_the_chart_with_its_key() {
+    let page = read("index.html");
+    let card = page.split("class=\"segnale-testa\"").nth(1).unwrap();
+    let card = card.split("id=\"cons-riquadro\"").next().unwrap();
+    for part in [
+        "id=\"annota\" aria-keyshortcuts=\"A\" disabled",
+        "> Annota <kbd",
+        "class=\"segnale-comandi\"",
+    ] {
+        assert!(card.contains(part), "{part}");
+    }
+    assert!(read("consultazione.js").contains("$(\"annota\").disabled ="));
+    assert!(read("gesti.js").contains("$(\"annota\").click()"));
 }

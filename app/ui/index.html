@@ -184,16 +184,18 @@
                 <button type="button" class="ap-btn matita" id="sensore-rinomina" aria-label="Rinomina il sensore" title="Rinomina il sensore" hidden>✎︎</button>
               </div>
               <form id="sensore-modulo" novalidate hidden>
-                <input type="text" id="sensore" maxlength="60" list="sensori-usati" autocomplete="off" aria-label="Nome del sensore" aria-describedby="sensore-aiuto">
+                <input type="text" id="sensore" maxlength="60" list="sensori-usati" autocomplete="off" aria-label="Nome del sensore" title="Invio salva, Esc annulla - Nome originale: Segnale">
                 <span class="unita">(mV, 100 Hz)</span>
                 <button type="submit" class="ap-btn sensore-salva" aria-label="Salva il nome del sensore" title="Salva">✓︎</button>
                 <button type="button" class="ap-btn sensore-tasto" id="sensore-annulla" aria-label="Annulla la rinomina" title="Annulla">✕︎</button>
                 <datalist id="sensori-usati"></datalist>
-                <p class="ap-nota" id="sensore-aiuto">Premi Invio per salvare - Nome originale: Segnale</p>
               </form>
-              <div class="media-comandi" role="group" aria-label="Media mobile">
-                <label id="media-ampiezza-box" class="media-ampiezza"><span>Ampiezza</span><input id="media-ampiezza" type="range" min="1" max="60" step="1" value="10"><output id="media-ampiezza-testo"></output></label>
-                <label class="ap-casella"><input id="media-attiva" type="checkbox">Media mobile</label>
+              <div class="segnale-comandi">
+                <button type="button" class="ap-btn" id="annota" aria-keyshortcuts="A" disabled title="Annota il punto fissato (tasto A)"><span aria-hidden="true">+</span> Annota <kbd aria-hidden="true">A</kbd></button>
+                <div class="media-comandi" role="group" aria-label="Media mobile">
+                  <label id="media-ampiezza-box" class="media-ampiezza"><span>Ampiezza</span><input id="media-ampiezza" type="range" min="1" max="60" step="1" value="10"><output id="media-ampiezza-testo"></output></label>
+                  <label class="ap-casella"><input id="media-attiva" type="checkbox">Media mobile</label>
+                </div>
               </div>
             </div>
             <div class="ap-errore" id="sensore-errore" role="alert" hidden></div>
