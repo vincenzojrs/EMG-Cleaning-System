@@ -143,7 +143,7 @@ main section#rev-note { position: sticky; bottom: 96px; z-index: 4; flex-directi
 #rev-note > * { pointer-events: auto; }
 #rev-note > .navigatore-nascosto { pointer-events: none; }
 /* Ciò che prende il focus non finisce sotto il navigatore. */
-html { scroll-padding-bottom: 200px; }
+html { scroll-padding-bottom: 190px; }
 /* In fondo alla pagina la barra non copre le ultime righe. */
 main:has(> #area-consultazione > #rev-note:not([hidden])) { padding-bottom: 96px; }
 main #rev-note > form { box-shadow: var(--ombra-finestra); }
