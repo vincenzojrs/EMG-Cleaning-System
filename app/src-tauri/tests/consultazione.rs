@@ -1853,3 +1853,20 @@ fn la_media_mobile_non_usa_i_difetti_e_non_attraversa_i_buchi() {
     assert_eq!(prima[0] as i64, INIZIO + 5_000);
     assert_eq!(prima[1], (50.0 * 1300.0 + 51.0 * 1500.0) / 101.0);
 }
+
+/// "Mostra nella cartella": il percorso è quello della sessione aperta, deciso in Rust.
+#[test]
+fn la_cartella_da_mostrare_e_quella_della_sessione_aperta() {
+    assert!(roma().cartella_sessione().is_err());
+    let prova = cartella_di_prova("cons_mostra");
+    let sessione = salva(&prova, "Europe/Rome", Origine::Mac, &la_notte());
+    let mut c = roma();
+    c.apri(&prova.join("sessioni"), &sessione).unwrap();
+    let cartella = prova.join("sessioni").join(&sessione);
+    assert_eq!(c.cartella_sessione().unwrap(), cartella);
+    std::fs::rename(&cartella, prova.join("spostata")).unwrap();
+    assert_eq!(
+        c.cartella_sessione().unwrap_err(),
+        "La cartella della sessione non c'è più."
+    );
+}

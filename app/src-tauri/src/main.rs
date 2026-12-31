@@ -9,7 +9,7 @@ use emgpap::esportazione::{Annullamenti, Scelte};
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
 use jiff::{tz::TimeZone, Timestamp};
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard};
 use tauri::ipc::Channel;
@@ -320,17 +320,29 @@ fn mostra_esportato(handle: AppHandle) -> Result<(), String> {
     let file = file
         .filter(|f| f.exists())
         .ok_or("Il file non c'è più nella cartella.")?;
+    mostra(&file)
+}
+
+/// Apre la cartella della sessione aperta: quale sia lo decide Rust.
+#[tauri::command(async)]
+fn mostra_sessione(handle: AppHandle) -> Result<(), String> {
+    let cartella = consultazione(&handle).cartella_sessione()?;
+    mostra(&cartella)
+}
+
+/// Nel gestore dei file, selezionato dove il sistema lo permette.
+fn mostra(percorso: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    let esito = Command::new("open").arg("-R").arg(&file).status();
+    let esito = Command::new("open").arg("-R").arg(percorso).status();
     #[cfg(windows)]
     let esito = {
         let mut scelto = std::ffi::OsString::from("/select,");
-        scelto.push(&file);
+        scelto.push(percorso);
         Command::new("explorer").arg(scelto).status()
     };
     #[cfg(not(any(target_os = "macos", windows)))]
     let esito = Command::new("xdg-open")
-        .arg(file.parent().unwrap_or(&file))
+        .arg(percorso.parent().unwrap_or(percorso))
         .status();
     esito
         .map(drop)
@@ -393,6 +405,7 @@ fn main() {
             esporta,
             annulla_esportazione,
             mostra_esportato,
+            mostra_sessione,
             cancella,
             ripristina
         ]);

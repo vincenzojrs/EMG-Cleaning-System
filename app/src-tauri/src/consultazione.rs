@@ -1284,6 +1284,14 @@ impl Consultazione {
         self.notte = None;
     }
 
+    /// La cartella della sessione aperta, da mostrare nel Finder.
+    pub fn cartella_sessione(&self) -> Result<PathBuf, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        Some(notte.cartella.clone())
+            .filter(|c| c.is_dir())
+            .ok_or_else(|| "La cartella della sessione non c'è più.".into())
+    }
+
     pub fn voci(&self) -> Result<Voci, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         Ok(notte.voci())
