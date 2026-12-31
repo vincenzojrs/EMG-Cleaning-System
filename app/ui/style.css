@@ -54,14 +54,14 @@ dialog.ap-conferma::backdrop { background: var(--velo); }
 .testata-notte .dati, #colonna-conta { font-size: 13px; }
 /* Il nome del sensore nel titolo del grafico. La conferma è verde in entrambi i temi. */
 :root { --conferma: #2E7D4F; }
-.titolo-segnale { display: flex; align-items: center; gap: var(--spazio-3); min-width: 0; }
-.titolo-segnale h2 { overflow-wrap: anywhere; }
-.matita, .sensore-tasto, .sensore-salva { width: var(--spazio-8); padding: 0; }
+/* Titolo e campo occupano la stessa riga alta uguale: rinominando nulla si sposta. */
+.titolo-segnale, #sensore-modulo { display: flex; flex-basis: 100%; align-items: center; gap: var(--spazio-2); height: var(--spazio-8); min-width: 0; margin: 0; }
+.titolo-segnale h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.matita { flex: none; width: var(--spazio-8); padding: 0; }
+.sensore-tasto, .sensore-salva { flex: none; width: 28px; height: 28px; min-height: 28px; padding: 0; font-size: 13px; }
 .sensore-salva, .sensore-salva:hover { background: var(--conferma); border-color: var(--conferma); color: var(--su-pieno); }
-#sensore-modulo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2); margin: 0; }
-#sensore { width: 240px; min-height: var(--spazio-8); padding: 0 var(--spazio-3); border: 1px solid var(--bordo-campo); border-radius: var(--raggio-scheda); background: var(--superficie); color: var(--testo); font: inherit; }
-#sensore-modulo .unita { font-weight: 600; }
-main #sensore-aiuto { flex-basis: 100%; }
+#sensore { flex: 0 1 260px; min-width: 0; height: var(--spazio-8); padding: 0 var(--spazio-3); border: 1px solid var(--bordo-campo); border-radius: var(--raggio-scheda); background: var(--superficie); color: var(--testo); font: inherit; }
+#sensore-modulo .unita { flex: none; font-weight: 600; white-space: nowrap; }
 /* I box richiudibili (Shift temporale e voci): titolo, riassunto e freccia a destra. */
 .richiudibile > summary { display: flex; align-items: center; gap: var(--spazio-3); list-style: none; }
 .richiudibile > summary::-webkit-details-marker { display: none; }
@@ -101,6 +101,9 @@ main #sensore-aiuto { flex-basis: 100%; }
 }
 /* La media mobile: comandi accanto al titolo, originale sottile e grigio sotto la curva blu. */
 .segnale-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-2) var(--spazio-4); align-self: stretch; }
+/* "Annota" e la media: sempre su una riga propria, così il titolo ha tutta la sua. */
+.segnale-comandi { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--spazio-2) var(--spazio-4); }
+#annota kbd { margin-left: var(--spazio-2); padding: 0 var(--spazio-2); border: 1px solid var(--bordo-comando); border-radius: var(--spazio-1); font: inherit; font-size: 11px; }
 .media-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-4); margin-left: auto; font-size: 13px; }
 .media-ampiezza { display: inline-flex; align-items: center; gap: var(--spazio-2); }
 .media-ampiezza input { width: 170px; accent-color: var(--accento); cursor: pointer; }
@@ -134,7 +137,7 @@ main #colonna-righe { flex: 1; min-height: 0; overflow-y: auto; margin: 0; paddi
 .voce-cancellata .voce-riga { text-decoration: line-through; color: var(--testo-secondario); }
 .voce-tasto { flex: none; width: 24px; height: 24px; min-height: 24px; padding: 0; font-size: 12px; }
 #colonna-righe li + li { margin-top: 4px; }
-.voce-tasto[aria-pressed="true"] { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); font-weight: 600; }
+.voce-vuota { flex: none; width: 24px; }
 .chart .segnetto-scelto { position: absolute; pointer-events: none; border: 2px solid var(--testo); border-radius: var(--spazio-1); }
 .chart .segnetto-tipo { z-index: 1; }
 /* In sovraimpressione in basso: il modulo della nota e, sotto, il navigatore. Lasciano

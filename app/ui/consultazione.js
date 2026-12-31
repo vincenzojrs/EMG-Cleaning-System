@@ -265,12 +265,13 @@ const vistaGrafico = {};
     view: ({ start, stop }) => vai(start, stop - start),
     /* Senza stringerlo nella vista disegnata: quella nuova può non essere ancora arrivata. */
     point: (ms) => fissa(ms, false),
-    annotate: () => vistaGrafico.apriNota(scelto),
   });
-  nav.annotate.id = "nota-alle";
+  $("annota").addEventListener("click", () => vistaGrafico.apriNota(scelto));
   nav.watch([riquadro]);
 
   function naviga() {
+    /* Anche dopo `chiama()`, che riaccende tutti i pulsanti. */
+    $("annota").disabled = scelto === null || !vistaGrafico.annotabile?.();
     if (!miniatura || !finestra) return nav.update(null);
     nav.update({
       night: { origin: notte[0], end: notte[1] },
@@ -279,7 +280,6 @@ const vistaGrafico = {};
       point: scelto,
       marks: vistaGrafico.istanti?.() ?? [],
       clock: (ms) => ora(ms, false),
-      annotate: scelto !== null && Boolean(vistaGrafico.annotabile?.()),
     });
   }
   vistaGrafico.naviga = naviga;

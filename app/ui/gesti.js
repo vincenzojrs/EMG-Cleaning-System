@@ -67,6 +67,9 @@
     if (evento.key === "Escape") {
       if (g.punto() !== null) g.libera();
       else g.notteIntera();
+    } else if (evento.key === "a" || evento.key === "A") {
+      /* Spento senza un punto fissato: allora non fa niente. */
+      $("annota").click();
     } else if (evento.key === "Enter" && sulGrafico) {
       if (!evento.repeat) g.invio();
     } else if (verso && evento.shiftKey) {
