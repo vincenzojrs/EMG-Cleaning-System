@@ -170,8 +170,9 @@ fn grafico(
     handle: AppHandle,
     finestra: Option<(i64, i64)>,
     colonne: usize,
+    media: Option<u32>,
 ) -> Result<Grafico, String> {
-    consultazione(&handle).grafico(finestra, colonne)
+    consultazione(&handle).grafico_con_media(finestra, colonne, media)
 }
 
 #[tauri::command(async)]
@@ -282,11 +283,12 @@ fn scegli_cartella_esportazione(handle: AppHandle) -> Result<Finestra, String> {
 fn esporta(
     handle: AppHandle,
     eventi: bool,
+    media: Option<u32>,
     numero: u64,
     avanzamento: Channel<u8>,
 ) -> Result<Option<String>, String> {
     let (cartella, _) = destinazione(&handle)?;
-    let scelte = Scelte { eventi };
+    let scelte = Scelte { eventi, media };
     // La notte si libera subito: scrivendo non si tiene ferma.
     let pacchetto = consultazione(&handle).pacchetto(scelte)?;
     let mut mostrato = None;

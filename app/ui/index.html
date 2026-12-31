@@ -193,11 +193,18 @@
 
         <div class="grafici-fianco">
           <div class="ap-scheda">
-            <h2 class="ap-sezione">Segnale (mV, 100 Hz)</h2>
+            <div class="segnale-testa">
+              <h2 class="ap-sezione">Segnale (mV, 100 Hz)</h2>
+              <div class="media-comandi" role="group" aria-label="Media mobile">
+                <label id="media-ampiezza-box" class="media-ampiezza"><span>Ampiezza</span><input id="media-ampiezza" type="range" min="1" max="60" step="1" value="10"><output id="media-ampiezza-testo"></output></label>
+                <label class="ap-casella"><input id="media-attiva" type="checkbox">Media mobile</label>
+              </div>
+            </div>
             <div class="chart" id="cons-riquadro" tabindex="0" role="group" aria-label="Grafico del segnale: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
               <canvas id="cons-grafico" role="img"></canvas>
             </div>
             <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
+            <p class="ap-nota media-legenda" id="media-legenda"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></p>
             <p class="ap-nota" id="legenda"></p>
           </div>
           <section class="ap-scheda colonna-voci" aria-labelledby="colonna-titolo">
@@ -283,6 +290,10 @@
         <label class="scelta-esporta">
           <input type="checkbox" id="esporta-eventi" checked>
           <span><strong>Attività, marcatori, note e difetti</strong><span class="ap-nota" id="esporta-voci"></span></span>
+        </label>
+        <label class="scelta-esporta">
+          <input type="checkbox" id="esporta-media">
+          <span><strong>Medie mobili</strong><span class="ap-nota" id="esporta-media-testo"></span></span>
         </label>
       </div>
       <p class="ap-errore" id="esporta-senza-eventi" role="alert" hidden></p>

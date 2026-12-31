@@ -1777,3 +1777,56 @@ fn otto_ore_con_tanti_segnaposti() {
     assert!(tempo.as_millis() < 100, "{tempo:?}");
     fs::remove_dir_all(prova).unwrap();
 }
+
+// Media mobile.
+
+/// Trenta secondi: 1300 mV, da 5 s 1500, saturo (0 mV) da 7 s a 7,1 s, un buco da 9 s a
+/// 9,5 s e dopo 1700.
+fn per_la_media() -> String {
+    let riga_di = |i: u32| {
+        let mv = match i {
+            0..500 => 1300,
+            700..710 => 0,
+            500..900 => 1500,
+            _ => 1700,
+        };
+        riga(i, mv)
+    };
+    intestazione(0, 1) + &(0..900).chain(950..3000).map(riga_di).collect::<String>()
+}
+
+#[test]
+fn la_media_mobile_non_usa_i_difetti_e_non_attraversa_i_buchi() {
+    let gruppi = [un_file("EMG000.CSV", per_la_media(), INIZIO)];
+    let c = aperta("media_mobile", &gruppi);
+    let vista = attorno(INIZIO + 5_000, SECONDI);
+    assert!(c.grafico(vista, 1000).unwrap().media.is_none());
+
+    let media = c.grafico_con_media(vista, 1000, Some(1)).unwrap().media;
+    let media = media.unwrap();
+    // Tre tratti: si ferma nel difetto e nel buco.
+    let estremi: Vec<(i64, i64)> = media
+        .iter()
+        .map(|t| (t[0][0] as i64 - INIZIO, t.last().unwrap()[0] as i64 - INIZIO))
+        .collect();
+    assert_eq!(estremi, [(0, 6990), (7100, 8990), (9500, 9990)]);
+    let alle = |ms: i64| {
+        let p = media.iter().flatten().find(|p| p[0] as i64 == INIZIO + ms);
+        p.unwrap()[1]
+    };
+    // Mezzo secondo per lato: 51 campioni a 1300 e 50 a 1500.
+    assert_eq!(alle(4990), (51.0 * 1300.0 + 50.0 * 1500.0) / 101.0);
+    // Accanto al difetto e al buco contano solo i campioni buoni del proprio tratto.
+    assert_eq!(alle(6990), 1500.0);
+    assert_eq!(alle(7100), 1500.0);
+    assert_eq!(alle(8990), 1500.0);
+    assert_eq!(alle(9500), 1700.0);
+
+    // Al bordo della vista entrano anche i campioni appena fuori.
+    let dopo = c
+        .grafico_con_media(attorno(INIZIO + 10_000, SECONDI), 1000, Some(1))
+        .unwrap();
+    let prima = dopo.media.unwrap()[0][0];
+    assert_eq!(prima[0] as i64, INIZIO + 5_000);
+    assert_eq!(prima[1], (50.0 * 1300.0 + 51.0 * 1500.0) / 101.0);
+}

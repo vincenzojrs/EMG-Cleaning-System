@@ -124,9 +124,10 @@ fn the_typed_activity_markers_are_on_screen_and_the_pad_is_gone() {
     ] {
         assert!(page.contains(part), "{part}");
     }
-    for part in ["pad.js", "id=\"pad", "type=\"range\""] {
+    for part in ["pad.js", "id=\"pad"] {
         assert!(!page.contains(part), "{part}");
     }
+    assert_eq!(page.matches("type=\"range\"").count(), 1);
     let pad = format!("{}/../ui/pad.js", env!("CARGO_MANIFEST_DIR"));
     assert!(!std::path::Path::new(&pad).exists());
     assert!(read("revisione.js").contains("elenco?.riepilogo"));
@@ -314,4 +315,22 @@ fn summary_texts_and_the_shift_box_are_like_polarpap() {
     ] {
         assert!(shift.contains(part), "{part}");
     }
+}
+
+/// Media mobile come in PolarPAP, da 1 a 60 s con partenza a 10: curva blu dei segnaposti,
+/// originale grigio sotto, e la casella nella finestra "Esporta".
+#[test]
+fn the_moving_average_controls_are_on_screen() {
+    let page = read("index.html");
+    for part in [
+        "id=\"media-attiva\" type=\"checkbox\"",
+        "id=\"media-ampiezza\" type=\"range\" min=\"1\" max=\"60\" step=\"1\" value=\"10\"",
+        "id=\"esporta-media\"",
+        ">Medie mobili<",
+    ] {
+        assert!(page.contains(part), "{part}");
+    }
+    let script = read("consultazione.js");
+    assert!(script.contains("colore(\"--accento-medio\")"));
+    assert!(script.contains("curve(grafico.media, colore(\"--accento-pieno\"), 2.5)"));
 }

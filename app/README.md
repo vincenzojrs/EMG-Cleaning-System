@@ -49,6 +49,10 @@ L'app si apre sull'elenco delle sessioni. "Importa file EMG..." (nell'elenco e n
 
 Aprire e guardare una notte non scrive nulla.
 
+## Media mobile
+
+Sopra il grafico: la casella "Media mobile" (spenta all'apertura) e l'ampiezza da 1 a 60 secondi, partendo da 10. È la media dei mV in una finestra centrata, calcolata in Rust sui soli campioni buoni: non attraversa i buchi e si ferma sui difetti. La curva è blu come i segnaposti; l'originale passa in grigio chiaro sotto.
+
 ## Zoom, cursore e durate
 
 Gesti e tasti del grafico sono quelli di PolarPAP e Sleep Guardian.
@@ -158,12 +162,13 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 
 ## Esportazione per Sleep Guardian
 
-"Esporta", nel riquadro del titolo, scrive un solo file ZIP nel formato di scambio dei sensori di Sleep Guardian (ADR 0004). Nella finestra si sceglie che cosa aggiungere al segnale originale (attività, marcatori, note e difetti), si vedono conteggi, shift, nome del file e cartella (`Documenti/SleepGuardian`; "Cambia..." vale fino alla chiusura dell'app). La scrittura ha un avanzamento e si annulla; alla fine "Mostra nella cartella".
+"Esporta", nel riquadro del titolo, scrive un solo file ZIP nel formato di scambio dei sensori di Sleep Guardian (ADR 0004). Nella finestra si sceglie che cosa aggiungere al segnale originale (attività, marcatori, note e difetti; le medie mobili, se accese sul grafico), si vedono conteggi, shift, nome del file e cartella (`Documenti/SleepGuardian`; "Cambia..." vale fino alla chiusura dell'app). La scrittura ha un avanzamento e si annulla; alla fine "Mostra nella cartella".
 
 | Nel pacchetto | Contenuto |
 |---|---|
 | `manifest.json` | `format` `sleep-guardian-sensor`, `version` 1, `id` (il nome della cartella di sessione: reimportando, la registrazione si aggiorna), `source` EMGPAP e versione, `time_zone`, `applied_shift_ns`, canali ed eventi con impronte SHA-256 |
 | `originale_NNN.bin` | Canale `originale`: `int16` little-endian, mV, 100 Hz, tutti i campioni, senza `valid_range` |
+| `media_NNN.bin` | A scelta ("Medie mobili"): secondo canale `media`, `float32` little-endian, mV, 100 Hz, con l'ampiezza del grafico. Nei difetti non ha campioni: un file per ogni tratto buono |
 | `events.csv` | A scelta: `start_unix_ns,type,end_unix_ns,value`, con i segnaposti non cancellati (`type` è `punta`, `breve` o `lunga`, `value` come "3.4 s; +38 mV; forza 60"), `marcatore`, `nota` e `difetto` (compreso "Wi-Fi acceso"). Il tipo sta in `type` perché Sleep Guardian mostra il tipo e la durata, non il testo |
 
 - Un file per tratto. Un tratto nuovo a ogni buco (pausa oltre 15 ms, accensione, campioni persi) e a ogni ritardo di oltre 15 ms rispetto a `inizio + i * 10 ms`; un anticipo (il recupero dopo un ritardo, un orologio veloce) non ne apre.

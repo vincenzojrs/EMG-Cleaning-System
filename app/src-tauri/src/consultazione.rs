@@ -90,6 +90,8 @@ pub struct Grafico {
     pub riposo: Vec<Vec<[f64; 3]>>,
     /// Perché non c'è il riposo in tutta la notte.
     pub senza_riposo: Option<&'static str>,
+    /// La media mobile chiesta, come `tratti` con minimo e massimo per colonna.
+    pub media: Option<Vec<Vec<[f64; 3]>>>,
 }
 
 /// Una fascia di attività sul grafico.
@@ -396,6 +398,42 @@ fn curva(
         prima = Some((qui, gruppo));
     }
     tratti
+}
+
+/// Per ogni punto la media di quelli a non più di `mezza` ms. Conta solo i campioni buoni e
+/// non attraversa un buco né un difetto: un campione difettoso non ha media.
+fn medie(punti: &[Punto], buoni: &[bool], mezza: i64) -> Vec<Option<f64>> {
+    let mut medie = vec![None; punti.len()];
+    let mut i = 0;
+    while i < punti.len() {
+        if !buoni[i] {
+            i += 1;
+            continue;
+        }
+        // Il tratto di campioni buoni e senza buchi che comincia in `i`.
+        let fine = (i + 1..punti.len())
+            .find(|&j| !buoni[j] || punti[j].tratto != punti[i].tratto)
+            .unwrap_or(punti.len());
+        let (mut basso, mut alto, mut somma) = (i, i, 0_i64);
+        for j in i..fine {
+            while alto < fine && punti[alto].ms - punti[j].ms <= mezza {
+                somma += i64::from(punti[alto].mv);
+                alto += 1;
+            }
+            while punti[j].ms - punti[basso].ms > mezza {
+                somma -= i64::from(punti[basso].mv);
+                basso += 1;
+            }
+            medie[j] = Some(somma as f64 / (alto - basso) as f64);
+        }
+        i = fine;
+    }
+    medie
+}
+
+/// Metà della finestra della media, in ms: da 1 a 60 s.
+fn mezza(secondi: u32) -> i64 {
+    i64::from(secondi.clamp(1, 60)) * 500
 }
 
 /// Da tre a sei valori tondi attorno a ciò che si vede.
@@ -1378,6 +1416,9 @@ impl Consultazione {
         let fuso = notte.fuso_esportato()?;
         let contenuto = Contenuto {
             eventi: scelte.eventi.then(|| notte.eventi()).transpose()?,
+            media: scelte
+                .media
+                .map(|s| (s, medie(&notte.punti, &notte.buoni, mezza(s)))),
             id: &id.to_string_lossy(),
             fuso: &fuso,
             punti: &notte.punti,
@@ -1386,9 +1427,52 @@ impl Consultazione {
         esportazione::pacchetto(contenuto, notte.nome_pacchetto(scarto_ns))
     }
 
+    /// La curva della media mobile dei punti `[primo, dopo)`, della finestra `da..a`.
+    #[allow(clippy::too_many_arguments)]
+    fn curva_media(
+        notte: &Notte,
+        primo: usize,
+        dopo: usize,
+        da: i64,
+        a: i64,
+        colonne: i64,
+        secondi: u32,
+    ) -> Vec<Vec<[f64; 3]>> {
+        let mezza = mezza(secondi);
+        // Contano anche i campioni appena fuori dalla vista.
+        let largo = notte.punti.partition_point(|p| p.ms < da - mezza);
+        let oltre = notte.punti.partition_point(|p| p.ms < a + mezza);
+        let medie = medie(
+            &notte.punti[largo..oltre],
+            &notte.buoni[largo..oltre],
+            mezza,
+        );
+        // Cresce a ogni campione senza media: sommato al tratto spezza la linea.
+        let mut vuoti = 0;
+        let valori = notte.punti[primo..dopo].iter().zip(&medie[primo - largo..]);
+        let valori = valori.filter_map(|(p, m)| match m {
+            Some(m) => Some((p.ms, p.tratto + vuoti, *m)),
+            None => {
+                vuoti += 1;
+                None
+            }
+        });
+        curva(valori, da, a, colonne)
+    }
+
     /// `finestra` sono gli estremi chiesti, in qualsiasi ordine (`None`: la notte intera).
     /// Ciò che si disegna resta dentro la notte e dura almeno 10 secondi.
     pub fn grafico(&self, finestra: Option<(i64, i64)>, colonne: usize) -> Result<Grafico, String> {
+        self.grafico_con_media(finestra, colonne, None)
+    }
+
+    /// Come [`Self::grafico`], con la media mobile di `media` secondi.
+    pub fn grafico_con_media(
+        &self,
+        finestra: Option<(i64, i64)>,
+        colonne: usize,
+        media: Option<u32>,
+    ) -> Result<Grafico, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         let (inizio, fine) = (notte.da_ms, notte.a_ms);
         let tutta = fine - inizio;
@@ -1462,6 +1546,7 @@ impl Consultazione {
             segnaposti: notte.segnaposti(da, a),
             riposo,
             senza_riposo: notte.senza_riposo.then_some(SENZA_RIPOSO),
+            media: media.map(|s| Self::curva_media(notte, primo, dopo, da, a, colonne, s)),
         })
     }
 }

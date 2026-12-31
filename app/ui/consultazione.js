@@ -170,6 +170,20 @@ const vistaGrafico = {};
     if (await chiama(comando, argomenti)) mostraGrafico();
   }
 
+  /* I secondi della media accesa, o `null`. */
+  const media = () => ($("media-attiva").checked ? Number($("media-ampiezza").value) : null);
+  vistaGrafico.media = media;
+
+  /* Cursore e legenda tengono il loro posto anche a media spenta: nulla si sposta. */
+  function disegnaMedia() {
+    const testo = `${$("media-ampiezza").value} s`;
+    $("media-ampiezza").setAttribute("aria-valuetext", testo);
+    $("media-ampiezza-testo").textContent = testo;
+    for (const id of ["media-ampiezza-box", "media-legenda"]) {
+      $(id).style.visibility = $("media-attiva").checked ? "visible" : "hidden";
+    }
+  }
+
   function colonne() {
     const larghezza = Math.round(tela.clientWidth - SINISTRA - DESTRA);
     return larghezza > 0 ? larghezza : 800;
@@ -193,7 +207,7 @@ const vistaGrafico = {};
       larghezzaDisegnata = tela.clientWidth;
       let nuovo;
       try {
-        nuovo = await invoke("grafico", { finestra: chiesta.finestra, colonne: colonne() });
+        nuovo = await invoke("grafico", { finestra: chiesta.finestra, colonne: colonne(), media: media() });
       } catch (e) {
         if (mia !== richiesta || daRifare) continue;
         /* Resta la vista di prima. */
@@ -413,22 +427,27 @@ const vistaGrafico = {};
     g.beginPath();
     g.rect(SINISTRA, ALTO, largo, ALTEZZA);
     g.clip();
-    g.strokeStyle = g.fillStyle = css.color;
-    g.lineWidth = 1.2;
     g.lineJoin = "round";
-    for (const tratto of tratti) {
-      g.beginPath();
-      tratto.forEach(([ms, minimo, massimo], i) => {
-        if (i === 0) g.moveTo(x(ms), y(minimo));
-        else g.lineTo(x(ms), y(minimo));
-        if (massimo !== minimo) g.lineTo(x(ms), y(massimo));
-      });
-      g.stroke();
-      /* Un punto isolato non ha una linea: si disegna un quadratino. */
-      if (tratto.length === 1) {
-        for (const v of [tratto[0][1], tratto[0][2]]) g.fillRect(x(tratto[0][0]) - 1.5, y(v) - 1.5, 3, 3);
+    const curve = (tratti, tinta, spessore) => {
+      g.strokeStyle = g.fillStyle = tinta;
+      g.lineWidth = spessore;
+      for (const tratto of tratti) {
+        g.beginPath();
+        tratto.forEach(([ms, minimo, massimo], i) => {
+          if (i === 0) g.moveTo(x(ms), y(minimo));
+          else g.lineTo(x(ms), y(minimo));
+          if (massimo !== minimo) g.lineTo(x(ms), y(massimo));
+        });
+        g.stroke();
+        /* Un punto isolato non ha una linea: si disegna un quadratino. */
+        if (tratto.length === 1) {
+          for (const v of [tratto[0][1], tratto[0][2]]) g.fillRect(x(tratto[0][0]) - 1.5, y(v) - 1.5, 3, 3);
+        }
       }
-    }
+    };
+    /* Con la media l'originale passa in grigio chiaro, sotto la curva blu. */
+    curve(tratti, grafico.media ? colore("--accento-medio") : css.color, grafico.media ? 1 : 1.2);
+    if (grafico.media) curve(grafico.media, colore("--accento-pieno"), 2.5);
 
     /* Il riposo, tratteggiato, e sopra la soglia dei segnaposti. Si interrompono dove il riposo manca. */
     for (const [piu, nome, tratteggio] of [[0, "--testo", [6, 4]], [soglia, "--accento", []]]) {
@@ -748,6 +767,14 @@ const vistaGrafico = {};
     else if (detail === "chiudi_sessione") aggiornaElenco(true);
     else if (detail === "cambia_cartella" || detail === "stato") aggiornaElenco(false);
   });
+
+  for (const [id, evento] of [["media-attiva", "change"], ["media-ampiezza", "input"]]) {
+    $(id).addEventListener(evento, () => {
+      disegnaMedia();
+      if (grafico) carica();
+    });
+  }
+  disegnaMedia();
 
   /* Nuovo disegno quando cambia la larghezza (anche al ritorno sulla vista) o il tema. */
   new ResizeObserver(() => {
