@@ -284,6 +284,15 @@ const vistaGrafico = {};
   }
   vistaGrafico.naviga = naviga;
 
+  /* Dove sta a schermo il tratto `[da, a]` (`a` assente: un istante), per la finestrella. */
+  vistaGrafico.dove = (da, a) => {
+    if (!grafico) return null;
+    const sinistra = tela.getBoundingClientRect().left + SINISTRA;
+    const x = (ms) => sinistra
+      + Math.max(0, Math.min(1, (ms - grafico.da_ms) / (grafico.a_ms - grafico.da_ms))) * largo(tela);
+    return { left: x(da), right: x(a ?? da), top: tela.getBoundingClientRect().top + ALTO };
+  };
+
   const durata = () => grafico.a_ms - grafico.da_ms;
   const mezzo = () => grafico.da_ms + Math.floor((grafico.a_ms - grafico.da_ms) / 2);
   const visibile = (ms) => ms !== null && ms >= grafico.da_ms && ms < grafico.a_ms;
@@ -350,6 +359,7 @@ const vistaGrafico = {};
     vicino = null;
     dipingi();
     vistaGrafico.disegnata?.();
+    vistaGrafico.colloca?.();
     /* Un pulsante appena spento perde il fuoco: passa al grafico. */
     if (attivo?.disabled && document.activeElement === document.body) riquadro.focus();
   }

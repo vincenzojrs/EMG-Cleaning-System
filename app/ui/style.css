@@ -44,7 +44,6 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 .solo-lettori { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .scorre .testo-nota { display: block; min-width: 160px; white-space: normal; overflow-wrap: anywhere; }
 .scorre .ap-tabella .ap-comandi { flex-wrap: nowrap; }
-#campo-testo { flex: 1 1 240px; }
 dialog.ap-conferma:not([open]) { display: none; }
 dialog.ap-conferma { color: var(--testo); }
 dialog.ap-conferma::backdrop { background: var(--velo); }
@@ -103,6 +102,7 @@ dialog.ap-conferma::backdrop { background: var(--velo); }
 .segnale-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-2) var(--spazio-4); align-self: stretch; }
 /* "Annota" e la media: sempre su una riga propria, così il titolo ha tutta la sua. */
 .segnale-comandi { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--spazio-2) var(--spazio-4); }
+.segnale-comandi .media-comandi { margin-left: 0; }
 #annota kbd { margin-left: var(--spazio-2); padding: 0 var(--spazio-2); border: 1px solid var(--bordo-comando); border-radius: var(--spazio-1); font: inherit; font-size: 11px; }
 .media-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-4); margin-left: auto; font-size: 13px; }
 .media-ampiezza { display: inline-flex; align-items: center; gap: var(--spazio-2); }
@@ -140,8 +140,8 @@ main #colonna-righe { flex: 1; min-height: 0; overflow-y: auto; margin: 0; paddi
 .voce-vuota { flex: none; width: 24px; }
 .chart .segnetto-scelto { position: absolute; pointer-events: none; border: 2px solid var(--testo); border-radius: var(--spazio-1); }
 .chart .segnetto-tipo { z-index: 1; }
-/* In sovraimpressione in basso: il modulo della nota e, sotto, il navigatore. Lasciano
-   passare i clic ai lati e dove il navigatore è nascosto. */
+/* In sovraimpressione in basso il navigatore, con sopra un errore fuori dalla finestrella.
+   Lascia passare i clic ai lati e dove è nascosto. */
 main section#rev-note { position: sticky; bottom: 96px; z-index: 4; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); pointer-events: none; }
 #rev-note > * { pointer-events: auto; }
 #rev-note > .navigatore-nascosto { pointer-events: none; }
@@ -149,6 +149,5 @@ main section#rev-note { position: sticky; bottom: 96px; z-index: 4; flex-directi
 html { scroll-padding-bottom: 190px; }
 /* In fondo alla pagina la barra non copre le ultime righe. */
 main:has(> #area-consultazione > #rev-note:not([hidden])) { padding-bottom: 96px; }
-main #rev-note > form { box-shadow: var(--ombra-finestra); }
-/* Il modulo resta basso: i campi stanno su una riga quando c'è posto. */
-#nota-modulo > .ap-comandi { align-self: stretch; }
+/* La finestrella della nota (annota.js) sta sopra la pagina: il suo posto non pesa. */
+#finestrella { display: contents; }

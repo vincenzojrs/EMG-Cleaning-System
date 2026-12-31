@@ -63,7 +63,7 @@ fn no_hand_written_colours_and_no_network() {
         assert_eq!(forbidden(&text), None, "{name}");
     }
     assert_eq!(read("style.css").matches(CONFERMA).count(), 1);
-    for name in ["navigatore.js", "navigatore.css"] {
+    for name in ["navigatore.js", "navigatore.css", "annota.js", "annota.css"] {
         // `color("--...")` è la sua funzione che legge un token, non il colore CSS `color()`.
         let text = without_comments(&read(name)).replace("color(\"--", "token(\"--");
         assert_eq!(forbidden(&text), None, "{name}");
@@ -80,6 +80,7 @@ fn no_html_built_from_text() {
         "revisione.js",
         "esportazione.js",
         "navigatore.js",
+        "annota.js",
     ] {
         let script = read(name);
         for part in [
@@ -368,8 +369,7 @@ fn the_navigator_replaces_the_zoom_row() {
     let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
     assert!(page.contains("href=\"navigatore.css\""));
     assert!(at("navigatore.js") < at("consultazione.js"));
-    assert!(at("id=\"rev-note\"") < at("id=\"nota-modulo\""));
-    assert!(at("id=\"nota-modulo\"") < at("id=\"cons-navigatore\""));
+    assert!(at("id=\"rev-note\"") < at("id=\"cons-navigatore\""));
     for part in [
         "data-durata",
         "cons-zoom",
@@ -487,4 +487,28 @@ fn the_annotate_button_sits_by_the_chart_with_its_key() {
     }
     assert!(read("consultazione.js").contains("$(\"annota\").disabled ="));
     assert!(read("gesti.js").contains("$(\"annota\").click()"));
+}
+
+/// La nota si scrive nella finestrella accanto al cursore, comune a PolarPAP: niente più
+/// modulo in fondo alla pagina.
+#[test]
+fn notes_are_written_in_the_window_next_to_the_cursor() {
+    let page = read("index.html");
+    assert!(page.contains("href=\"annota.css\""));
+    let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(at("annota.js") < at("revisione.js"));
+    assert!(page.contains("id=\"finestrella\""));
+    assert!(page.contains("id=\"bozza-conferma\""));
+    assert!(!page.contains("nota-modulo"));
+    let review = read("revisione.js");
+    for part in [
+        "window.annota($(\"finestrella\")",
+        "[\"Artefatto\", \"Picco\", \"Nota\", \"Sveglia\"]",
+        "testo.maxLength = 200;",
+        "finestra.twice(",
+        "finestra.dirty()",
+    ] {
+        assert!(review.contains(part), "{part}");
+    }
+    assert!(read("consultazione.js").contains("vistaGrafico.dove ="));
 }
