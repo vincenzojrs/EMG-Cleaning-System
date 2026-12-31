@@ -568,11 +568,11 @@ fn lo_scarto_dice_il_nuovo_inizio_e_la_nuova_fine() {
     );
     assert_eq!(
         c.salva_scarto(86_401).unwrap_err(),
-        "Lo shift è al massimo di 24 ore."
+        "Lo shift temporale è al massimo di 24 ore."
     );
     assert_eq!(
         c.salva_scarto(-86_401).unwrap_err(),
-        "Lo shift è al massimo di 24 ore."
+        "Lo shift temporale è al massimo di 24 ore."
     );
     c.salva_scarto(-86_400).unwrap();
 }

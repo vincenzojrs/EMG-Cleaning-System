@@ -1,6 +1,6 @@
 "use strict";
 
-/* La finestra "Esporta", il box "Shift" e il campo "Sensore". Conteggi, nomi, ore e limiti li dà Rust. */
+/* La finestra "Esporta", il box "Shift temporale" e il nome del sensore. Conteggi, nomi, ore e limiti li dà Rust. */
 
 (() => {
   const finestra = $("esporta");
@@ -49,7 +49,7 @@
     avviso("esporta-blocco", letto.blocco);
     $("esporta-voci").textContent = letto.voci;
     $("esporta-orari").textContent =
-      letto.scarto === "Nessuno" ? "Nessuno shift." : `Shift di ${letto.scarto}: si applica a tutto il pacchetto.`;
+      letto.scarto === "Nessuno" ? "Nessuno shift temporale." : `Shift temporale di ${letto.scarto}: si applica a tutto il pacchetto.`;
     $("esporta-nome").textContent = letto.nome;
     $("esporta-cartella").textContent = letto.cartella;
     comandi();
@@ -76,7 +76,7 @@
       "Segnale originale, EMG in mV",
       media && `Media mobile di ${media} s, secondo canale`,
       eventi && letto.voci,
-      `Shift: ${letto.scarto}`,
+      `Shift temporale: ${letto.scarto}`,
     ].filter(Boolean);
     const avanza = (percento) => {
       $("esporta-barra").value = percento;
@@ -205,15 +205,25 @@
     });
   }
 
+  /* Il nome del sensore sta nel titolo del grafico; la matita lo trasforma in un campo. */
+  let nomeSensore = "";
+
+  function chiudiRinomina() {
+    $("sensore-modulo").hidden = true;
+    $("titolo-segnale-riga").hidden = false;
+  }
+
   function mostraSensore(sensore) {
-    $("sensore").value = sensore?.nome ?? "";
+    nomeSensore = sensore?.nome ?? "";
+    $("titolo-segnale").textContent = `${nomeSensore || "Segnale"} (mV, 100 Hz)`;
     $("sensori-usati").replaceChildren(...(sensore?.usati ?? []).map((nome) => {
       const scelta = el("option");
       scelta.value = nome;
       return scelta;
     }));
     avviso("sensore-errore", sensore?.guasto);
-    $("sensore").readOnly = !sensore || Boolean(sensore.guasto);
+    /* Nascosta, non spenta: `chiama()` riaccende i pulsanti. */
+    $("sensore-rinomina").hidden = !sensore || Boolean(sensore.guasto);
   }
 
   async function leggiSensore() {
@@ -224,6 +234,12 @@
     } catch (e) {
       if (mia === sessione) mostraErrore(String(e));
     }
+  }
+
+  function annullaRinomina() {
+    chiudiRinomina();
+    avviso("sensore-errore", null);
+    $("sensore-rinomina").focus();
   }
 
   function salvaSensore() {
@@ -238,11 +254,30 @@
         if (mia === sessione) avviso("sensore-errore", String(e));
         return;
       }
-      if (mia === sessione) await leggiSensore();
+      if (mia !== sessione) return;
+      await leggiSensore();
+      chiudiRinomina();
+      $("sensore-rinomina").focus();
     });
   }
 
-  $("sensore").addEventListener("change", salvaSensore);
+  $("sensore-rinomina").addEventListener("click", () => {
+    $("sensore").value = nomeSensore;
+    $("titolo-segnale-riga").hidden = true;
+    $("sensore-modulo").hidden = false;
+    $("sensore").select();
+  });
+  $("sensore-modulo").addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    salvaSensore();
+  });
+  $("sensore-annulla").addEventListener("click", annullaRinomina);
+  $("sensore-modulo").addEventListener("keydown", (evento) => {
+    if (evento.key !== "Escape") return;
+    /* Fermato qui: per il grafico Esc libererebbe il punto. */
+    evento.preventDefault();
+    annullaRinomina();
+  });
   document.addEventListener("notte", leggiSensore);
 
   for (const id of ["shift-verso", ...CAMPI]) $(id).addEventListener("change", salvaShift);
@@ -253,6 +288,7 @@
     if (finestra.open) finestra.close();
     mostraShift(null);
     avviso("shift-errore", null);
+    chiudiRinomina();
     mostraSensore(null);
   });
 })();

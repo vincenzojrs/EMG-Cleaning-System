@@ -52,11 +52,11 @@ Aprire e guardare una notte non scrive nulla.
 
 ## Sensore
 
-Nel riquadro del titolo, "Sensore" è un nome a testo libero (una riga, al massimo 60 caratteri), con i nomi già usati nella cartella di lavoro come suggerimento. Diventa il nome del canale in Sleep Guardian (vuoto resta "EMG massetere") e parte del nome dello ZIP. Uso consigliato con più sensori: un logger con la sua SD per sensore, etichettati uguali, e una scheda importata alla volta.
+La matita accanto al titolo del grafico, "Segnale (mV, 100 Hz)", rinomina il sensore: testo libero (una riga, al massimo 60 caratteri), con i nomi già usati nella cartella di lavoro come suggerimento; le unità restano fuori dal campo. Invio o la spunta salvano, Esc o la croce annullano. Il titolo diventa "<nome> (mV, 100 Hz)". Diventa il nome del canale in Sleep Guardian (vuoto resta "EMG massetere") e parte del nome dello ZIP. Uso consigliato con più sensori: un logger con la sua SD per sensore, etichettati uguali, e una scheda importata alla volta.
 
 ## Media mobile
 
-Sopra il grafico: la casella "Media mobile" (spenta all'apertura) e l'ampiezza da 1 a 60 secondi, partendo da 10. È la media dei mV in una finestra centrata, calcolata in Rust sui soli campioni buoni: non attraversa i buchi e si ferma sui difetti. La curva è blu come i segnaposti; l'originale passa in grigio chiaro sotto.
+Sopra il grafico: la casella "Media mobile" (spenta all'apertura) e l'ampiezza da 1 a 60 secondi, partendo da 10. È la media dei mV in una finestra centrata, calcolata in Rust sui soli campioni buoni: non attraversa i buchi e si ferma sui difetti. La curva è nel blu dell'app (`--accento`); l'originale passa in grigio chiaro sotto.
 
 ## Zoom e cursore
 
@@ -92,9 +92,9 @@ La disposizione è quella comune con PolarPAP. Dall'alto:
 1. "Torna all'elenco" e il riquadro del titolo: titolo, "Esporta" e, in piccolo, numero dei difetti, ora di inizio e sua origine, fuso, file originali e cartella. Se le note non si leggono, lo dice lì.
 2. Avvisi, solo se c'è un problema (cancellati non leggibili, nessun riposo).
 3. Tre box: Durata, Segnaposti (in tutto e per tipo) e Segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra).
-4. "Shift", chiuso all'apertura, con il valore e la freccia a destra. Da aperto, gli orari di inizio e fine "Originale" e "Con lo scarto".
+4. "Shift temporale", chiuso all'apertura, con il valore e la freccia a destra. Da aperto, gli orari di inizio e fine "Originale" e "Con lo scarto".
 5. Il riquadro del segnale e, da 1000 px in su, la colonna "Nel tratto visibile", larga 280 px e alta quanto il riquadro: l'elenco scorre al suo interno.
-6. La box "Segnaposti, note e marcatori", chiusa all'apertura.
+6. La box "Segnaposti, note e marcatori", chiusa all'apertura, con riassunto e freccia a destra come "Shift temporale".
 
 In basso sta il navigatore, descritto in "Zoom e cursore".
 
@@ -185,7 +185,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - Se l'ora di un campione nel file andrebbe avanti di oltre 1 secondo sulla vera, l'esportazione si ferma: i campioni sono più fitti di 100 al secondo.
 - Se due accensioni hanno campioni nello stesso intervallo, la finestra lo dice all'apertura e non si esporta.
 - In `value` le virgole diventano `;` (i decimali di un segnaposto hanno il punto), le virgolette apici, gli a capo spazi e il carattere di sostituzione (U+FFFD) `?`. `annotations.csv` non cambia.
-- "Shift" (box nella notte aperta): l'orologio del PAP avanti vuol dire `+`, e tutti i tempi di canali ed eventi si spostano in avanti. Al massimo 24 ore.
+- "Shift temporale" (box nella notte aperta): l'orologio del PAP avanti vuol dire `+`, e tutti i tempi di canali ed eventi si spostano in avanti. Al massimo 24 ore.
 - Il nome è `AAAA-MM-GG_HHMMSS_EMG_export.zip`, o `..._EMG_<sensore>_export.zip` (lettere e cifre del nome, il resto diventa `-`, al massimo 40 caratteri), con l'ora locale dell'inizio spostata; se esiste, `_2`, `_3`: non si sovrascrive mai. Si scrive un file temporaneo nella stessa cartella e poi prende il nome: annullando o con un errore non resta nulla a metà. Sui dischi senza collegamenti fisici (exFAT, rete) tra il controllo del nome e la rinomina un altro programma potrebbe creare lo stesso file.
 - Se `annotations.csv` o il campo `attivita` non si leggono, con attività, marcatori, note e difetti non si esporta; senza sì.
 - Se il fuso della sessione non è riconosciuto nel manifest va quello del computer, e la finestra lo dice.
@@ -221,7 +221,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Per passare una nota dalla prima alla seconda volta della stessa ora va rimossa e ricreata. Di un'ora esistita più di due volte (oltre 48 h) si scelgono solo le prime due.
 - Note troppo vicine sul grafico: si scrive il numero della prima; in tabella ci sono tutte.
 - Trascinando gli orari di una nota dentro un'ora esistita due volte, l'app chiede quale al salvataggio.
-- I gesti, la colonna, la tabella, la finestra "Esporta" e il box "Shift" non hanno test automatici del comportamento.
+- I gesti, la colonna, la tabella, la finestra "Esporta" e il box "Shift temporale" non hanno test automatici del comportamento.
 - Tra 900 e 999 px, senza colonna, un segnaposto si cancella solo dalla tabella, che si ferma a 500 righe per tipo.
 - Le note vanno su una sessione per volta e non si annulla una rimozione.
 - Con gli elettrodi staccati per tutta la vista la scala è quella del distacco (circa 2750 mV).
