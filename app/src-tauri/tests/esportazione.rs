@@ -16,8 +16,14 @@ use std::path::{Path, PathBuf};
 /// 15 gennaio 2026 alle 18:59:30 a Roma.
 const INIZIO: i64 = 1_768_499_970_000;
 
-const TUTTO: Scelte = Scelte { eventi: true };
-const SOLO: Scelte = Scelte { eventi: false };
+const TUTTO: Scelte = Scelte {
+    eventi: true,
+    media: None,
+};
+const SOLO: Scelte = Scelte {
+    eventi: false,
+    media: None,
+};
 
 /// Crea la sessione (un'accensione per file) e la apre.
 fn aperta(nome: &str, fuso: &str, gruppi: &[(String, i64)]) -> (Consultazione, PathBuf) {
@@ -741,4 +747,44 @@ fn si_annulla_solo_l_esportazione_con_quel_numero_anche_prima_che_cominci() {
     // L'annullamento di un'altra non la tocca, neppure se arriva dopo.
     annullamenti.annulla(6);
     assert!(scrivi(8).is_some());
+}
+
+#[test]
+fn la_media_mobile_e_un_secondo_canale_float32() {
+    // Saturo da 2 s a 2,1 s e un buco da 4 s a 4,5 s.
+    let righe = (0..400).chain(450..600).map(|i| {
+        let mv = if (200..210).contains(&i) { 0 } else { 1380 };
+        (i, tempo(i), mv)
+    });
+    let (c, dir) = aperta("esp_media", "Europe/Rome", &[(campioni(righe), INIZIO)]);
+    let scelte = Scelte {
+        eventi: false,
+        media: Some(10),
+    };
+    let (_, zip) = esporta(&c, &dir, scelte);
+    let m = manifest(&zip);
+    let canali = m["channels"].as_array().unwrap();
+    assert_eq!(canali.len(), 2);
+    assert_eq!(canali[1]["id"], "media");
+    assert_eq!(canali[1]["name"], "EMG massetere - media 10 s");
+    assert_eq!(canali[1]["unit"], "mV");
+    assert_eq!(canali[1]["dtype"], "float32");
+    assert_eq!(canali[1]["rate"], serde_json::json!({"num": 100, "den": 1}));
+    // Niente nel difetto e nel buco; l'originale resta intero.
+    let ns = |ms: i64| ((INIZIO + ms) * 1_000_000).to_string();
+    assert_eq!(tratti(&m, 0), [(ns(0), 400), (ns(4500), 150)]);
+    assert_eq!(
+        tratti(&m, 1),
+        [(ns(0), 200), (ns(2100), 190), (ns(4500), 150)]
+    );
+    let primo = &zip["media_001.bin"];
+    assert_eq!(primo.len(), 200 * 4);
+    assert!(primo.chunks(4).all(|b| b == 1380.0_f32.to_le_bytes()));
+    assert_eq!(
+        canali[1]["files"][0]["sha256"],
+        impronta(&zip["media_001.bin"])
+    );
+    // Senza la scelta il canale non c'è.
+    let (_, zip) = esporta(&c, &dir, SOLO);
+    assert_eq!(manifest(&zip)["channels"].as_array().unwrap().len(), 1);
 }

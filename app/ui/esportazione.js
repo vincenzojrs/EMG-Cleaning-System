@@ -71,8 +71,10 @@
   async function esporta() {
     const mia = sessione;
     const eventi = $("esporta-eventi").checked;
+    const media = $("esporta-media").checked ? vistaGrafico.media() : null;
     const contenuto = [
       "Segnale originale, EMG in mV",
+      media && `Media mobile di ${media} s, secondo canale`,
       eventi && letto.voci,
       `Shift: ${letto.scarto}`,
     ].filter(Boolean);
@@ -87,7 +89,7 @@
     let nome;
     numero += 1;
     try {
-      nome = await invoke("esporta", { eventi, numero, avanzamento });
+      nome = await invoke("esporta", { eventi, media, numero, avanzamento });
     } catch (e) {
       if (mia === sessione) fallita(String(e));
       return;
@@ -110,6 +112,13 @@
   $("esporta-apri").addEventListener("click", () => {
     letto = null;
     comandi();
+    /* La media si esporta con l'ampiezza che si vede sul grafico: spenta, non si può. */
+    const media = vistaGrafico.media();
+    $("esporta-media").checked = media !== null;
+    $("esporta-media").disabled = media === null;
+    $("esporta-media-testo").textContent = media === null
+      ? "Per includerla accendi \"Media mobile\" sopra il grafico."
+      : `EMG, ${media} s: un secondo canale, senza i tratti difettosi.`;
     passa("scelta");
     finestra.showModal();
     leggi("finestra_esporta");

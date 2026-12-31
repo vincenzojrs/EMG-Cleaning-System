@@ -94,6 +94,17 @@ dialog.ap-conferma::backdrop { background: var(--velo); }
   .scorre .ap-tabella th:last-child, .scorre .ap-tabella td:last-child { padding-right: 0; }
   .scorre .ap-campo select { padding: 0 var(--spazio-1); font-size: 12px; }
 }
+/* La media mobile: comandi accanto al titolo, originale sottile e grigio sotto la curva blu. */
+.segnale-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-2) var(--spazio-4); align-self: stretch; }
+.media-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-4); margin-left: auto; font-size: 13px; }
+.media-ampiezza { display: inline-flex; align-items: center; gap: var(--spazio-2); }
+.media-ampiezza input { width: 170px; accent-color: var(--accento); cursor: pointer; }
+.media-ampiezza output { width: 3em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+main p.media-legenda { display: flex; gap: var(--spazio-5); }
+.media-legenda > span { display: flex; align-items: center; gap: var(--spazio-2); }
+.tratto { width: 24px; }
+.tratto.originale { border-top: 1px solid var(--accento-medio); }
+.tratto.media { border-top: 3px solid var(--accento-pieno); }
 /* La stessa famiglia di PolarPAP: box sintetici, colonna delle voci, barra di annotazione. */
 .box-sintetici { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spazio-4); width: 100%; margin: 0; }
 .box { padding: var(--spazio-4) var(--spazio-5); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); }
