@@ -20,6 +20,8 @@ const vistaGrafico = {};
   const SEGNAPOSTO_DA = 2; /* la corsia dei segnaposti sta sopra il riquadro del segnale */
   const ALTO = SEGNAPOSTO_DA + SEGNAPOSTO_ALTO + 18; /* sotto la barretta il suo nome */
   const PORTATA = 8; /* da quanto lontano il mouse prende un segnaposto */
+  const FASCIA_NOMI = 56; /* i nomi dei segnaposti si raggruppano entro fasce larghe così */
+  const ELENCATI = 12; /* quanti segnaposti scrive il dettaglio di un numero */
   const MINIMA = 10_000; /* la vista più stretta */
 
   const tela = $("cons-grafico");
@@ -48,6 +50,8 @@ const vistaGrafico = {};
   let richiestaElenco = 0;
   let larghezzaDisegnata = 0;
   let vicino = null; /* il segnaposto a portata del mouse */
+  let nomi = []; /* i nomi disegnati sopra il grafico, soli o a gruppi */
+  let gruppo = null; /* il numero sotto il mouse */
 
   function mostra() {
     const inNotte = !inImporta && inGrafico;
@@ -133,7 +137,7 @@ const vistaGrafico = {};
     richiesta++;
     caricata = null;
     grafico = null;
-    scelto = sopra = selezione = letto = vicino = null;
+    scelto = sopra = selezione = letto = vicino = gruppo = null;
     notte = finestra = mostrata = miniatura = null;
     daRifare = false;
     mostraErroreZoom(null);
@@ -356,7 +360,7 @@ const vistaGrafico = {};
       `Segnale in mV. ${grafico.vedi} Marcatori in vista: ${grafico.marcatori.length}.${segni}${linee}`,
     );
     /* La fascia sotto il mouse può non esserci più. */
-    vicino = null;
+    vicino = gruppo = null;
     dipingi();
     vistaGrafico.disegnata?.();
     vistaGrafico.colloca?.();
@@ -524,22 +528,48 @@ const vistaGrafico = {};
     g.setLineDash([]);
 
     /* I segnaposti: barrette nella corsia sopra il riquadro, con il nome sotto. */
-    let finita = 0;
     g.textAlign = "left";
     g.textBaseline = "middle";
     const alta = SEGNAPOSTO_DA;
+    const fasceNomi = new Map();
+    g.fillStyle = colore("--accento-pieno");
     for (const f of grafico.segnaposti.fasce) {
       const inizio = dentro(f.da_ms);
-      g.fillStyle = colore("--accento-pieno");
       g.fillRect(inizio, alta, Math.max(2, dentro(f.a_ms) - inizio), SEGNAPOSTO_ALTO);
-      const largoTesto = g.measureText(f.n).width;
-      const qui = Math.min(inizio, SINISTRA + largo - largoTesto);
-      /* Nomi troppo vicini: resta il primo; sono in tabella. */
-      if (qui < finita) continue;
-      g.fillStyle = colore("--testo");
-      g.fillText(f.n, qui, alta + SEGNAPOSTO_ALTO + 9);
-      finita = qui + largoTesto + 4;
+      const fascia = Math.floor((inizio - SINISTRA) / FASCIA_NOMI);
+      if (!fasceNomi.has(fascia)) fasceNomi.set(fascia, []);
+      fasceNomi.get(fascia).push({ x: inizio, w: g.measureText(f.n).width, label: f });
     }
+    /* I segnaposti sono fitti e la funzione comune raggruppa a catena: a fasce, i numeri
+       restano distribuiti, ciascuno dentro la sua. */
+    nomi = [...fasceNomi].flatMap(([fascia, items]) => window.etichette(
+      items,
+      Math.min(SINISTRA + largo, SINISTRA + (fascia + 1) * FASCIA_NOMI - 8),
+      (n) => g.measureText(String(n)).width + 14,
+    ));
+    const riga = alta + SEGNAPOSTO_ALTO + 9;
+    g.strokeStyle = g.fillStyle = colore("--testo");
+    g.lineWidth = 1;
+    for (const { left, w, labels } of nomi) {
+      if (labels.length === 1) {
+        g.fillText(labels[0].n, left, riga);
+        continue;
+      }
+      g.beginPath();
+      g.roundRect(left + 0.5, riga - 8, w - 1, 16, 8);
+      g.stroke();
+      g.textAlign = "center";
+      g.fillText(String(labels.length), left + w / 2, riga + 1);
+      g.textAlign = "left";
+    }
+  }
+
+  /* Il numero sotto il mouse, nella riga dei nomi. */
+  function numero(evento) {
+    const box = tela.getBoundingClientRect();
+    const [qui, alto] = [evento.clientX - box.left, evento.clientY - box.top];
+    if (alto <= SEGNAPOSTO_DA + SEGNAPOSTO_ALTO || alto > ALTO) return null;
+    return nomi.find((n) => n.labels.length > 1 && qui >= n.left && qui <= n.left + n.w) ?? null;
   }
 
   const largo = (tela) => tela.clientWidth - SINISTRA - DESTRA;
@@ -608,14 +638,25 @@ const vistaGrafico = {};
         left: `${da - 2}px`, width: `${a - da + 4}px`, top: `${SEGNAPOSTO_DA - 2}px`, height: `${SEGNAPOSTO_ALTO + 4}px`,
       });
     }
-    strati.tipo.hidden = !vicino;
-    if (vicino) {
-      scrivi(strati.tipo, `${vicino.tipo[0].toUpperCase()}${vicino.tipo.slice(1)}, ${vicino.durata}`);
+    strati.tipo.hidden = !vicino && !gruppo;
+    strati.tipo.classList.toggle("chip-elenco", Boolean(gruppo));
+    if (strati.tipo.hidden) return;
+    const descrivi = (f) => `${f.tipo[0].toUpperCase()}${f.tipo.slice(1)}, ${f.durata}`;
+    let testo, centro;
+    if (gruppo) {
+      const righe = gruppo.labels.slice(0, ELENCATI).map((f) => `${f.n} - ${descrivi(f)}`);
+      const altri = gruppo.labels.length - righe.length;
+      testo = [...righe, ...(altri > 0 ? [`e altri ${altri}: ingrandisci per vederli`] : [])].join("\n");
+      centro = gruppo.left + gruppo.w / 2;
+    } else {
+      testo = descrivi(vicino);
       const [da, a] = estremi(vicino);
-      const meta = strati.tipo.offsetWidth / 2;
-      strati.tipo.style.top = `${SEGNAPOSTO_DA + SEGNAPOSTO_ALTO}px`;
-      strati.tipo.style.left = `${Math.max(0, Math.min(tela.clientWidth - 2 * meta, (da + a) / 2 - meta))}px`;
+      centro = (da + a) / 2;
     }
+    scrivi(strati.tipo, testo);
+    const meta = strati.tipo.offsetWidth / 2;
+    strati.tipo.style.top = `${gruppo ? ALTO : SEGNAPOSTO_DA + SEGNAPOSTO_ALTO}px`;
+    strati.tipo.style.left = `${Math.max(0, Math.min(tela.clientWidth - 2 * meta, centro - meta))}px`;
   }
 
   /* Il punto fissato vale più del mouse. */
@@ -726,7 +767,8 @@ const vistaGrafico = {};
     },
     passa: (ms, evento) => {
       sopra = ms;
-      vicino = ms === null ? null : segnetto(evento);
+      gruppo = ms === null ? null : numero(evento);
+      vicino = ms === null || gruppo ? null : segnetto(evento);
       disegnaSopra();
     },
     seleziona: (tratto) => {
