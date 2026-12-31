@@ -161,6 +161,9 @@ pub struct Voci {
     /// In ordine di ora; alla stessa ora segnaposti, note, marcatori. Dei
     /// segnaposti ci sono solo i primi 500 di ogni tipo, dei cancellati i primi 500.
     pub voci: Vec<Voce>,
+    /// Inizio e tipo di tutti i segnaposti non cancellati, senza il limite delle righe: per
+    /// il navigatore.
+    pub istanti: Vec<(i64, &'static str)>,
     pub segnaposti: usize,
     /// Punte, brevi e lunghe tra i segnaposti.
     pub tipi: [usize; 3],
@@ -958,8 +961,13 @@ impl Notte {
         voci.extend(note.chain(marcatori));
         // Alla stessa ora mostrata resta l'ordine S, N, M.
         voci.sort_by_key(|v| v.inizio_ms.div_euclid(1000));
+        let istanti = viste
+            .iter()
+            .map(|v| (v.da_ms, attivita::tipo(v.a_ms - v.da_ms).nome()))
+            .collect();
         Voci {
             voci,
+            istanti,
             segnaposti: viste.len(),
             tipi,
             riepilogo,
@@ -1436,7 +1444,10 @@ impl Consultazione {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         Ok(Sensore {
             nome: notte.sensore.clone().unwrap_or_default(),
-            usati: notte.cartella.parent().map_or(Vec::new(), sessione::sensori),
+            usati: notte
+                .cartella
+                .parent()
+                .map_or(Vec::new(), sessione::sensori),
             guasto: notte.sensore.as_ref().err().copied(),
         })
     }

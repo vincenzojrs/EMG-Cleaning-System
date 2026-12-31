@@ -46,10 +46,6 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 .scorre .testo-nota { display: block; min-width: 160px; white-space: normal; overflow-wrap: anywhere; }
 .scorre .ap-tabella .ap-comandi { flex-wrap: nowrap; }
 #campo-testo { flex: 1 1 240px; }
-.zoom-riga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-2) var(--spazio-3); width: 100%; }
-#cons-durate { margin-left: auto; }
-#cons-durate button { padding: 0 var(--spazio-3); font-size: 12px; }
-#cons-zoom { font-variant-numeric: tabular-nums; }
 dialog.ap-conferma:not([open]) { display: none; }
 dialog.ap-conferma { color: var(--testo); }
 dialog.ap-conferma::backdrop { background: var(--velo); }
@@ -133,12 +129,13 @@ main #colonna-righe { flex: 1; min-height: 0; overflow-y: auto; margin: 0; paddi
 .voce-tasto[aria-pressed="true"] { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); font-weight: 600; }
 .chart .segnetto-scelto { position: absolute; pointer-events: none; border: 2px solid var(--testo); border-radius: var(--spazio-1); }
 .chart .segnetto-tipo { z-index: 1; }
-/* Il modulo della nota e "Annota alle", sollevati dal fondo: lasciano passare i clic ai lati. */
-main section#rev-note { position: sticky; bottom: 96px; z-index: 4; align-items: center; pointer-events: none; }
+/* In sovraimpressione in basso: il modulo della nota e, sotto, il navigatore. Lasciano
+   passare i clic ai lati e dove il navigatore è nascosto. */
+main section#rev-note { position: sticky; bottom: var(--spazio-3); z-index: 4; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); pointer-events: none; }
 #rev-note > * { pointer-events: auto; }
+#rev-note > .navigatore-nascosto { pointer-events: none; }
+/* Ciò che prende il focus non finisce sotto il navigatore. */
+html { scroll-padding-bottom: 140px; }
 main #rev-note > form { box-shadow: var(--ombra-finestra); }
 /* Il modulo resta basso: i campi stanno su una riga quando c'è posto. */
 #nota-modulo > .ap-comandi { align-self: stretch; }
-#nota-alle { box-shadow: var(--ombra-finestra); font-variant-numeric: tabular-nums; }
-/* In fondo alla pagina la barra non copre le ultime righe. */
-main:has(> #area-consultazione > #rev-note:not([hidden])) { padding-bottom: 96px; }

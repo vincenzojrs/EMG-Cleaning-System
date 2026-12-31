@@ -16,7 +16,7 @@ Per avere l'app vedi [Compilare e provare](../app/README.md#compilare-e-provare)
 ## 2. Guardare
 
 - In alto ci sono durata, contrazioni, difetti e segnale non usabile. Sotto, il segnale originale e quello normalizzato.
-- Scegli la durata con i pulsanti da "Notte intera" a "10 secondi", oppure trascina su un grafico. Con Maiusc e trascinando ti sposti; "Indietro", "Avanti" e "Annulla zoom" muovono la vista.
+- Nel navigatore in basso "+" e "-" cambiano il tratto, il riquadro blu si trascina, "<" e ">" vanno alla voce prima e dopo, "Notte intera" torna a tutto. Puoi anche trascinare sul grafico per ingrandire, con Maiusc per spostarti.
 - Un clic fissa il punto e mostra ora e valore; Esc lo libera e poi torna alla notte intera.
 - Le fasce grigie D1, D2... sono i difetti trovati in automatico. I triangoli sono le pressioni del pulsante del logger.
 

@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <title>EMGPAP</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="navigatore.css">
   <script src="importazione.js" defer></script>
+  <script src="navigatore.js" defer></script>
   <script src="consultazione.js" defer></script>
   <script src="gesti.js" defer></script>
   <script src="esportazione.js" defer></script>
@@ -176,23 +178,6 @@
           </div>
         </details>
 
-        <div class="zoom-riga">
-          <div class="ap-comandi" id="cons-zoom" hidden>
-            <span id="cons-intervallo"></span>
-            <button type="button" class="ap-btn" id="cons-indietro" aria-label="Indietro nel tempo">Indietro</button>
-            <button type="button" class="ap-btn" id="cons-avanti" aria-label="Avanti nel tempo">Avanti</button>
-            <button type="button" class="ap-btn" id="cons-annulla-zoom">Annulla zoom</button>
-          </div>
-          <div class="ap-selettore" id="cons-durate" role="group" aria-label="Durata">
-            <button type="button" data-durata="notte">Notte intera</button>
-            <button type="button" data-durata="3600000">1 ora</button>
-            <button type="button" data-durata="600000">10 min</button>
-            <button type="button" data-durata="300000">5 min</button>
-            <button type="button" data-durata="120000">2 min</button>
-            <button type="button" data-durata="30000">30 s</button>
-            <button type="button" data-durata="10000">10 s</button>
-          </div>
-        </div>
         <p class="ap-errore" id="cons-errore-zoom" role="alert" hidden></p>
         <p class="solo-lettori" id="cons-punto" role="status"></p>
         <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
@@ -252,7 +237,6 @@
       </section>
 
       <section id="rev-note" aria-label="Note" hidden>
-        <button type="button" class="ap-btn ap-btn--contesto" id="nota-alle" hidden></button>
         <div class="ap-errore" id="nota-errore" role="alert" hidden></div>
         <form class="ap-scheda" id="nota-modulo" aria-label="Nota" novalidate hidden>
           <div class="ap-comandi">
@@ -269,6 +253,7 @@
             <button type="button" class="ap-btn" id="nota-annulla">Annulla</button>
           </div>
         </form>
+        <div id="cons-navigatore"></div>
       </section>
     </div>
 

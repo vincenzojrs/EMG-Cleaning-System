@@ -1667,6 +1667,21 @@ fn il_grafico_porta_anche_i_cancellati_in_vista() {
 }
 
 #[test]
+fn gli_istanti_saltano_i_cancellati() {
+    let (mut c, _) = con_attivita("att_istanti");
+    let voci = c.cancella((INIZIO + 19_000, INIZIO + 21_300)).unwrap();
+    let istanti: Vec<_> = voci
+        .istanti
+        .iter()
+        .map(|&(ms, tipo)| (ms - INIZIO, tipo))
+        .collect();
+    assert_eq!(
+        istanti,
+        [(50_000, "breve"), (68_000, "lunga"), (80_000, "breve")]
+    );
+}
+
+#[test]
 fn i_cancellati_di_ep_18_valgono_se_coprono_almeno_meta() {
     let (mut c, dir) = con_attivita("att_ep_18");
     // Tratti cancellati con la soglia di prima, a 40 mV. La prima ora dura 2,3 s, di cui 1,3
@@ -1734,6 +1749,9 @@ fn in_tabella_al_massimo_500_segnaposti() {
     assert_eq!((voci.segnaposti, voci.voci.len()), (520, 500));
     assert_eq!(voci.voci[499].n, "S500");
     assert_eq!(c.grafico(None, 100).unwrap().segnaposti.quanti, 520);
+    // Il navigatore arriva anche oltre le 500 righe: gli istanti ci sono tutti, con il tipo.
+    assert_eq!(voci.istanti.len(), 520);
+    assert_eq!(voci.istanti[519], (INIZIO + 778_500, "breve"));
 }
 
 #[test]
@@ -1807,7 +1825,12 @@ fn la_media_mobile_non_usa_i_difetti_e_non_attraversa_i_buchi() {
     // Tre tratti: si ferma nel difetto e nel buco.
     let estremi: Vec<(i64, i64)> = media
         .iter()
-        .map(|t| (t[0][0] as i64 - INIZIO, t.last().unwrap()[0] as i64 - INIZIO))
+        .map(|t| {
+            (
+                t[0][0] as i64 - INIZIO,
+                t.last().unwrap()[0] as i64 - INIZIO,
+            )
+        })
         .collect();
     assert_eq!(estremi, [(0, 6990), (7100, 8990), (9500, 9990)]);
     let alle = |ms: i64| {
