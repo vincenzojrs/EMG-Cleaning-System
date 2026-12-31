@@ -38,6 +38,8 @@ pub struct Scelte {
 pub(crate) struct Contenuto<'a> {
     pub id: &'a str,
     pub fuso: &'a str,
+    /// Vuoto se il sensore non ha un nome.
+    pub sensore: &'a str,
     pub punti: &'a [Punto],
     /// Sommato a tutti i tempi.
     pub scarto_ns: i64,
@@ -205,9 +207,13 @@ fn csv(eventi: &[Evento], scarto_ns: i64) -> String {
 pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String> {
     let tratti = tratti(c.punti)?;
     let mut file = Vec::new();
+    let nome_canale = match c.sensore {
+        "" => "EMG massetere",
+        sensore => sensore,
+    };
     let originale = canale(
         &mut file,
-        ["originale", "EMG massetere", "mV", "int16"],
+        ["originale", nome_canale, "mV", "int16"],
         c.scarto_ns,
         &tratti,
         |i| c.punti[i].mv.to_le_bytes().into(),
@@ -221,7 +227,7 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
                 &mut file,
                 [
                     "media",
-                    &format!("EMG massetere - media {secondi} s"),
+                    &format!("{nome_canale} - media {secondi} s"),
                     "mV",
                     "float32",
                 ],

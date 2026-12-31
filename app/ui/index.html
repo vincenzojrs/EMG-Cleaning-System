@@ -133,6 +133,12 @@
             <div><dt>File originali</dt><dd id="notte-originali"></dd></div>
             <div><dt>Cartella</dt><dd id="notte-cartella"></dd></div>
           </dl>
+          <div class="campo-sensore">
+            <label class="ap-campo">Sensore <input type="text" id="sensore" maxlength="60" list="sensori-usati" autocomplete="off"></label>
+            <datalist id="sensori-usati"></datalist>
+            <p class="ap-nota">Il nome del canale in Sleep Guardian e parte del nome del file. Vuoto: "EMG massetere".</p>
+          </div>
+          <div class="ap-errore" id="sensore-errore" role="alert" hidden></div>
           <p class="ap-avviso" id="note-guasto" role="status" hidden></p>
         </div>
         <p class="ap-avviso" id="senza-riposo" role="status" hidden></p>

@@ -49,6 +49,10 @@ L'app si apre sull'elenco delle sessioni. "Importa file EMG..." (nell'elenco e n
 
 Aprire e guardare una notte non scrive nulla.
 
+## Sensore
+
+Nel riquadro del titolo, "Sensore" è un nome a testo libero (una riga, al massimo 60 caratteri), con i nomi già usati nella cartella di lavoro come suggerimento. Diventa il nome del canale in Sleep Guardian (vuoto resta "EMG massetere") e parte del nome dello ZIP. Uso consigliato con più sensori: un logger con la sua SD per sensore, etichettati uguali, e una scheda importata alla volta.
+
 ## Media mobile
 
 Sopra il grafico: la casella "Media mobile" (spenta all'apertura) e l'ampiezza da 1 a 60 secondi, partendo da 10. È la media dei mV in una finestra centrata, calcolata in Rust sui soli campioni buoni: non attraversa i buchi e si ferma sui difetti. La curva è blu come i segnaposti; l'originale passa in grigio chiaro sotto.
@@ -129,7 +133,7 @@ Difetti dello stesso tipo sovrapposti o adiacenti si uniscono; tipi diversi poss
 3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. Con il punto fissato compare in sovraimpressione "Annota alle", sollevato come il modulo di circa 96 px dal fondo della finestra: è l'altro modo di aprire una nota, oltre al doppio clic.
 4. "Rimuovi" chiede conferma.
 
-Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv` e i campi `attivita` e `scarto_pap_ns` di `sessione.json`.
+Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv` e i campi `attivita`, `scarto_pap_ns` e `sensore` di `sessione.json`.
 
 ## Cartella di sessione (versione 1)
 
@@ -153,6 +157,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - `file` è l'unione confermata: riaprendo la sessione non si ricalcola.
 - `attivita` è facoltativo e `versione` resta 1: `{"regola":1,"cancellati":[{"inizio_unix_ns":"...","fine_unix_ns":"..."}]}`. Senza il campo non ci sono cancellati. `soglia_mv` e `durata_ms` scritti da EP-18 si ignorano e spariscono alla prima scrittura; con una `regola` diversa da 1 il campo vale come illeggibile. `attivita` in `preferenze.json` non si legge più. Salvando si riscrive solo quel campo: gli altri, anche sconosciuti, restano e il file si riordina in ordine alfabetico; in un campo sconosciuto, numeri decimali o interi molto lunghi possono essere riscritti con meno cifre. Si scrive solo se `sessione.json` è ancora quello letto, con file temporaneo e rinomina. Se non si legge, la notte si apre, l'app lo dice e non lo sovrascrive.
 - `scarto_pap_ns` è facoltativo e `versione` resta 1: i nanosecondi, come testo con segno, da sommare ai tempi esportati, multipli di un secondo, al massimo 24 ore. Senza shift il campo non c'è. Si scrive come `attivita`; se non si legge la notte si apre, l'app lo dice, non lo sovrascrive e non esporta.
+- `sensore` è facoltativo e `versione` resta 1: il nome del sensore come testo. Vuoto, il campo non c'è. Si scrive come `attivita`; se non si legge la notte si apre, l'app lo dice, non lo sovrascrive e non esporta.
 - `decisioni.json`, `prova_massimo` e `regola_contrazioni` delle versioni precedenti si ignorano e non si cancellano.
 - I marcatori restano negli originali, non si copiano in `annotations.csv`.
 - Chi riscrive `sessione.json` deve conservare i campi che non conosce.
@@ -177,7 +182,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 - Se due accensioni hanno campioni nello stesso intervallo, la finestra lo dice all'apertura e non si esporta.
 - In `value` le virgole diventano `;` (i decimali di un segnaposto hanno il punto), le virgolette apici, gli a capo spazi e il carattere di sostituzione (U+FFFD) `?`. `annotations.csv` non cambia.
 - "Shift" (box nella notte aperta): l'orologio del PAP avanti vuol dire `+`, e tutti i tempi di canali ed eventi si spostano in avanti. Al massimo 24 ore.
-- Il nome è `AAAA-MM-GG_HHMMSS_EMG_export.zip`, con l'ora locale dell'inizio spostata; se esiste, `_2`, `_3`: non si sovrascrive mai. Si scrive un file temporaneo nella stessa cartella e poi prende il nome: annullando o con un errore non resta nulla a metà. Sui dischi senza collegamenti fisici (exFAT, rete) tra il controllo del nome e la rinomina un altro programma potrebbe creare lo stesso file.
+- Il nome è `AAAA-MM-GG_HHMMSS_EMG_export.zip`, o `..._EMG_<sensore>_export.zip` (lettere e cifre del nome, il resto diventa `-`, al massimo 40 caratteri), con l'ora locale dell'inizio spostata; se esiste, `_2`, `_3`: non si sovrascrive mai. Si scrive un file temporaneo nella stessa cartella e poi prende il nome: annullando o con un errore non resta nulla a metà. Sui dischi senza collegamenti fisici (exFAT, rete) tra il controllo del nome e la rinomina un altro programma potrebbe creare lo stesso file.
 - Se `annotations.csv` o il campo `attivita` non si leggono, con attività, marcatori, note e difetti non si esporta; senza sì.
 - Se il fuso della sessione non è riconosciuto nel manifest va quello del computer, e la finestra lo dice.
 - Prima di EP-18, importazione provata con la versione in sviluppo di Sleep Guardian (commit `4b4e23e`) e la notte sintetica di "Prova in Sleep Guardian": inizio, fine, pausa ed eventi coincidono; con +120 s tutto si sposta una volta sola; reimportando resta una registrazione, e ciò che il nuovo file non contiene sparisce. Là gli eventi mostrano ora, tipo e durata ma non `value`, quindi il testo delle note non si vede: vedi la [guida](../docs/guida.md#che-cosa-si-vede-là).

@@ -57,6 +57,8 @@ dialog.ap-conferma::backdrop { background: var(--velo); }
 .testata-notte { padding: var(--spazio-4) var(--spazio-5); }
 .testata-notte > .ap-comandi { align-self: stretch; justify-content: space-between; }
 .testata-notte .dati, #voci-riassunto, #colonna-conta { font-size: 13px; }
+.campo-sensore { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--spazio-2) var(--spazio-4); }
+.campo-sensore input { width: min(280px, 100%); }
 /* Il box dello Shift: riassunto e freccia a destra. */
 #shift > summary { display: flex; align-items: center; gap: var(--spazio-3); list-style: none; }
 #shift > summary::-webkit-details-marker { display: none; }
