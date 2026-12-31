@@ -140,6 +140,8 @@ main #colonna-righe { flex: 1; min-height: 0; overflow-y: auto; margin: 0; paddi
 .voce-vuota { flex: none; width: 24px; }
 .chart .segnetto-scelto { position: absolute; pointer-events: none; border: 2px solid var(--testo); border-radius: var(--spazio-1); }
 .chart .segnetto-tipo { z-index: 1; }
+/* Che cosa c'è dentro un numero: un segnaposto per riga. */
+.chart .chip-elenco { white-space: pre; }
 /* In sovraimpressione in basso il navigatore, con sopra un errore fuori dalla finestrella.
    Lascia passare i clic ai lati e dove è nascosto. */
 main section#rev-note { position: sticky; bottom: 96px; z-index: 4; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); pointer-events: none; }

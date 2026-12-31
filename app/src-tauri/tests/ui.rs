@@ -63,7 +63,13 @@ fn no_hand_written_colours_and_no_network() {
         assert_eq!(forbidden(&text), None, "{name}");
     }
     assert_eq!(read("style.css").matches(CONFERMA).count(), 1);
-    for name in ["navigatore.js", "navigatore.css", "annota.js", "annota.css"] {
+    for name in [
+        "navigatore.js",
+        "navigatore.css",
+        "annota.js",
+        "annota.css",
+        "etichette.js",
+    ] {
         // `color("--...")` è la sua funzione che legge un token, non il colore CSS `color()`.
         let text = without_comments(&read(name)).replace("color(\"--", "token(\"--");
         assert_eq!(forbidden(&text), None, "{name}");
@@ -81,6 +87,7 @@ fn no_html_built_from_text() {
         "esportazione.js",
         "navigatore.js",
         "annota.js",
+        "etichette.js",
     ] {
         let script = read(name);
         for part in [
@@ -511,4 +518,22 @@ fn notes_are_written_in_the_window_next_to_the_cursor() {
         assert!(review.contains(part), "{part}");
     }
     assert!(read("consultazione.js").contains("vistaGrafico.dove ="));
+}
+
+/// Sopra il grafico le etichette stanno su una riga: quelle vicine diventano un numero, con
+/// la funzione comune a PolarPAP, applicata a fasce perché i segnaposti sono fitti.
+#[test]
+fn crowded_labels_become_a_number() {
+    let page = read("index.html");
+    let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(at("etichette.js") < at("consultazione.js"));
+    let script = read("consultazione.js");
+    for part in [
+        "window.etichette(",
+        "const FASCIA_NOMI = 56;",
+        "chip-elenco",
+    ] {
+        assert!(script.contains(part), "{part}");
+    }
+    assert!(!script.contains("Nomi troppo vicini: resta il primo; sono in tabella."));
 }
