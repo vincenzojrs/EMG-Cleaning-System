@@ -451,7 +451,10 @@ fn the_sensor_is_renamed_next_to_the_chart_title() {
     }
     assert!(!page.contains("campo-sensore"));
     let script = read("esportazione.js");
-    for part in ["evento.key !== \"Escape\"", "$(\"sensore-rinomina\").focus()"] {
+    for part in [
+        "evento.key !== \"Escape\"",
+        "$(\"sensore-rinomina\").focus()",
+    ] {
         assert!(script.contains(part), "{part}");
     }
 }

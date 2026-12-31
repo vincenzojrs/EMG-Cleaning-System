@@ -64,7 +64,7 @@ Gesti e tasti del grafico sono quelli di PolarPAP e Sleep Guardian.
 
 | Cosa | Regola |
 |---|---|
-| Navigatore | Pannello in basso, in sovraimpressione, solo mentre il grafico è a schermo: la notte in piccolo con il riquadro blu del tratto mostrato. Il riquadro si trascina, dai bordi si ingrandisce; un clic fuori centra lì la vista |
+| Navigatore | Pannello su una riga, in sovraimpressione a 96 px dal fondo, solo mentre il grafico è a schermo: a sinistra gli strumenti, a destra "Annota alle" e l'intervallo, al centro la notte in piccolo con il riquadro blu del tratto mostrato. Il riquadro si trascina, dai bordi si ingrandisce; un clic fuori centra lì la vista |
 | "+" e "-" | Dimezzano e raddoppiano il tratto, attorno al punto fissato se si vede, altrimenti al centro |
 | "<" e ">" | Voce precedente e successiva in tutta la notte (segnaposti del filtro non cancellati, note, marcatori), senza cambiare la durata |
 | "Notte intera" | Torna a tutta la notte |
