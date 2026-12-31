@@ -546,6 +546,15 @@ fn lo_scarto_dice_il_nuovo_inizio_e_la_nuova_fine() {
         ("Nessuno", "18:59:30", "19:00:30")
     );
     c.salva_scarto(150).unwrap();
+    // Con lo scarto si vedono anche gli orari originali, che non cambiano.
+    let spostato = c.scarto().unwrap();
+    assert_eq!(
+        (
+            spostato.inizio_originale.as_str(),
+            spostato.fine_originale.as_str()
+        ),
+        ("18:59:30", "19:00:30")
+    );
     let scarto = c.scarto().unwrap();
     assert_eq!(
         (scarto.inizio.as_str(), scarto.fine.as_str()),

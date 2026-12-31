@@ -244,9 +244,11 @@ pub struct Shift {
     pub secondi: i64,
     /// "+2 min 30 s", "Nessuno".
     pub testo: String,
-    /// `hh:mm:ss` del primo campione e della fine dell'ultimo, spostati.
+    /// `hh:mm:ss` del primo campione e della fine dell'ultimo, spostati e com'erano.
     pub inizio: String,
     pub fine: String,
+    pub inizio_originale: String,
+    pub fine_originale: String,
     /// Perché quello salvato non si può leggere né modificare.
     pub guasto: Option<&'static str>,
 }
@@ -1333,15 +1335,15 @@ impl Consultazione {
     pub fn scarto(&self) -> Result<Shift, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         let ns = notte.scarto.unwrap_or(0);
-        let ora = |i: Option<&Punto>, dopo| {
-            let ms = i.map_or(0, |p| p.ms) + dopo + ns / 1_000_000;
-            hms(&notte.fuso, ms)
-        };
+        let ora = |i: Option<&Punto>, dopo| hms(&notte.fuso, i.map_or(0, |p| p.ms) + dopo);
+        let spostato = ns / 1_000_000;
         Ok(Shift {
             secondi: ns / 1_000_000_000,
             testo: testo_scarto(ns / 1_000_000_000),
-            inizio: ora(notte.punti.first(), 0),
-            fine: ora(notte.punti.last(), PERIODO_MS),
+            inizio: ora(notte.punti.first(), spostato),
+            fine: ora(notte.punti.last(), PERIODO_MS + spostato),
+            inizio_originale: ora(notte.punti.first(), 0),
+            fine_originale: ora(notte.punti.last(), PERIODO_MS),
             guasto: notte.scarto.err(),
         })
     }

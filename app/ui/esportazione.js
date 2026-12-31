@@ -154,8 +154,10 @@
       $(id).value = shift ? parti[i] : "";
     });
     $("shift-riassunto").textContent = shift?.testo ?? "";
-    $("shift-inizio").textContent = shift?.inizio ?? "";
-    $("shift-fine").textContent = shift?.fine ?? "";
+    for (const campo of ["inizio", "fine"]) {
+      $(`shift-${campo}`).textContent = shift?.[campo] ?? "";
+      $(`shift-${campo}-originale`).textContent = shift?.[`${campo}_originale`] ?? "";
+    }
     avviso("shift-guasto", shift?.guasto);
     $("shift-campi").disabled = !shift || Boolean(shift.guasto);
   }

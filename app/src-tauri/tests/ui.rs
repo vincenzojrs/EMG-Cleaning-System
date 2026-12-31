@@ -184,7 +184,7 @@ fn the_original_signal_cannot_be_unticked() {
 }
 
 /// La stessa famiglia di PolarPAP: riquadro del titolo, box sintetici, Shift in alto,
-/// "Comandi" al posto del testo di istruzioni, colonna delle voci e barra di annotazione.
+/// colonna delle voci e barra di annotazione.
 #[test]
 fn the_night_screen_has_the_family_layout() {
     let page = read("index.html");
@@ -194,7 +194,6 @@ fn the_night_screen_has_the_family_layout() {
         "class=\"box-sintetici\"",
         "id=\"shift\"",
         "class=\"zoom-riga\"",
-        "<details class=\"comandi\"",
         "class=\"grafici-fianco\"",
         "id=\"cons-grafico\"",
         "class=\"ap-scheda colonna-voci\"",
@@ -220,10 +219,10 @@ fn the_night_screen_has_the_family_layout() {
     ] {
         assert!(title.contains(id), "{id}");
     }
-    // Le istruzioni si leggono solo aprendo "Comandi".
-    let help = part("<details class=\"comandi\"", "</details>");
-    assert!(help.contains("Trascina sul grafico"), "{help}");
-    assert_eq!(page.matches("Trascina sul grafico").count(), 1);
+    // Niente "Comandi" né testo di istruzioni.
+    for part in ["class=\"comandi\"", ">Comandi<", "Trascina sul grafico"] {
+        assert!(!page.contains(part), "{part}");
+    }
     let column = part("class=\"ap-scheda colonna-voci\"", "</section>");
     for filtro in [">Tutte<", ">Lunghe<", ">Brevi<", ">Punte<"] {
         assert!(column.contains(filtro), "{filtro}");
@@ -271,5 +270,33 @@ fn a_point_out_of_view_is_still_picked_and_focus_is_not_lost() {
         "if (nascosto && document.activeElement === $(\"nota-alle\")) $(\"cons-riquadro\").focus",
     ] {
         assert!(review.contains(part), "{part}");
+    }
+}
+
+/// I testi di riepilogo sono da 13 px; lo Shift ha riassunto e freccia a destra e, aperto,
+/// gli orari originali accanto a quelli con lo scarto.
+#[test]
+fn summary_texts_and_the_shift_box_are_like_polarpap() {
+    let style = read("style.css");
+    for part in [
+        ".box dt { font-size: 13px;",
+        ".box small { display: block; line-height: 18px; font-size: 13px;",
+        ".dati dt { font-size: 13px;",
+        ".testata-notte .dati, #voci-riassunto, #colonna-conta { font-size: 13px; }",
+        "#shift-riassunto { margin-left: auto; font-size: 13px;",
+    ] {
+        assert!(style.contains(part), "{part}");
+    }
+    let page = read("index.html");
+    let shift = page.split("id=\"shift\"").nth(1).unwrap();
+    let shift = shift.split("</details>").next().unwrap();
+    for part in [
+        "class=\"freccia\"",
+        ">Originale</th>",
+        ">Con lo scarto</th>",
+        "id=\"shift-inizio-originale\"",
+        "id=\"shift-fine-originale\"",
+    ] {
+        assert!(shift.contains(part), "{part}");
     }
 }

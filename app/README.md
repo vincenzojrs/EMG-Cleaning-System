@@ -81,8 +81,8 @@ La disposizione è quella comune con PolarPAP. Dall'alto:
 1. "Torna all'elenco" e il riquadro del titolo: titolo, "Esporta" e, in piccolo, numero dei difetti, ora di inizio e sua origine, fuso, file originali e cartella. Se le note non si leggono, lo dice lì.
 2. Avvisi, solo se c'è un problema (cancellati non leggibili, nessun riposo).
 3. Tre box: Durata, Segnaposti (in tutto e per tipo) e Segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra).
-4. "Shift", chiuso all'apertura, con il valore visibile.
-5. La riga dello zoom, a tutta larghezza, con le durate e "Comandi" (le istruzioni di mouse e tastiera).
+4. "Shift", chiuso all'apertura, con il valore e la freccia a destra. Da aperto, gli orari di inizio e fine "Originale" e "Con lo scarto".
+5. La riga dello zoom, a tutta larghezza, con le durate. I gesti di mouse e tastiera sono in "Zoom, cursore e durate".
 6. Il riquadro del segnale e, da 1000 px in su, la colonna "Nel tratto visibile", larga 280 px e alta quanto il riquadro: l'elenco scorre al suo interno.
 7. La box "Segnaposti, note e marcatori", chiusa all'apertura.
 
