@@ -5,8 +5,10 @@
   <title>EMGPAP</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="navigatore.css">
+  <link rel="stylesheet" href="annota.css">
   <script src="importazione.js" defer></script>
   <script src="navigatore.js" defer></script>
+  <script src="annota.js" defer></script>
   <script src="consultazione.js" defer></script>
   <script src="gesti.js" defer></script>
   <script src="esportazione.js" defer></script>
@@ -246,25 +248,11 @@
             <p class="ap-nota">Un clic sull'ora fissa lì il punto senza cambiare la durata. I segnaposti sono trovati in automatico, almeno 5 mV sopra il riposo per almeno 50 ms: punte sotto 0,25 s, brevi fino a 2 s, lunghe oltre. La forza è in mV per secondi. Quelli che non servono si cancellano. Non è una diagnosi.</p>
           </div>
         </details>
+        <div id="finestrella"></div>
       </section>
 
       <section id="rev-note" aria-label="Note" hidden>
         <div class="ap-errore" id="nota-errore" role="alert" hidden></div>
-        <form class="ap-scheda" id="nota-modulo" aria-label="Nota" novalidate hidden>
-          <div class="ap-comandi">
-            <label class="ap-campo">Ora di inizio <input type="time" step="1" id="nota-inizio"></label>
-            <label class="ap-campo">Ora di fine (facoltativa) <input type="time" step="1" id="nota-fine"></label>
-            <label class="ap-campo" id="campo-testo">Nota <input type="text" id="nota-testo" maxlength="200"></label>
-          </div>
-          <div class="ap-comandi" id="nota-doppia" hidden>
-            <button type="button" class="ap-btn" data-volta="prima">La prima volta</button>
-            <button type="button" class="ap-btn" data-volta="seconda">La seconda volta</button>
-          </div>
-          <div class="ap-comandi">
-            <button type="submit" class="ap-btn ap-btn--principale">Salva nota</button>
-            <button type="button" class="ap-btn" id="nota-annulla">Annulla</button>
-          </div>
-        </form>
         <div id="cons-navigatore"></div>
       </section>
     </div>
@@ -344,6 +332,14 @@
         <button type="button" class="ap-btn ap-btn--principale" id="esporta-riprova">Riprova</button>
       </div>
     </div>
+  </dialog>
+
+  <dialog class="ap-conferma" id="bozza-conferma" aria-labelledby="bozza-domanda">
+    <p id="bozza-domanda">Nota non salvata: ciò che hai scritto andrà perso.</p>
+    <form method="dialog" class="ap-comandi">
+      <button class="ap-btn" autofocus>Continua a scrivere</button>
+      <button class="ap-btn" value="scarta">Scarta il testo</button>
+    </form>
   </dialog>
 
   <dialog class="ap-conferma" id="nota-conferma" aria-labelledby="nota-domanda">

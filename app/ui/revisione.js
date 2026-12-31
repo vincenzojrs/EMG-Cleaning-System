@@ -4,7 +4,6 @@
    Ore e tratti li controlla Rust. */
 
 (() => {
-  const modulo = $("nota-modulo");
   const conferma = $("nota-conferma");
   let elenco = null; /* le ultime voci lette */
   let filtro = "tutto";
@@ -15,7 +14,8 @@
   let chiesto = null; /* il campo di cui si chiede quale volta */
   let sessione = 0; /* le risposte per una sessione di prima si scartano */
   let occupato = false;
-  let trascinata = null; /* il tratto `[da, a]` scelto sul grafico per la nota nel modulo */
+  let trascinata = null; /* il tratto `[da, a]` scelto sul grafico per la nota aperta */
+  let ancora = null; /* il tratto `{da, a}` accanto a cui sta la finestrella */
   const RIGHE = 500; /* le righe della tabella; Rust manda i primi 500 segnaposti di ogni tipo */
   const TIPI = ["punta", "breve", "lunga"]; /* nell'ordine di `elenco.tipi` */
   let tipoColonna = "lunga";
@@ -25,20 +25,54 @@
   let puntoVisto = null;
   let scegliendo = false; /* il punto lo sta fissando la colonna */
 
-  function errore(testo) {
-    $("nota-errore").textContent = testo ?? "";
-    $("nota-errore").hidden = !testo;
-    if (testo) $("nota-errore").scrollIntoView({ block: "nearest" });
+  /* La finestrella accanto al cursore è comune a PolarPAP: qui ciò che si salva. */
+  const finestra = window.annota($("finestrella"), {
+    choices: ["Artefatto", "Picco", "Nota", "Sveglia"].map((label) => ({ label })),
+    placeholder: "Movimento del massetere, artefatto...",
+    submit: () => salva(),
+    /* "Annulla" lascia la bozza; Esc, che si preme di riflesso, prima chiede. */
+    cancel: (conEsc) => {
+      if (!conEsc || !finestra.dirty()) return lascia();
+      $("bozza-conferma").returnValue = "";
+      $("bozza-conferma").showModal();
+    },
+    /* Un'ora riscritta si richiede da capo. */
+    edited: (nome) => {
+      if (nome === "nota") return;
+      delete quale[nome];
+      segna(null);
+    },
+  });
+  /* In EMGPAP la nota ha sempre un testo, di 200 caratteri al massimo. */
+  const testo = finestra.element.querySelector("textarea");
+  testo.maxLength = 200;
+  testo.parentElement.firstChild.textContent = "Nota";
+  const volte = finestra.element.querySelectorAll('input[type="radio"]');
+
+  function colloca() {
+    if (finestra.isOpen() && ancora) finestra.place(vistaGrafico.dove(ancora.da, ancora.a));
+  }
+  vistaGrafico.colloca = colloca;
+  window.addEventListener("resize", colloca);
+
+  /* Nella finestrella se è aperta, altrimenti sopra il navigatore. */
+  function errore(messaggio) {
+    const dentro = finestra.isOpen();
+    finestra.error(dentro ? messaggio ?? "" : "");
+    $("nota-errore").textContent = dentro ? "" : messaggio ?? "";
+    $("nota-errore").hidden = dentro || !messaggio;
+    if (dentro) colloca();
+    else if (messaggio) $("nota-errore").scrollIntoView({ block: "nearest" });
   }
 
-  /* Con il modulo aperto non si inizia un'altra nota: si perderebbe la bozza. */
+  /* Con la finestrella aperta non si inizia un'altra nota: si perderebbe la bozza. */
   function comandi() {
-    for (const nodo of document.querySelectorAll('[data-fuoco^="modifica "]')) nodo.hidden = !modulo.hidden;
+    for (const nodo of document.querySelectorAll('[data-fuoco^="modifica "]')) nodo.hidden = finestra.isOpen();
     annotaAlle();
   }
 
   /* "+ Annota" si accende con un punto fissato, se si può scrivere. */
-  vistaGrafico.annotabile = () => Boolean(elenco) && !elenco.guasto && modulo.hidden;
+  vistaGrafico.annotabile = () => Boolean(elenco) && !elenco.guasto && !finestra.isOpen();
 
   function annotaAlle() {
     const nascosto = (vistaGrafico.punto?.() ?? null) === null || !vistaGrafico.annotabile();
@@ -62,38 +96,60 @@
 
   /* Gli orari scelti sul grafico, a secondi interi, senza superare `limite`, la fine della vista.
      `a` è `null` per un clic: un istante. */
-  function orari(da, a, limite) {
+  function secondi(da, a, limite) {
     const ultimo = Math.floor((limite - 1) / 1000);
     const inizio = Math.min(ultimo, Math.floor(da / 1000));
     const fine = a === null ? inizio : Math.min(Math.floor(limite / 1000), Math.ceil(a / 1000));
-    $("nota-inizio").value = vistaGrafico.orario(inizio * 1000);
-    $("nota-fine").value = fine > inizio ? vistaGrafico.orario(fine * 1000) : "";
+    return {
+      inizio: vistaGrafico.orario(inizio * 1000),
+      fine: fine > inizio ? vistaGrafico.orario(fine * 1000) : "",
+      tratto: [inizio * 1000, fine * 1000],
+    };
+  }
+
+  function orari(da, a, limite) {
+    const scelti = secondi(da, a, limite);
+    finestra.set(scelti);
     quale = {};
-    $("nota-doppia").hidden = true;
     errore(null);
-    segna([inizio * 1000, fine * 1000]);
+    ancora = { da: scelti.tratto[0], a: scelti.tratto[1] };
+    segna(scelti.tratto);
+    colloca();
   }
 
   function chiudiModulo() {
-    modulo.hidden = true;
+    finestra.close();
+    ancora = null;
     segna(null);
     inModifica = null;
     quale = {};
-    $("nota-doppia").hidden = true;
     errore(null);
     comandi();
   }
 
-  /* `nota` assente: una nuova, all'ora `ms`. */
-  function apriModulo(nota, ms) {
+  function lascia() {
+    chiudiModulo();
+    $("cons-riquadro").focus({ preventScroll: true });
+  }
+
+  /* `nota` assente: una nuova, all'ora `ms` o sul tratto `scelti`. */
+  function apriModulo(nota, ms, scelti) {
     chiudiModulo();
     inModifica = nota?.id ?? null;
-    $("nota-inizio").value = nota ? nota.inizio : vistaGrafico.orario(ms);
-    $("nota-fine").value = nota?.fine ?? "";
-    $("nota-testo").value = nota?.dettaglio ?? "";
-    modulo.hidden = false;
+    const disegnata = nota && vistaGrafico.disegnato()?.note.find((n) => n.n === nota.n);
+    ancora = scelti
+      ? { da: scelti.tratto[0], a: scelti.tratto[1] }
+      : { da: disegnata?.da_ms ?? nota?.inizio_ms ?? ms, a: disegnata?.a_ms ?? null };
+    finestra.open({
+      title: nota ? "Modifica nota" : "Nuova nota",
+      inizio: nota?.inizio ?? scelti?.inizio ?? vistaGrafico.orario(ms),
+      fine: (nota ? nota.fine : scelti?.fine) ?? "",
+      nota: nota?.dettaglio ?? "",
+    });
+    if (scelti) segna(scelti.tratto);
     comandi();
-    $("nota-testo").focus();
+    colloca();
+    finestra.focus();
   }
 
   function erroreSegnaposto(testo, dove) {
@@ -313,7 +369,7 @@
 
   /* La nota si apre accanto al punto, fissato sulla voce. */
   function scriviNota(v, apri) {
-    if (!modulo.hidden) return $("nota-testo").focus();
+    if (finestra.isOpen()) return finestra.focus();
     scegliVoce(v);
     apri();
   }
@@ -334,8 +390,8 @@
       }
       const annota = elenco.guasto ? el("span", undefined, "voce-vuota")
         : azione(MATITA, "annota", `Annota ${nome}`, () => scriviNota(v, () => {
-          apriModulo(undefined, v.fascia.da_ms);
-          orari(v.fascia.da_ms, v.fascia.a_ms, Math.max(v.fascia.a_ms, vistaGrafico.disegnato().a_ms));
+          const { da_ms: da, a_ms: a } = v.fascia;
+          apriModulo(undefined, da, secondi(da, a, Math.max(a, vistaGrafico.disegnato().a_ms)));
         }));
       return cancellabili ? [annota, azione(CROCE, "stato", `Cancella ${nome}`, cambia("cancella"))] : [annota];
     }
@@ -448,6 +504,7 @@
     occupato = true;
     const mia = sessione;
     errore(null);
+    chiesto = null;
     let letto = null;
     let rifiuto = null;
     try {
@@ -460,31 +517,32 @@
     if (rifiuto) {
       errore(rifiuto.testo ?? String(rifiuto));
       chiesto = rifiuto.chiedi ?? null;
-      $("nota-doppia").hidden = !chiesto;
-      if (chiesto) $("nota-doppia").querySelector("button").focus();
     }
     return letto;
   }
 
   async function salva() {
-    const daScelta = $("nota-doppia").contains(document.activeElement);
-    $("nota-doppia").hidden = true;
-    /* Un'ora scritta a metà arriverebbe vuota, e una fine vuota vuol dire "istante". */
-    if (["nota-inizio", "nota-fine"].some((id) => $(id).validity.badInput)) {
-      errore("Completa l'ora, oppure cancellala del tutto.");
-      return;
-    }
+    const valori = finestra.values();
+    /* La risposta a "la prima o la seconda volta" vale per il campo chiesto. */
+    if (chiesto && valori.volta) quale[chiesto] = valori.volta === 1 ? "prima" : "seconda";
+    finestra.twice(false);
+    finestra.lock(true);
     const letto = await scrivi("salva_nota", {
       id: inModifica,
-      inizio: $("nota-inizio").value,
-      fine: $("nota-fine").value,
-      testo: $("nota-testo").value,
+      inizio: valori.inizio.trim(),
+      fine: valori.fine.trim(),
+      testo: valori.nota,
       qualeInizio: quale.inizio ?? null,
       qualeFine: quale.fine ?? null,
     });
+    finestra.lock(false);
     if (!letto) {
-      /* Il pulsante premuto è sparito: senza una nuova domanda il fuoco va a "Salva nota". */
-      if (daScelta && $("nota-doppia").hidden && !modulo.hidden) modulo.querySelector('[type="submit"]').focus();
+      if (chiesto && finestra.isOpen()) {
+        for (const scelta of volte) scelta.checked = false;
+        finestra.twice(true);
+        colloca();
+        volte[0].focus();
+      }
       return;
     }
     chiudiModulo();
@@ -514,37 +572,20 @@
     dopoRimozione();
   });
 
-  modulo.addEventListener("submit", (evento) => {
-    evento.preventDefault();
-    salva();
+  $("bozza-conferma").addEventListener("close", () => {
+    if ($("bozza-conferma").returnValue === "scarta") lascia();
+    else if (finestra.isOpen()) finestra.focus();
   });
-  /* Un'ora riscritta si richiede da capo. */
-  for (const campo of ["inizio", "fine"]) {
-    $(`nota-${campo}`).addEventListener("input", () => {
-      delete quale[campo];
-      segna(null);
-    });
-  }
-  for (const nodo of document.querySelectorAll("[data-volta]")) {
-    nodo.addEventListener("click", () => {
-      quale[chiesto] = nodo.dataset.volta;
-      salva();
-    });
-  }
   /* Il doppio clic: ciò che si sta scrivendo resta. */
   vistaGrafico.apriNota = (ms) => {
-    if (!elenco || elenco.guasto || !modulo.hidden) return;
+    if (!elenco || elenco.guasto) return;
+    if (finestra.isOpen()) return finestra.focus();
     apriModulo(undefined, ms);
   };
-  $("nota-annulla").addEventListener("click", () => {
-    chiudiModulo();
-    $("cons-riquadro").focus();
-  });
-
   vistaGrafico.trascinata = () => trascinata;
   /* Vero se il clic (`a` nullo) o il trascinamento è della nota. */
   vistaGrafico.trascinato = (da, a, limite) => {
-    if (modulo.hidden) return false;
+    if (!finestra.isOpen()) return false;
     if (!occupato) orari(da, a, limite);
     return true;
   };
@@ -556,6 +597,7 @@
   document.addEventListener("sessione", () => {
     sessione++;
     if (conferma.open) conferma.close();
+    if ($("bozza-conferma").open) $("bozza-conferma").close();
     filtro = "tutto";
     tipoColonna = "lunga";
     voceScelta = puntoVisto = null;

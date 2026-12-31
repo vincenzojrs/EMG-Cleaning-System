@@ -272,12 +272,13 @@
     salvaSensore();
   });
   $("sensore-annulla").addEventListener("click", annullaRinomina);
-  $("sensore-modulo").addEventListener("keydown", (evento) => {
-    if (evento.key !== "Escape") return;
+  /* Sulla finestra, in cattura: viene prima dell'Esc della finestrella della nota. */
+  window.addEventListener("keydown", (evento) => {
+    if (evento.key !== "Escape" || !$("sensore-modulo").contains(evento.target)) return;
     /* Fermato qui: per il grafico Esc libererebbe il punto. */
     evento.preventDefault();
     annullaRinomina();
-  });
+  }, true);
   document.addEventListener("notte", leggiSensore);
 
   for (const id of ["shift-verso", ...CAMPI]) $(id).addEventListener("change", salvaShift);
