@@ -111,6 +111,8 @@ pub struct Segnaposti {
     pub soglia_mv: i16,
     pub quanti: usize,
     pub fasce: Vec<Segnaposto>,
+    /// I cancellati in vista, senza numero: la colonna li barra, il grafico non li disegna.
+    pub cancellate: Vec<Segnaposto>,
     /// Falso se il campo `attivita` non si legge: non si può cancellare.
     pub cancellabili: bool,
 }
@@ -756,24 +758,33 @@ impl Notte {
     }
 
     fn segnaposti(&self, da: i64, a: i64) -> Segnaposti {
-        let (viste, _) = self.attivita();
-        let in_vista = viste.iter().enumerate();
-        let fasce = in_vista
-            .filter(|(_, v)| v.da_ms < a && v.a_ms > da)
-            .map(|(i, v)| Segnaposto {
-                n: format!("S{}", i + 1),
-                da_ms: v.da_ms,
-                a_ms: v.a_ms,
-                tipo: attivita::tipo(v.a_ms - v.da_ms).nome(),
-                inizio: hms(&self.fuso, v.da_ms),
-                durata: breve(v.a_ms - v.da_ms),
-                dettaglio: dettaglio(v),
-            })
+        let (viste, cancellate) = self.attivita();
+        let in_vista = |v: &Attivita| v.da_ms < a && v.a_ms > da;
+        let fascia = |n: String, v: &Attivita| Segnaposto {
+            n,
+            da_ms: v.da_ms,
+            a_ms: v.a_ms,
+            tipo: attivita::tipo(v.a_ms - v.da_ms).nome(),
+            inizio: hms(&self.fuso, v.da_ms),
+            durata: breve(v.a_ms - v.da_ms),
+            dettaglio: dettaglio(v),
+        };
+        let fasce = viste
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| in_vista(v))
+            .map(|(i, v)| fascia(format!("S{}", i + 1), v))
+            .collect();
+        let cancellate = cancellate
+            .iter()
+            .filter(|v| in_vista(v))
+            .map(|v| fascia("-".into(), v))
             .collect();
         Segnaposti {
             soglia_mv: attivita::SOGLIA_MV,
             quanti: viste.len(),
             fasce,
+            cancellate,
             cancellabili: self.attivita_guasto.is_none(),
         }
     }

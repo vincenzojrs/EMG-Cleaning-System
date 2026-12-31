@@ -1647,6 +1647,25 @@ fn si_cancella_e_si_ripristina() {
     );
 }
 
+/// La colonna barra i cancellati al loro posto: il grafico li porta a parte, solo quelli in
+/// vista, e il disegno resta quello dei soli segnaposti.
+#[test]
+fn il_grafico_porta_anche_i_cancellati_in_vista() {
+    let (mut c, _) = con_attivita("att_cancellati_vista");
+    let prima = (INIZIO + 19_000, INIZIO + 21_300);
+    c.cancella(prima).unwrap();
+    let g = c.grafico(None, 1000).unwrap().segnaposti;
+    assert_eq!((g.fasce.len(), g.quanti), (3, 3));
+    let cancellate: Vec<_> = g
+        .cancellate
+        .iter()
+        .map(|f| (f.da_ms, f.a_ms, f.tipo, f.inizio.as_str()))
+        .collect();
+    assert_eq!(cancellate, [(prima.0, prima.1, "lunga", "18:59:49")]);
+    let dopo = c.grafico(attorno(INIZIO + 80_000, SECONDI), 1000).unwrap();
+    assert!(dopo.segnaposti.cancellate.is_empty());
+}
+
 #[test]
 fn i_cancellati_di_ep_18_valgono_se_coprono_almeno_meta() {
     let (mut c, dir) = con_attivita("att_ep_18");

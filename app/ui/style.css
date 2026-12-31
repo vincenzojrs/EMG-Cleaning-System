@@ -111,13 +111,13 @@ main section.colonna-voci { display: none; }
 .colonna-voci .ap-selettore { flex-wrap: nowrap; justify-content: space-between; }
 .colonna-voci .ap-selettore button { padding: 0 var(--spazio-3); font-size: 12px; }
 main #colonna-righe { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: var(--spazio-1); list-style: none; }
-.voce-riga { display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-3); width: 100%; height: 32px; padding: 0 var(--spazio-3); border: 0; border-radius: var(--raggio-scheda); background: none; color: var(--testo); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+#colonna-righe li { display: flex; align-items: center; gap: var(--spazio-1); }
+.voce-riga { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: space-between; gap: var(--spazio-3); height: 32px; padding: 0 var(--spazio-3); border: 0; border-radius: var(--raggio-scheda); background: none; color: var(--testo); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .voce-riga:hover { background: var(--superficie-quieta); }
 .voce-riga[aria-current="true"] { background: var(--accento-tenue); }
-.voce-scelta { display: flex; align-items: center; justify-content: space-between; gap: var(--spazio-2); padding: var(--spazio-2) var(--spazio-3) var(--spazio-3); overflow-wrap: anywhere; font-size: 13px; }
-.voce-scelta > div:first-child { min-width: 0; }
-.voce-scelta .ap-comandi { flex: none; flex-wrap: nowrap; gap: var(--spazio-1); }
-.voce-scelta .ap-btn { padding: 0 var(--spazio-3); font-size: 12px; }
+.voce-cancellata .voce-riga { text-decoration: line-through; color: var(--testo-secondario); }
+.voce-tasto { flex: none; width: var(--spazio-8); padding: 0; font-size: 13px; }
+.voce-tasto[aria-pressed="true"] { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); font-weight: 600; }
 .chart .segnetto-scelto { position: absolute; pointer-events: none; border: 2px solid var(--testo); border-radius: var(--spazio-1); }
 .chart .segnetto-tipo { z-index: 1; }
 /* Il modulo della nota e "Annota alle", sollevati dal fondo: lasciano passare i clic ai lati. */
