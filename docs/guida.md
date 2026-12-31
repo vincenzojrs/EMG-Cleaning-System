@@ -43,9 +43,9 @@ L'app propone, tu decidi. Solo le confermate vengono esportate.
 2. Scrivi l'ora di inizio, l'ora di fine se serve e il testo, poi "Salva nota".
 3. Dalla tabella le correggi con "Modifica" o le togli con "Rimuovi".
 
-## 6. Shift
+## 6. Shift temporale
 
-Se l'orologio del PAP è avanti o indietro, apri la box "Shift" e scrivi verso, ore, minuti e secondi. "+" vuol dire PAP avanti: gli orari esportati si spostano in avanti. I grafici di EMGPAP restano com'erano.
+Se l'orologio del PAP è avanti o indietro, apri la box "Shift temporale" e scrivi verso, ore, minuti e secondi. "+" vuol dire PAP avanti: gli orari esportati si spostano in avanti. I grafici di EMGPAP restano com'erano.
 
 Correggi l'orario in un posto solo: se lo fai qui, in Sleep Guardian lascia lo scarto a 0.
 
@@ -66,7 +66,7 @@ Correggi l'orario in un posto solo: se lo fai qui, in Sleep Guardian lascia lo s
 
 Se cambi note, contrazioni o shift, esporta di nuovo e collega il nuovo file: la registrazione si aggiorna, senza doppioni. Ciò che non includi nel nuovo file sparisce anche da Sleep Guardian.
 
-L'ora di inizio è diversa. Si corregge solo importando di nuovo i file: nasce un'altra sessione, senza le note e le decisioni della precedente, e Sleep Guardian la tiene come seconda registrazione. Togli la vecchia con "Nascondi", nella scheda "Regolazioni" sotto "Sensori". Se basta spostare tutti gli orari della stessa quantità, usa invece lo "Shift".
+L'ora di inizio è diversa. Si corregge solo importando di nuovo i file: nasce un'altra sessione, senza le note e le decisioni della precedente, e Sleep Guardian la tiene come seconda registrazione. Togli la vecchia con "Nascondi", nella scheda "Regolazioni" sotto "Sensori". Se basta spostare tutti gli orari della stessa quantità, usa invece lo "Shift temporale".
 
 ### Che cosa si vede là
 

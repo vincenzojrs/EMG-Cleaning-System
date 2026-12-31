@@ -19,7 +19,6 @@ main p, main h2, main ul { margin: 0; }
 main section, .gruppo { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-4); width: 100%; min-width: 0; }
 main details.ap-scheda { width: 100%; min-width: 0; }
 summary { cursor: pointer; min-height: var(--spazio-8); align-content: center; }
-summary h2 { display: inline; }
 details > .gruppo { gap: var(--spazio-3); margin-top: var(--spazio-3); }
 .dati { display: flex; flex-wrap: wrap; gap: var(--spazio-3) var(--spazio-7); margin: 0; }
 .dati dt { font-size: 13px; color: var(--testo-secondario); }
@@ -52,15 +51,23 @@ dialog.ap-conferma::backdrop { background: var(--velo); }
 /* Esporta: il titolo della notte con il pulsante, la finestra e il box dello shift. */
 .testata-notte { padding: var(--spazio-4) var(--spazio-5); }
 .testata-notte > .ap-comandi { align-self: stretch; justify-content: space-between; }
-.testata-notte .dati, #voci-riassunto, #colonna-conta { font-size: 13px; }
-.campo-sensore { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--spazio-2) var(--spazio-4); }
-.campo-sensore input { width: min(280px, 100%); }
-/* Il box dello Shift: riassunto e freccia a destra. */
-#shift > summary { display: flex; align-items: center; gap: var(--spazio-3); list-style: none; }
-#shift > summary::-webkit-details-marker { display: none; }
-#shift-riassunto { margin-left: auto; font-size: 13px; color: var(--testo-secondario); font-variant-numeric: tabular-nums; }
-#shift .freccia { flex: none; color: var(--testo-secondario); }
-#shift[open] .freccia { transform: rotate(180deg); }
+.testata-notte .dati, #colonna-conta { font-size: 13px; }
+/* Il nome del sensore nel titolo del grafico. La conferma è verde in entrambi i temi. */
+:root { --conferma: #2E7D4F; }
+.titolo-segnale { display: flex; align-items: center; gap: var(--spazio-3); min-width: 0; }
+.titolo-segnale h2 { overflow-wrap: anywhere; }
+.matita, .sensore-tasto, .sensore-salva { width: var(--spazio-8); padding: 0; }
+.sensore-salva, .sensore-salva:hover { background: var(--conferma); border-color: var(--conferma); color: var(--su-pieno); }
+#sensore-modulo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2); margin: 0; }
+#sensore { width: 240px; min-height: var(--spazio-8); padding: 0 var(--spazio-3); border: 1px solid var(--bordo-campo); border-radius: var(--raggio-scheda); background: var(--superficie); color: var(--testo); font: inherit; }
+#sensore-modulo .unita { font-weight: 600; }
+main #sensore-aiuto { flex-basis: 100%; }
+/* I box richiudibili (Shift temporale e voci): titolo, riassunto e freccia a destra. */
+.richiudibile > summary { display: flex; align-items: center; gap: var(--spazio-3); list-style: none; }
+.richiudibile > summary::-webkit-details-marker { display: none; }
+.richiudibile .riassunto { margin-left: auto; font-size: 13px; color: var(--testo-secondario); font-variant-numeric: tabular-nums; }
+.richiudibile .freccia { flex: none; color: var(--testo-secondario); }
+.richiudibile[open] .freccia { transform: rotate(180deg); }
 #esporta { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; }
 #esporta h2, #esporta dd { margin: 0; }
 #esporta p { margin: 0; }
@@ -102,7 +109,7 @@ main p.media-legenda { display: flex; gap: var(--spazio-5); }
 .media-legenda > span { display: flex; align-items: center; gap: var(--spazio-2); }
 .tratto { width: 24px; }
 .tratto.originale { border-top: 1px solid var(--accento-medio); }
-.tratto.media { border-top: 3px solid var(--accento-pieno); }
+.tratto.media { border-top: 3px solid var(--accento); }
 /* La stessa famiglia di PolarPAP: box sintetici, colonna delle voci, barra di annotazione. */
 .box-sintetici { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spazio-4); width: 100%; margin: 0; }
 .box { padding: var(--spazio-4) var(--spazio-5); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); }
@@ -125,17 +132,20 @@ main #colonna-righe { flex: 1; min-height: 0; overflow-y: auto; margin: 0; paddi
 .voce-riga:hover { background: var(--superficie-quieta); }
 .voce-riga[aria-current="true"] { background: var(--accento-tenue); }
 .voce-cancellata .voce-riga { text-decoration: line-through; color: var(--testo-secondario); }
-.voce-tasto { flex: none; width: var(--spazio-8); padding: 0; font-size: 13px; }
+.voce-tasto { flex: none; width: 24px; height: 24px; min-height: 24px; padding: 0; font-size: 12px; }
+#colonna-righe li + li { margin-top: 4px; }
 .voce-tasto[aria-pressed="true"] { background: var(--accento-tenue); border-color: var(--accento-contorno); color: var(--accento-forte); font-weight: 600; }
 .chart .segnetto-scelto { position: absolute; pointer-events: none; border: 2px solid var(--testo); border-radius: var(--spazio-1); }
 .chart .segnetto-tipo { z-index: 1; }
 /* In sovraimpressione in basso: il modulo della nota e, sotto, il navigatore. Lasciano
    passare i clic ai lati e dove il navigatore è nascosto. */
-main section#rev-note { position: sticky; bottom: var(--spazio-3); z-index: 4; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); pointer-events: none; }
+main section#rev-note { position: sticky; bottom: 96px; z-index: 4; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); pointer-events: none; }
 #rev-note > * { pointer-events: auto; }
 #rev-note > .navigatore-nascosto { pointer-events: none; }
 /* Ciò che prende il focus non finisce sotto il navigatore. */
-html { scroll-padding-bottom: 140px; }
+html { scroll-padding-bottom: 200px; }
+/* In fondo alla pagina la barra non copre le ultime righe. */
+main:has(> #area-consultazione > #rev-note:not([hidden])) { padding-bottom: 96px; }
 main #rev-note > form { box-shadow: var(--ombra-finestra); }
 /* Il modulo resta basso: i campi stanno su una riga quando c'è posto. */
 #nota-modulo > .ap-comandi { align-self: stretch; }

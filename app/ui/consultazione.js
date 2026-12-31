@@ -451,7 +451,7 @@ const vistaGrafico = {};
     };
     /* Con la media l'originale passa in grigio chiaro, sotto la curva blu. */
     curve(tratti, grafico.media ? colore("--accento-medio") : css.color, grafico.media ? 1 : 1.2);
-    if (grafico.media) curve(grafico.media, colore("--accento-pieno"), 2.5);
+    if (grafico.media) curve(grafico.media, colore("--accento"), 2.5);
 
     /* Il riposo, tratteggiato, e sopra la soglia dei segnaposti. Si interrompono dove il riposo manca. */
     for (const [piu, nome, tratteggio] of [[0, "--testo", [6, 4]], [soglia, "--accento", []]]) {

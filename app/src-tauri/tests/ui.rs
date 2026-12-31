@@ -45,6 +45,9 @@ fn forbidden(text: &str) -> Option<String> {
     })
 }
 
+/// Il verde della spunta che salva il nome: in tokens.css (copiato, non si tocca) non c'è.
+const CONFERMA: &str = "--conferma: #2E7D4F;";
+
 #[test]
 fn no_hand_written_colours_and_no_network() {
     for name in [
@@ -56,8 +59,10 @@ fn no_hand_written_colours_and_no_network() {
         "revisione.js",
         "esportazione.js",
     ] {
-        assert_eq!(forbidden(&read(name)), None, "{name}");
+        let text = read(name).replace(CONFERMA, "");
+        assert_eq!(forbidden(&text), None, "{name}");
     }
+    assert_eq!(read("style.css").matches(CONFERMA).count(), 1);
     for name in ["navigatore.js", "navigatore.css"] {
         // `color("--...")` è la sua funzione che legge un token, non il colore CSS `color()`.
         let text = without_comments(&read(name)).replace("color(\"--", "token(\"--");
@@ -231,8 +236,6 @@ fn the_night_screen_has_the_family_layout() {
         "notte-origine",
         "notte-originali",
         "notte-cartella",
-        "id=\"sensore\"",
-        "list=\"sensori-usati\"",
     ] {
         assert!(title.contains(id), "{id}");
     }
@@ -315,8 +318,8 @@ fn summary_texts_and_the_shift_box_are_like_polarpap() {
         ".box dt { font-size: 13px;",
         ".box small { display: block; line-height: 18px; font-size: 13px;",
         ".dati dt { font-size: 13px;",
-        ".testata-notte .dati, #voci-riassunto, #colonna-conta { font-size: 13px; }",
-        "#shift-riassunto { margin-left: auto; font-size: 13px;",
+        ".testata-notte .dati, #colonna-conta { font-size: 13px; }",
+        ".richiudibile .riassunto { margin-left: auto; font-size: 13px;",
     ] {
         assert!(style.contains(part), "{part}");
     }
@@ -349,7 +352,8 @@ fn the_moving_average_controls_are_on_screen() {
     }
     let script = read("consultazione.js");
     assert!(script.contains("colore(\"--accento-medio\")"));
-    assert!(script.contains("curve(grafico.media, colore(\"--accento-pieno\"), 2.5)"));
+    assert!(script.contains("curve(grafico.media, colore(\"--accento\"), 2.5)"));
+    assert!(read("style.css").contains(".tratto.media { border-top: 3px solid var(--accento); }"));
 }
 
 /// Il navigatore comune a PolarPAP, in basso: la notte in piccolo al posto delle durate e
@@ -383,4 +387,71 @@ fn the_navigator_replaces_the_zoom_row() {
     assert!(!charts.contains("storia"));
     // "<" e ">" hanno tutti gli istanti, anche oltre le righe della tabella.
     assert!(read("revisione.js").contains("elenco?.istanti"));
+}
+
+/// Sotto il grafico i box richiudibili sono come quello dello Shift temporale: titolo,
+/// riassunto a destra e freccia, senza il triangolino del sistema.
+#[test]
+fn collapsible_boxes_look_like_the_time_shift_one() {
+    let page = read("index.html");
+    let boxes: Vec<&str> = page.split("<details ").skip(1).collect();
+    assert_eq!(boxes.len(), 2);
+    for part in boxes {
+        let head = part.split("</summary>").next().unwrap();
+        for wanted in [
+            "class=\"ap-scheda richiudibile\"",
+            "class=\"ap-sezione\"",
+            "class=\"riassunto\"",
+            "class=\"freccia\"",
+        ] {
+            assert!(head.contains(wanted), "{wanted}: {head}");
+        }
+    }
+    assert!(page.contains(">Shift temporale</h2>"));
+    assert!(!page.contains(">Shift</h2>"));
+    let export = read("esportazione.js");
+    for old in ["Shift di ", "Nessuno shift.", "`Shift: "] {
+        assert!(!export.contains(old), "{old}");
+    }
+}
+
+/// Il navigatore sta dove stava "Annota alle", e la pagina gli lascia il posto in fondo.
+/// I tondi della colonna sono piccoli e le righe staccate.
+#[test]
+fn the_navigator_height_and_the_small_round_buttons() {
+    let style = read("style.css");
+    for part in [
+        "main section#rev-note { position: sticky; bottom: 96px;",
+        "main:has(> #area-consultazione > #rev-note:not([hidden])) { padding-bottom: 96px; }",
+        ".voce-tasto { flex: none; width: 24px; height: 24px; min-height: 24px;",
+        "#colonna-righe li + li { margin-top: 4px; }",
+    ] {
+        assert!(style.contains(part), "{part}");
+    }
+}
+
+/// Il sensore si rinomina accanto al titolo del grafico: una matita, il campo, le unità
+/// fuori dal campo, salva e annulla.
+#[test]
+fn the_sensor_is_renamed_next_to_the_chart_title() {
+    let page = read("index.html");
+    let card = page.split("class=\"segnale-testa\"").nth(1).unwrap();
+    let card = card.split("id=\"cons-riquadro\"").next().unwrap();
+    for part in [
+        "id=\"titolo-segnale\">Segnale (mV, 100 Hz)</h2>",
+        "id=\"sensore-rinomina\" aria-label=\"Rinomina il sensore\"",
+        ">\u{270E}\u{FE0E}</button>",
+        "id=\"sensore-modulo\"",
+        "list=\"sensori-usati\"",
+        "<span class=\"unita\">(mV, 100 Hz)</span>",
+        "id=\"sensore-annulla\"",
+        "Premi Invio per salvare - Nome originale: Segnale",
+    ] {
+        assert!(card.contains(part), "{part}");
+    }
+    assert!(!page.contains("campo-sensore"));
+    let script = read("esportazione.js");
+    for part in ["evento.key !== \"Escape\"", "$(\"sensore-rinomina\").focus()"] {
+        assert!(script.contains(part), "{part}");
+    }
 }

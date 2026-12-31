@@ -427,7 +427,7 @@ fn scrivi_campo(
 /// Riscrive solo `scarto_pap_ns`; lo scarto zero non si scrive.
 pub fn scrivi_scarto(dir: &Path, letto: &str, secondi: i64) -> Result<String, String> {
     if secondi.unsigned_abs() > SCARTO_MASSIMO_S as u64 {
-        return Err("Lo shift è al massimo di 24 ore.".into());
+        return Err("Lo shift temporale è al massimo di 24 ore.".into());
     }
     let valore = (secondi != 0).then(|| (secondi * 1_000_000_000).to_string().into());
     let leggibile = |json: &serde_json::Value| scarto(json).map(drop);
