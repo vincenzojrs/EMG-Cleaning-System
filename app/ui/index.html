@@ -6,6 +6,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="navigatore.css">
   <link rel="stylesheet" href="annota.css">
+  <link rel="stylesheet" href="etichette.css">
   <script src="importazione.js" defer></script>
   <script src="etichette.js" defer></script>
   <script src="navigatore.js" defer></script>
@@ -196,12 +197,9 @@
                 <button type="button" class="ap-btn sensore-tasto" id="sensore-annulla" aria-label="Annulla la rinomina" title="Annulla">✕︎</button>
                 <datalist id="sensori-usati"></datalist>
               </form>
-              <div class="segnale-comandi">
-                <button type="button" class="ap-btn" id="annota" aria-keyshortcuts="A" disabled title="Annota il punto fissato (tasto A)"><span aria-hidden="true">+</span> Annota <kbd aria-hidden="true">A</kbd></button>
-                <div class="media-comandi" role="group" aria-label="Media mobile">
-                  <label id="media-ampiezza-box" class="media-ampiezza"><span>Ampiezza</span><input id="media-ampiezza" type="range" min="1" max="60" step="1" value="10"><output id="media-ampiezza-testo"></output></label>
-                  <label class="ap-casella"><input id="media-attiva" type="checkbox">Media mobile</label>
-                </div>
+              <div class="media-comandi" role="group" aria-label="Media mobile">
+                <label id="media-ampiezza-box" class="media-ampiezza"><span>Ampiezza</span><input id="media-ampiezza" type="range" min="1" max="60" step="1" value="10"><output id="media-ampiezza-testo"></output></label>
+                <label class="ap-casella"><input id="media-attiva" type="checkbox">Media mobile</label>
               </div>
             </div>
             <div class="ap-errore" id="sensore-errore" role="alert" hidden></div>

@@ -300,8 +300,11 @@ fn i_buchi_separano_i_tratti_e_si_contano() {
         secondo.buchi.as_deref(),
         Some("1 tratto senza campioni in quello che vedi, 1 s in tutto.")
     );
+    // La riga delle scritte sopra il grafico le segna dove cominciano.
+    assert_eq!(secondo.interruzioni.len(), 1);
     let tutta = c.grafico(None, 4000).unwrap();
     assert_eq!(tutta.tratti.len(), 3);
+    assert_eq!(tutta.interruzioni.len(), 2);
     assert_eq!(
         tutta.buchi.as_deref(),
         Some("2 tratti senza campioni in quello che vedi, 3 min in tutto.")
@@ -311,11 +314,13 @@ fn i_buchi_separano_i_tratti_e_si_contano() {
         .grafico(attorno(INIZIO + 1_900_000, SECONDI), 1000)
         .unwrap();
     assert!(vuoto.tratti.is_empty() && vuoto.scala.is_empty());
+    assert_eq!(vuoto.interruzioni, [vuoto.da_ms]);
     assert_eq!(
         vuoto.buchi.as_deref(),
         Some("1 tratto senza campioni in quello che vedi, 10 s in tutto.")
     );
     let pieno = c.grafico(attorno(INIZIO + 500_000, SECONDI), 1000).unwrap();
+    assert!(pieno.interruzioni.is_empty());
     assert_eq!((pieno.tratti.len(), pieno.buchi), (1, None));
 }
 

@@ -73,6 +73,8 @@ pub struct Grafico {
     pub notte_ms: i64,
     pub vedi: String,
     pub buchi: Option<String>,
+    /// Dove cominciano, in vista, i tratti senza campioni.
+    pub interruzioni: Vec<i64>,
     /// Il fuso in cui la pagina scrive l'ora del punto; assente vale quello del computer.
     pub fuso: Option<String>,
     pub tacche: Vec<Tacca>,
@@ -547,14 +549,19 @@ fn origine(sessione: &Sessione) -> String {
     origini.join(", ")
 }
 
+/// I tratti senza campioni che toccano la vista.
+fn buchi_in_vista(buchi: &[(i64, i64)], da: i64, a: i64) -> impl Iterator<Item = &(i64, i64)> {
+    // Anche un indice saltato senza tempo perso conta.
+    buchi
+        .iter()
+        .filter(move |&&(inizio, fine)| inizio < a && fine.max(inizio + 1) > da)
+}
+
 fn testo_buchi(buchi: &[(i64, i64)], da: i64, a: i64) -> Option<String> {
     let (mut quanti, mut totale) = (0, 0);
-    for &(inizio, fine) in buchi {
-        // Anche un indice saltato senza tempo perso conta.
-        if inizio < a && fine.max(inizio + 1) > da {
-            quanti += 1;
-            totale += fine.min(a) - inizio.max(da);
-        }
+    for &(inizio, fine) in buchi_in_vista(buchi, da, a) {
+        quanti += 1;
+        totale += fine.min(a) - inizio.max(da);
     }
     let tratti = match quanti {
         0 => return None,
@@ -1596,6 +1603,9 @@ impl Consultazione {
             notte_ms: tutta,
             vedi: format!("Stai vedendo: dalle {} alle {}.", ora(da), ora(a)),
             buchi: testo_buchi(&notte.buchi, da, a),
+            interruzioni: buchi_in_vista(&notte.buchi, da, a)
+                .map(|&(inizio, _)| inizio.max(da))
+                .collect(),
             fuso: notte.nome_fuso.clone(),
             tacche: tacche(fuso, da, a),
             scala: scala(valori.chain(riposo.iter().flatten().map(|p| p[1] as i32))),

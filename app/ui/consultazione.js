@@ -14,14 +14,11 @@ const vistaGrafico = {};
   const SINISTRA = 56;
   const DESTRA = 28;
   const ALTEZZA = 240;
-  const ASSE = 46;
+  const ASSE = 24; /* le ore sotto il riquadro */
   const NOTA_ALTA = 24; /* la fascia di una nota: solo in alto, sotto restano i difetti */
-  const SEGNAPOSTO_ALTO = 20; /* la barretta di un segnaposto */
-  const SEGNAPOSTO_DA = 2; /* la corsia dei segnaposti sta sopra il riquadro del segnale */
-  const ALTO = SEGNAPOSTO_DA + SEGNAPOSTO_ALTO + 18; /* sotto la barretta il suo nome */
+  /* Sopra il riquadro lo schema di etichette.js, uguale in PolarPAP: trattini, poi scritte. */
+  const { BAR_TOP: SEGNAPOSTO_DA, BAR_HIGH: SEGNAPOSTO_ALTO, PLOT_TOP: ALTO, FONT_SIZE } = window.etichette;
   const PORTATA = 8; /* da quanto lontano il mouse prende un segnaposto */
-  const FASCIA_NOMI = 56; /* i nomi dei segnaposti si raggruppano entro fasce larghe così */
-  const ELENCATI = 12; /* quanti segnaposti scrive il dettaglio di un numero */
   const MINIMA = 10_000; /* la vista più stretta */
 
   const tela = $("cons-grafico");
@@ -50,7 +47,7 @@ const vistaGrafico = {};
   let richiestaElenco = 0;
   let larghezzaDisegnata = 0;
   let vicino = null; /* il segnaposto a portata del mouse */
-  let nomi = []; /* i nomi disegnati sopra il grafico, soli o a gruppi */
+  let nomi = []; /* le scritte della riga sopra il grafico, sole o a gruppi */
   let gruppo = null; /* il numero sotto il mouse */
 
   function mostra() {
@@ -269,13 +266,13 @@ const vistaGrafico = {};
     view: ({ start, stop }) => vai(start, stop - start),
     /* Senza stringerlo nella vista disegnata: quella nuova può non essere ancora arrivata. */
     point: (ms) => fissa(ms, false),
+    annotate: () => vistaGrafico.apriNota(scelto),
   });
-  $("annota").addEventListener("click", () => vistaGrafico.apriNota(scelto));
+  nav.annotate.id = "annota";
+  nav.annotate.setAttribute("aria-keyshortcuts", "A");
   nav.watch([riquadro]);
 
   function naviga() {
-    /* Anche dopo `chiama()`, che riaccende tutti i pulsanti. */
-    $("annota").disabled = scelto === null || !vistaGrafico.annotabile?.();
     if (!miniatura || !finestra) return nav.update(null);
     nav.update({
       night: { origin: notte[0], end: notte[1] },
@@ -284,6 +281,8 @@ const vistaGrafico = {};
       point: scelto,
       marks: vistaGrafico.istanti?.() ?? [],
       clock: (ms) => ora(ms, false),
+      /* Anche dopo `chiama()`, che riaccende tutti i pulsanti. */
+      annotate: scelto !== null && Boolean(vistaGrafico.annotabile?.()),
     });
   }
   vistaGrafico.naviga = naviga;
@@ -349,7 +348,7 @@ const vistaGrafico = {};
     const linee = grafico.riposo.length
       ? ` La linea tratteggiata è il riposo stimato, quella continua sopra è la soglia: riposo più ${soglia} mV.`
       : "";
-    $("legenda").textContent = `S1, S2... sono i segnaposti; le zone grigie sono i tratti esclusi; N1, N2... le note; i triangoli sull'asse i marcatori.${linee} I campioni difettosi possono uscire dal bordo.`;
+    $("legenda").textContent = `I trattini in alto sono i segnaposti. La riga sotto scrive le note (N1, N2...), le interruzioni, gli elettrodi staccati, il Wi-Fi acceso e i marcatori: dove si toccherebbero c'è il loro numero, da leggere passando sopra. Le zone grigie sono i tratti esclusi.${linee} I campioni difettosi possono uscire dal bordo.`;
     let segni = "";
     if (grafico.difetti.length) segni += ` Zone escluse in vista: ${grafico.difetti.length}.`;
     if (fasce.length > 20) segni += ` Segnaposti in vista: ${fasce.length}.`;
@@ -389,7 +388,7 @@ const vistaGrafico = {};
     tela.height = altezza * rapporto;
     g.scale(rapporto, rapporto);
     g.clearRect(0, 0, larghezza, altezza);
-    g.font = `12px ${css.fontFamily}`;
+    g.font = `${FONT_SIZE}px ${css.fontFamily}`;
 
     const largo = larghezza - SINISTRA - DESTRA;
     const x = (ms) => SINISTRA + ((ms - grafico.da_ms) / (grafico.a_ms - grafico.da_ms)) * largo;
@@ -435,7 +434,7 @@ const vistaGrafico = {};
       linea(qui, ALTO, qui, ALTO + ALTEZZA);
       const meta = g.measureText(tacca.testo).width / 2;
       if (qui - meta < libero) continue;
-      g.fillText(tacca.testo, qui, ALTO + ALTEZZA + 30);
+      g.fillText(tacca.testo, qui, ALTO + ALTEZZA + 13);
       libero = qui + meta + 6;
     }
 
@@ -481,95 +480,39 @@ const vistaGrafico = {};
     g.setLineDash([]);
     g.restore();
 
-    /* Il nome degli elettrodi staccati e del Wi-Fi acceso, in basso. */
-    g.fillStyle = colore("--testo");
-    g.textAlign = "left";
-    g.textBaseline = "bottom";
-    let preso = 0;
-    for (const d of grafico.difetti) {
-      if (!d.nome) continue;
-      const largoTesto = g.measureText(d.nome).width;
-      const qui = Math.min(dentro(d.da_ms) + 3, SINISTRA + largo - largoTesto);
-      /* Nomi troppo vicini: resta il primo. */
-      if (qui < preso) continue;
-      g.fillText(d.nome, qui, ALTO + ALTEZZA - 2);
-      preso = qui + largoTesto + 4;
-    }
-
-    /* I marcatori: triangoli sull'asse del tempo. */
-    g.fillStyle = colore("--accento");
-    for (const ms of grafico.marcatori) {
-      const base = ALTO + ALTEZZA;
-      g.beginPath();
-      g.moveTo(x(ms), base + 1);
-      g.lineTo(x(ms) - 6, base + 12);
-      g.lineTo(x(ms) + 6, base + 12);
-      g.closePath();
-      g.fill();
-    }
-
-    /* Bordi tratteggiati e numero: l'istante ha una linea, l'intervallo due. */
-    g.strokeStyle = g.fillStyle = colore("--testo-secondario");
+    /* Le note: bordi tratteggiati nel riquadro, l'istante ha una linea, l'intervallo due. */
+    g.strokeStyle = colore("--testo-secondario");
     g.lineWidth = 1.5;
     g.setLineDash([5, 4]);
-    g.textAlign = "left";
-    g.textBaseline = "top";
-    let occupato = 0;
     for (const n of note) {
       for (const ms of [n.da_ms, n.a_ms]) {
         if (ms !== null && x(ms) >= SINISTRA && x(ms) <= SINISTRA + largo) linea(x(ms), ALTO, x(ms), ALTO + ALTEZZA);
       }
-      const qui = dentro(n.da_ms) + 3;
-      /* Numeri troppo vicini: resta il primo; tutti sono in tabella. */
-      if (qui < occupato) continue;
-      g.fillText(n.n, qui, ALTO + 3);
-      occupato = qui + g.measureText(n.n).width + 4;
     }
     g.setLineDash([]);
 
-    /* I segnaposti: barrette nella corsia sopra il riquadro, con il nome sotto. */
-    g.textAlign = "left";
-    g.textBaseline = "middle";
-    const alta = SEGNAPOSTO_DA;
-    const fasceNomi = new Map();
+    /* In alto i soli trattini dei segnaposti. */
     g.fillStyle = colore("--accento-pieno");
     for (const f of grafico.segnaposti.fasce) {
       const inizio = dentro(f.da_ms);
-      g.fillRect(inizio, alta, Math.max(2, dentro(f.a_ms) - inizio), SEGNAPOSTO_ALTO);
-      const fascia = Math.floor((inizio - SINISTRA) / FASCIA_NOMI);
-      if (!fasceNomi.has(fascia)) fasceNomi.set(fascia, []);
-      fasceNomi.get(fascia).push({ x: inizio, w: g.measureText(f.n).width, label: f });
+      g.fillRect(inizio, SEGNAPOSTO_DA, Math.max(2, dentro(f.a_ms) - inizio), SEGNAPOSTO_ALTO);
     }
-    /* I segnaposti sono fitti e la funzione comune raggruppa a catena: a fasce, i numeri
-       restano distribuiti, ciascuno dentro la sua. */
-    nomi = [...fasceNomi].flatMap(([fascia, items]) => window.etichette(
-      items,
-      Math.min(SINISTRA + largo, SINISTRA + (fascia + 1) * FASCIA_NOMI - 8),
-      (n) => g.measureText(String(n)).width + 14,
-    ));
-    const riga = alta + SEGNAPOSTO_ALTO + 9;
-    g.strokeStyle = g.fillStyle = colore("--testo");
-    g.lineWidth = 1;
-    for (const { left, w, labels } of nomi) {
-      if (labels.length === 1) {
-        g.fillText(labels[0].n, left, riga);
-        continue;
-      }
-      g.beginPath();
-      g.roundRect(left + 0.5, riga - 8, w - 1, 16, 8);
-      g.stroke();
-      g.textAlign = "center";
-      g.fillText(String(labels.length), left + w / 2, riga + 1);
-      g.textAlign = "left";
-    }
-  }
 
-  /* Il numero sotto il mouse, nella riga dei nomi. */
-  function numero(evento) {
-    const box = tela.getBoundingClientRect();
-    const [qui, alto] = [evento.clientX - box.left, evento.clientY - box.top];
-    if (alto <= SEGNAPOSTO_DA + SEGNAPOSTO_ALTO || alto > ALTO) return null;
-    return nomi.find((n) => n.labels.length > 1 && qui >= n.left && qui <= n.left + n.w) ?? null;
+    /* Sotto, la riga delle scritte: note, interruzioni, difetti con un nome e marcatori.
+       Quelle che si toccherebbero diventano un numero. */
+    const scritta = (ms, label, nota) => ({ x: dentro(ms), w: g.measureText(label).width + 2, label: { label, nota } });
+    nomi = window.etichette(
+      [
+        ...note.map((n) => scritta(n.da_ms, n.n, true)),
+        ...grafico.interruzioni.map((ms) => scritta(ms, "Interruzione")),
+        ...grafico.difetti.filter((d) => d.nome).map((d) => scritta(d.da_ms, d.nome)),
+        ...grafico.marcatori.map((ms) => scritta(ms, "Marcatore")),
+      ],
+      SINISTRA + largo,
+      window.etichette.countWidth(g),
+    );
+    window.etichette.draw(g, nomi, (group) =>
+      colore(group.labels.some(({ nota }) => nota) ? "--accento-forte" : "--testo-secondario"));
   }
 
   const largo = (tela) => tela.clientWidth - SINISTRA - DESTRA;
@@ -592,6 +535,7 @@ const vistaGrafico = {};
       scelto: aggiungi("segnetto-scelto"),
       tipo: aggiungi("chip segnetto-tipo"),
       nota: aggiungi("bozza"),
+      elenco: aggiungi("chip-elenco"),
       zoom: aggiungi("ingrandisci"),
       linea: aggiungi("cursore"),
       valore: aggiungi("chip"),
@@ -638,25 +582,20 @@ const vistaGrafico = {};
         left: `${da - 2}px`, width: `${a - da + 4}px`, top: `${SEGNAPOSTO_DA - 2}px`, height: `${SEGNAPOSTO_ALTO + 4}px`,
       });
     }
-    strati.tipo.hidden = !vicino && !gruppo;
-    strati.tipo.classList.toggle("chip-elenco", Boolean(gruppo));
-    if (strati.tipo.hidden) return;
-    const descrivi = (f) => `${f.tipo[0].toUpperCase()}${f.tipo.slice(1)}, ${f.durata}`;
-    let testo, centro;
+    strati.elenco.hidden = !gruppo;
     if (gruppo) {
-      const righe = gruppo.labels.slice(0, ELENCATI).map((f) => `${f.n} - ${descrivi(f)}`);
-      const altri = gruppo.labels.length - righe.length;
-      testo = [...righe, ...(altri > 0 ? [`e altri ${altri}: ingrandisci per vederli`] : [])].join("\n");
-      centro = gruppo.left + gruppo.w / 2;
-    } else {
-      testo = descrivi(vicino);
-      const [da, a] = estremi(vicino);
-      centro = (da + a) / 2;
+      scrivi(strati.elenco, window.etichette.list(gruppo));
+      strati.elenco.style.top = `${ALTO}px`;
+      strati.elenco.style.left = `${Math.max(0, Math.min(tela.clientWidth - strati.elenco.offsetWidth, gruppo.left + (gruppo.w - strati.elenco.offsetWidth) / 2))}px`;
     }
-    scrivi(strati.tipo, testo);
-    const meta = strati.tipo.offsetWidth / 2;
-    strati.tipo.style.top = `${gruppo ? ALTO : SEGNAPOSTO_DA + SEGNAPOSTO_ALTO}px`;
-    strati.tipo.style.left = `${Math.max(0, Math.min(tela.clientWidth - 2 * meta, centro - meta))}px`;
+    strati.tipo.hidden = !vicino;
+    if (vicino) {
+      scrivi(strati.tipo, `${vicino.tipo[0].toUpperCase()}${vicino.tipo.slice(1)}, ${vicino.durata}`);
+      const [da, a] = estremi(vicino);
+      const meta = strati.tipo.offsetWidth / 2;
+      strati.tipo.style.top = `${SEGNAPOSTO_DA + SEGNAPOSTO_ALTO}px`;
+      strati.tipo.style.left = `${Math.max(0, Math.min(tela.clientWidth - 2 * meta, (da + a) / 2 - meta))}px`;
+    }
   }
 
   /* Il punto fissato vale più del mouse. */
@@ -767,7 +706,8 @@ const vistaGrafico = {};
     },
     passa: (ms, evento) => {
       sopra = ms;
-      gruppo = ms === null ? null : numero(evento);
+      const box = tela.getBoundingClientRect();
+      gruppo = ms === null ? null : window.etichette.at(nomi, evento.clientX - box.left, evento.clientY - box.top);
       vicino = ms === null || gruppo ? null : segnetto(evento);
       disegnaSopra();
     },

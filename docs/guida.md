@@ -18,7 +18,7 @@ Per avere l'app vedi [Compilare e provare](../app/README.md#compilare-e-provare)
 - In alto ci sono durata, contrazioni, difetti e segnale non usabile. Sotto, il segnale originale e quello normalizzato.
 - Nel navigatore in basso "+" e "-" cambiano il tratto, il riquadro blu si trascina, "<" e ">" vanno alla voce prima e dopo, "Notte intera" torna a tutto. Puoi anche trascinare sul grafico per ingrandire, con Maiusc per spostarti.
 - Un clic fissa il punto e mostra ora e valore; Esc lo libera e poi torna alla notte intera.
-- Le fasce grigie D1, D2... sono i difetti trovati in automatico. I triangoli sono le pressioni del pulsante del logger.
+- Le fasce grigie D1, D2... sono i difetti trovati in automatico. "Marcatore", sopra il grafico, è una pressione del pulsante del logger.
 
 ## 3. Prova di massima stretta
 
@@ -39,7 +39,7 @@ L'app propone, tu decidi. Solo le confermate vengono esportate.
 
 ## 5. Note
 
-1. Fai doppio clic sul grafico, oppure fissa un punto e premi "+ Annota" o il tasto A.
+1. Fai doppio clic sul grafico, oppure fissa un punto e premi "Annota", in basso, o il tasto A.
 2. Scrivi l'ora di inizio, l'ora di fine se serve e il testo, poi "Salva" o Invio.
 3. Dalla tabella le correggi con "Modifica" o le togli con "Rimuovi".
 
