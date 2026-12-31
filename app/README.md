@@ -10,7 +10,7 @@ Da `app/src-tauri/`:
 
 ```sh
 cargo test --locked                  # test
-node --test ../ui-tests/*.test.js    # navigatore (non è nei controlli automatici)
+node --test ../ui-tests/*.test.js    # componenti comuni (non sono nei controlli automatici)
 cargo run --locked                   # apre l'app
 cargo tauri build --bundles app      # crea target/release/bundle/macos/EMGPAP.app
 cargo run --example genera_notte -- <cartella>   # file sintetici per provare l'app
@@ -52,7 +52,7 @@ Aprire e guardare una notte non scrive nulla.
 
 ## Sensore
 
-La matita accanto al titolo del grafico, "Segnale (mV, 100 Hz)", rinomina il sensore: testo libero (una riga, al massimo 60 caratteri), con i nomi già usati nella cartella di lavoro come suggerimento; le unità restano fuori dal campo. Invio o la spunta salvano, Esc o la croce annullano. Il titolo diventa "<nome> (mV, 100 Hz)". Diventa il nome del canale in Sleep Guardian (vuoto resta "EMG massetere") e parte del nome dello ZIP. Uso consigliato con più sensori: un logger con la sua SD per sensore, etichettati uguali, e una scheda importata alla volta.
+La matita accanto al titolo del grafico, "Segnale (mV, 100 Hz)", rinomina il sensore: testo libero (una riga, al massimo 60 caratteri), con i nomi già usati nella cartella di lavoro come suggerimento; le unità restano fuori dal campo. Invio o la spunta salvano, Esc o la croce annullano. Il titolo diventa "<nome> (mV, 100 Hz)" e il campo ne prende il posto: nulla si sposta. Diventa il nome del canale in Sleep Guardian (vuoto resta "EMG massetere") e parte del nome dello ZIP. Uso consigliato con più sensori: un logger con la sua SD per sensore, etichettati uguali, e una scheda importata alla volta.
 
 ## Media mobile
 
@@ -64,14 +64,15 @@ Gesti e tasti del grafico sono quelli di PolarPAP e Sleep Guardian.
 
 | Cosa | Regola |
 |---|---|
-| Navigatore | Pannello su una riga, in sovraimpressione a 96 px dal fondo, solo mentre il grafico è a schermo: a sinistra gli strumenti, a destra "Annota alle" e l'intervallo, al centro la notte in piccolo con il riquadro blu del tratto mostrato. Il riquadro si trascina, dai bordi si ingrandisce; un clic fuori centra lì la vista |
+| Navigatore | Pannello su una riga, in sovraimpressione a 96 px dal fondo, solo mentre il grafico è a schermo: a sinistra gli strumenti, a destra l'intervallo, al centro la notte in piccolo con il riquadro blu del tratto mostrato. Il riquadro si trascina, dai bordi si ingrandisce; un clic fuori centra lì la vista |
 | "+" e "-" | Dimezzano e raddoppiano il tratto, attorno al punto fissato se si vede, altrimenti al centro |
 | "<" e ">" | Voce precedente e successiva in tutta la notte (segnaposti del filtro non cancellati, note, marcatori), senza cambiare la durata |
 | "Notte intera" | Torna a tutta la notte |
 | Trascinare | Ingrandisce sul tratto scelto, minimo 10 secondi. Parte dopo 5 px: prima vale come clic |
 | Maiusc e trascinare | Sposta la vista senza cambiare durata |
 | Passaggio del mouse | Linea con ora, mV e "+N mV sopra il riposo" |
-| Clic | Fissa il punto: ora e valore restano. Il doppio clic apre una nota a quell'ora. Con la nota aperta scrive invece l'ora nella nota |
+| Clic | Fissa il punto: ora e valore restano. Con la nota aperta scrive invece l'ora nella nota |
+| "+ Annota" o il tasto A | Apre una nota sul punto fissato; senza punto il pulsante è spento |
 | Doppio clic | Apre una nota in quel punto (con una nota già aperta non la riapre né la azzera) |
 | Esc | Libera il punto, poi torna alla notte intera. Non agisce nei campi né con un dialogo aperto |
 | Frecce | Sinistra e destra spostano la vista. Non nei campi |
@@ -98,7 +99,9 @@ La disposizione è quella comune con PolarPAP. Dall'alto:
 
 In basso sta il navigatore, descritto in "Zoom e cursore".
 
-La colonna elenca tutti i segnaposti del tratto visibile (senza il limite di 500 della tabella), anche i cancellati, le note e i marcatori. Il filtro Tutte, Lunghe, Brevi, Punte vale per i soli segnaposti e parte da "Lunghe"; sotto si legge quanti altri segnaposti del tratto, fuori dal filtro, andranno comunque in export. Ogni riga ha ora e nome, senza dettaglio a comparsa. Un segnaposto ha un segno di spunta (acceso finché non lo si cancella) e una croce: con la croce la riga resta barrata, con la spunta si recupera. Una nota ha la sola croce, con conferma; si modifica dalla tabella in basso. Un clic su una riga e le frecce su e giù spostano solo il punto, così l'elenco non cambia mentre lo si scorre. Fissare il punto su un segnaposto ne sceglie la riga.
+Sopra il grafico i nomi dei segnaposti stanno su una riga: quelli vicini diventano un numero, con l'elenco al passaggio del mouse; ingrandendo si separano.
+
+La colonna elenca tutti i segnaposti del tratto visibile (senza il limite di 500 della tabella), anche i cancellati, le note e i marcatori. Il filtro Tutte, Lunghe, Brevi, Punte vale per i soli segnaposti e parte da "Lunghe"; sotto si legge quanti altri segnaposti del tratto, fuori dal filtro, andranno comunque in export. Ogni riga ha ora e nome, senza dettaglio a comparsa. Un segnaposto ha una matita, che apre una nuova nota con i suoi orari e lo lascia dov'è, e una croce: con la croce la riga resta barrata e "↺" lo recupera. Una nota ha la matita per modificarla e la croce per rimuoverla, con conferma. Un clic su una riga e le frecce su e giù spostano solo il punto, così l'elenco non cambia mentre lo si scorre. Fissare il punto su un segnaposto ne sceglie la riga.
 
 Sul grafico: il segnale, il riposo (tratteggiato), la soglia (riposo più 5 mV), le zone grigie dei tratti esclusi (sugli elettrodi staccati e sul Wi-Fi acceso c'è il nome), in una corsia sopra il riquadro le barrette S1, S2... dei segnaposti (entro circa 8 px il mouse ne legge tipo e durata, un clic le prende e quella del punto fissato è contornata), le note N1, N2... e i triangoli dei marcatori. La scala segue i campioni buoni in vista, il riposo e la soglia: i difettosi escono dal bordo. Se in vista non c'è nessun campione buono, li comprende.
 
@@ -114,7 +117,7 @@ Un segnaposto è un tratto in cui il segnale sta almeno 5 mV sopra il riposo per
 | Episodio | pause sotto 1 s restano dentro; un buco, un difetto o un punto senza riposo lo chiude |
 | Tipo | dalla sola durata: `punta` sotto 0,25 s, `breve` da 0,25 a 2 s compresi, `lunga` oltre 2 s |
 | Forza | la somma dei mV sopra il riposo nei campioni sopra soglia, in mV per secondi (un gradino di +20 mV per 1 s vale 20) |
-| Cancellare | dalla riga della tabella, o con la croce della sua riga in colonna. Il segnaposto resta nascosto se almeno metà della sua durata cade in un tratto cancellato. "Ripristina" sta nel filtro "Cancellati" e riporta solo il segnaposto scelto; in colonna si recupera con la spunta |
+| Cancellare | dalla riga della tabella, o con la croce della sua riga in colonna. Il segnaposto resta nascosto se almeno metà della sua durata cade in un tratto cancellato. "Ripristina" sta nel filtro "Cancellati" e riporta solo il segnaposto scelto; in colonna si recupera con "↺" |
 
 ## Difetti
 
@@ -132,9 +135,9 @@ Difetti dello stesso tipo sovrapposti o adiacenti si uniscono; tipi diversi poss
 
 ## Le note
 
-1. Doppio clic sul grafico: l'ora di inizio è già quella del punto cliccato. Con il modulo aperto, un clic sul grafico scrive l'inizio e svuota la fine, trascinare compila inizio e fine; sul grafico si vede il tratto o l'istante scelto. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
+1. Doppio clic sul grafico, "+ Annota" o il tasto A: si apre una finestrella a sinistra del cursore (a destra se non c'è posto), con l'ora di inizio del punto. Le scelte Artefatto, Picco, Nota e Sveglia (tasti da 1 a 4, fuori dai campi) scrivono la parola nel testo. Invio salva; Esc chiude, chiedendo prima se si è scritto qualcosa. Con la finestrella aperta, un clic sul grafico scrive l'inizio e svuota la fine, trascinare compila inizio e fine; sul grafico si vede il tratto o l'istante scelto. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
 2. Le ore si scrivono come `hh:mm:ss`, nel fuso della sessione, e devono cadere nella notte; la fine viene dopo l'inizio. Se un'ora c'è stata due volte (cambio d'ora, registrazione oltre 24 h) l'app chiede "La prima volta" o "La seconda volta". Un'ora saltata dal cambio d'ora si rifiuta. Modificando una nota, un'ora lasciata com'era non fa domande e resta quella al millisecondo: in una nota scritta da un altro programma le frazioni sotto il millisecondo si perdono e `segment` si svuota.
-3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio. Con il punto fissato compare nel navigatore "Annota alle": è l'altro modo di aprire una nota, oltre al doppio clic. Il modulo si apre sopra il navigatore.
+3. Sul grafico un intervallo è una fascia e un istante una linea tratteggiata, con il numero N1, N2... della tabella, in ordine di inizio.
 4. "Rimuovi" chiede conferma.
 
 Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv` e i campi `attivita`, `scarto_pap_ns` e `sensore` di `sessione.json`.
@@ -209,7 +212,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 
 - L'app mostra e modifica solo le righe con `type` e `quality` uguali a `manual`. Le altre restano com'erano; riscrivendo il file le righe si mettono in ordine di inizio e finiscono tutte con LF.
 - Se il file manca non ci sono note. Se non si legge (intestazione diversa, riga senza sei campi, ora non numerica, virgolette aperte) la sessione si apre lo stesso, le note non si modificano e il file non si tocca.
-- Prima di scrivere si controlla che il file sia ancora quello letto; poi si scrive un file temporaneo e si rinomina. Se non riesce, il modulo resta compilato.
+- Prima di scrivere si controlla che il file sia ancora quello letto; poi si scrive un file temporaneo e si rinomina. Se non riesce, la finestrella resta compilata.
 - Verso Sleep Guardian: l'ADR 0004 non legge un campo con una virgola dentro. Qui il testo resta intatto; lo adatta l'esportazione.
 
 ## Limiti
@@ -241,7 +244,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 
 ## File comuni con PolarPAP
 
-`ui/navigatore.js`, `ui/navigatore.css` e `ui-tests/navigatore.test.js` sono copie identiche di quelli di [PolarPAP](https://github.com/vincenzojrs/ECG-Polar-Recording-System): si cambiano insieme. Il collegamento con l'app è in `ui/consultazione.js`.
+`ui/navigatore.js`, `ui/annota.js`, `ui/etichette.js`, i loro fogli di stile e i test in `ui-tests/` sono copie identiche di quelli di [PolarPAP](https://github.com/vincenzojrs/ECG-Polar-Recording-System): si cambiano insieme. Il collegamento con l'app è in `ui/consultazione.js` e `ui/revisione.js`.
 
 ## File copiati da Sleep Guardian
 

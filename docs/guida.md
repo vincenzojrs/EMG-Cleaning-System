@@ -39,8 +39,8 @@ L'app propone, tu decidi. Solo le confermate vengono esportate.
 
 ## 5. Note
 
-1. Premi "Annota" oppure fai doppio clic sul grafico.
-2. Scrivi l'ora di inizio, l'ora di fine se serve e il testo, poi "Salva nota".
+1. Fai doppio clic sul grafico, oppure fissa un punto e premi "+ Annota" o il tasto A.
+2. Scrivi l'ora di inizio, l'ora di fine se serve e il testo, poi "Salva" o Invio.
 3. Dalla tabella le correggi con "Modifica" o le togli con "Rimuovi".
 
 ## 6. Shift temporale
