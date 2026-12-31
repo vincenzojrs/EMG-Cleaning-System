@@ -217,6 +217,8 @@ fn the_night_screen_has_the_family_layout() {
         "notte-origine",
         "notte-originali",
         "notte-cartella",
+        "id=\"sensore\"",
+        "list=\"sensori-usati\"",
     ] {
         assert!(title.contains(id), "{id}");
     }

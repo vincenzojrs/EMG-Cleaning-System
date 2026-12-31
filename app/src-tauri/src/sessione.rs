@@ -294,6 +294,60 @@ fn scarto(json: &serde_json::Value) -> Scarto {
         .ok_or(SCARTO_ILLEGGIBILE)
 }
 
+/// Il nome del sensore, vuoto se non è scritto; oppure perché il campo c'è ma non si capisce.
+pub type SensoreLetto = Result<String, &'static str>;
+
+const SENSORE: &str = "sensore";
+const SENSORE_MASSIMO: usize = 60;
+const SENSORE_ILLEGGIBILE: &str = "Il campo sensore di sessione.json non si legge: non lo sovrascrivo e non posso esportare.";
+
+/// Una riga sola, al massimo 60 caratteri, senza spazi ai bordi.
+fn nome_sensore(nome: &str) -> Option<String> {
+    let nome = nome.trim();
+    let riga = !nome
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'));
+    (riga && nome.chars().count() <= SENSORE_MASSIMO).then(|| nome.into())
+}
+
+fn sensore(json: &serde_json::Value) -> SensoreLetto {
+    let Some(campo) = json.get(SENSORE) else {
+        return Ok(String::new());
+    };
+    campo
+        .as_str()
+        .and_then(nome_sensore)
+        .ok_or(SENSORE_ILLEGGIBILE)
+}
+
+/// Riscrive solo `sensore`; un nome vuoto toglie il campo.
+pub fn scrivi_sensore(dir: &Path, letto: &str, nome: &str) -> Result<String, String> {
+    let nome = nome_sensore(nome)
+        .ok_or("Il nome del sensore sta su una riga, al massimo 60 caratteri.")?;
+    let valore = (!nome.is_empty()).then(|| nome.into());
+    let leggibile = |json: &serde_json::Value| sensore(json).map(drop);
+    scrivi_campo(dir, letto, (SENSORE, valore), leggibile, SCARTO_NON_SCRITTO)
+}
+
+/// I nomi di sensore già usati nelle sessioni della cartella, in ordine e senza doppioni.
+pub fn sensori(cartella: &Path) -> Vec<String> {
+    let mut nomi: Vec<String> = fs::read_dir(cartella)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|voce| {
+            voce.file_name()
+                .to_str()
+                .is_some_and(|nome| e_sessione(&voce.path(), nome))
+        })
+        .filter_map(|voce| leggi_json(&voce.path()).ok()?.sensore.ok())
+        .filter(|nome| !nome.is_empty())
+        .collect();
+    nomi.sort();
+    nomi.dedup();
+    nomi
+}
+
 /// I tratti cancellati, intervalli semiaperti in ms; oppure perché il campo c'è ma non si
 /// capisce.
 pub type AttivitaLetta = Result<Vec<(i64, i64)>, &'static str>;
@@ -410,7 +464,7 @@ fn leggi_json(dir: &Path) -> Result<Letta, String> {
     if json["versione"] != 1 {
         return Err(ROVINATA.into());
     }
-    let (scarto, attivita) = (scarto(&json), attivita(&json));
+    let (scarto, attivita, sensore) = (scarto(&json), attivita(&json), sensore(&json));
     let scritta: Scritta = serde_json::from_value(json).map_err(|_| ROVINATA)?;
     let accensioni = scritta
         .accensioni
@@ -454,6 +508,7 @@ fn leggi_json(dir: &Path) -> Result<Letta, String> {
             unite: Vec::new(),
             scarto,
             attivita,
+            sensore,
             testo,
         })
     } else {
@@ -578,6 +633,7 @@ pub struct Letta {
     pub unite: Vec<logger::Accensione>,
     pub scarto: Scarto,
     pub attivita: AttivitaLetta,
+    pub sensore: SensoreLetto,
     /// `sessione.json` com'è stato letto.
     pub testo: String,
 }

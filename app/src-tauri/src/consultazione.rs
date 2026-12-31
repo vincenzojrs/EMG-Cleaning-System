@@ -6,7 +6,7 @@ use crate::difetti::{self, Difetto, Punto, Tipo};
 use crate::esportazione::{self, Contenuto, Pacchetto, Scelte};
 use crate::importazione::{durata, titolo, Quale};
 use crate::logger::{self, scarto_ms, Campione, MARGINE_ORA};
-use crate::sessione::{self, Letta, Origine, Scarto, Sessione};
+use crate::sessione::{self, Letta, Origine, Scarto, SensoreLetto, Sessione};
 use jiff::civil::Time;
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ZonedDateTime};
@@ -257,6 +257,26 @@ pub struct Shift {
     pub guasto: Option<&'static str>,
 }
 
+/// Il sensore della notte aperta.
+#[derive(Debug, Serialize)]
+pub struct Sensore {
+    /// Vuoto se non è scritto.
+    pub nome: String,
+    /// I nomi delle altre notti e di questa, come suggerimento.
+    pub usati: Vec<String>,
+    /// Perché quello salvato non si può leggere né modificare.
+    pub guasto: Option<&'static str>,
+}
+
+/// La parte del nome del file presa dal sensore: lettere e cifre, il resto diventa "-".
+fn per_file(nome: &str) -> String {
+    let parti: Vec<&str> = nome
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|p| !p.is_empty())
+        .collect();
+    parti.join("-").chars().take(40).collect()
+}
+
 /// Ciò che la finestra "Esporta" mostra prima di scrivere.
 #[derive(Debug, Serialize)]
 pub struct FinestraEsporta {
@@ -308,6 +328,7 @@ struct Notte {
     sovrapposte: bool,
     annotazioni: Annotazioni,
     scarto: Scarto,
+    sensore: SensoreLetto,
     difetti: Vec<Difetto>,
     /// Quali punti stanno fuori dai difetti.
     buoni: Vec<bool>,
@@ -648,12 +669,15 @@ impl Notte {
             })
     }
 
-    /// `AAAA-MM-GG_HHMMSS_EMG_export`, dall'ora locale dell'inizio con lo scarto.
+    /// `AAAA-MM-GG_HHMMSS_EMG_export`, dall'ora locale dell'inizio con lo scarto; con il nome
+    /// del sensore, `..._EMG_<sensore>_export`.
     fn nome_pacchetto(&self, scarto_ns: i64) -> String {
         let inizio = self.punti.first().map_or(0, |p| p.ms) + scarto_ns / 1_000_000;
-        locale(&self.fuso, inizio)
-            .strftime("%Y-%m-%d_%H%M%S_EMG_export")
-            .to_string()
+        let quando = locale(&self.fuso, inizio).strftime("%Y-%m-%d_%H%M%S");
+        match per_file(self.sensore.as_deref().unwrap_or_default()) {
+            sensore if sensore.is_empty() => format!("{quando}_EMG_export"),
+            sensore => format!("{quando}_EMG_{sensore}_export"),
+        }
     }
 
     /// Ciò che va in `events.csv`: difetti, segnaposti non cancellati, marcatori e note.
@@ -970,6 +994,7 @@ impl Notte {
             unite,
             scarto,
             attivita,
+            sensore,
             testo,
         } = letta;
         let mut campioni: Vec<(i64, usize, Campione)> = Vec::new();
@@ -1086,6 +1111,7 @@ impl Notte {
             sovrapposte,
             annotazioni: Annotazioni::leggi(&cartella),
             scarto,
+            sensore,
             cartella,
             aperta,
             nome_fuso: riconosciuto(&sessione.fuso).and(Some(sessione.fuso)),
@@ -1377,6 +1403,7 @@ impl Consultazione {
             blocco: notte
                 .scarto
                 .err()
+                .or(notte.sensore.as_ref().err().copied())
                 .or(notte.sovrapposte.then_some(esportazione::SOVRAPPOSTI)),
         })
     }
@@ -1405,10 +1432,28 @@ impl Consultazione {
         Ok(())
     }
 
+    pub fn sensore(&self) -> Result<Sensore, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        Ok(Sensore {
+            nome: notte.sensore.clone().unwrap_or_default(),
+            usati: notte.cartella.parent().map_or(Vec::new(), sessione::sensori),
+            guasto: notte.sensore.as_ref().err().copied(),
+        })
+    }
+
+    /// Ricorda il nome del sensore di questa notte; vuoto lo toglie.
+    pub fn salva_sensore(&mut self, nome: &str) -> Result<(), String> {
+        let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
+        notte.scritto = sessione::scrivi_sensore(&notte.cartella, &notte.scritto, nome)?;
+        notte.sensore = Ok(nome.trim().into());
+        Ok(())
+    }
+
     /// Il pacchetto per Sleep Guardian, pronto da scrivere.
     pub fn pacchetto(&self, scelte: Scelte) -> Result<Pacchetto, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         let scarto_ns = notte.scarto?;
+        let sensore = notte.sensore.as_deref().map_err(|e| *e)?;
         if notte.sovrapposte {
             return Err(esportazione::SOVRAPPOSTI.into());
         }
@@ -1421,6 +1466,7 @@ impl Consultazione {
                 .map(|s| (s, medie(&notte.punti, &notte.buoni, mezza(s)))),
             id: &id.to_string_lossy(),
             fuso: &fuso,
+            sensore,
             punti: &notte.punti,
             scarto_ns,
         };

@@ -788,3 +788,91 @@ fn la_media_mobile_e_un_secondo_canale_float32() {
     let (_, zip) = esporta(&c, &dir, SOLO);
     assert_eq!(manifest(&zip)["channels"].as_array().unwrap().len(), 1);
 }
+
+/// Il nome del sensore si salva in `sessione.json`, diventa il nome dei canali e parte del nome
+/// dello ZIP; vuoto resta "EMG massetere".
+#[test]
+fn il_nome_del_sensore_va_nel_manifest_e_nel_nome_del_pacchetto() {
+    let (mut c, dir) = aperta(
+        "esp_sensore",
+        "Europe/Rome",
+        &[(valori([1380; 100]), INIZIO)],
+    );
+    let prima = c.sensore().unwrap();
+    assert_eq!((prima.nome.as_str(), prima.guasto), ("", None));
+    assert!(prima.usati.is_empty());
+    c.salva_sensore("  Massetere destro / n. 2 ").unwrap();
+    assert_eq!(sessione_json(&dir)["sensore"], "Massetere destro / n. 2");
+    assert_eq!(sessione_json(&dir)["versione"], 1);
+    riapri(&mut c, &dir);
+    let letto = c.sensore().unwrap();
+    assert_eq!(letto.nome, "Massetere destro / n. 2");
+    assert_eq!(letto.usati, ["Massetere destro / n. 2"]);
+    let scelte = Scelte {
+        eventi: false,
+        media: Some(10),
+    };
+    let (percorso, zip) = esporta(&c, &dir, scelte);
+    assert_eq!(
+        percorso.file_name().unwrap(),
+        "2026-01-15_185930_EMG_Massetere-destro-n-2_export.zip"
+    );
+    let m = manifest(&zip);
+    assert_eq!(m["channels"][0]["name"], "Massetere destro / n. 2");
+    assert_eq!(
+        m["channels"][1]["name"],
+        "Massetere destro / n. 2 - media 10 s"
+    );
+    let finestra = c.finestra_esporta(dir.parent().unwrap()).unwrap();
+    assert_eq!(
+        finestra.nome,
+        "2026-01-15_185930_EMG_Massetere-destro-n-2_export.zip"
+    );
+
+    // Vuoto: il campo sparisce e tornano il nome e il file di prima.
+    c.salva_sensore("   ").unwrap();
+    assert!(sessione_json(&dir).get("sensore").is_none());
+    let (percorso, zip) = esporta(&c, &dir, SOLO);
+    assert_eq!(
+        percorso.file_name().unwrap(),
+        "2026-01-15_185930_EMG_export.zip"
+    );
+    assert_eq!(manifest(&zip)["channels"][0]["name"], "EMG massetere");
+    // Un nome su più righe o troppo lungo non si salva.
+    assert!(c.salva_sensore("a\nb").is_err());
+    assert!(c.salva_sensore(&"x".repeat(61)).is_err());
+    assert!(sessione_json(&dir).get("sensore").is_none());
+}
+
+#[test]
+fn un_sensore_illeggibile_non_si_sovrascrive_e_ferma_l_esportazione() {
+    let (mut c, dir) = aperta(
+        "esp_sensore_rotto",
+        "Europe/Rome",
+        &[(valori([1380; 100]), INIZIO)],
+    );
+    let file = dir.join("sessione.json");
+    let mut json = sessione_json(&dir);
+    json["sensore"] = 7.into();
+    fs::write(&file, json.to_string()).unwrap();
+    riapri(&mut c, &dir);
+    assert!(c.sensore().unwrap().guasto.is_some());
+    assert!(c.salva_sensore("destro").is_err());
+    assert_eq!(sessione_json(&dir)["sensore"], 7);
+    assert!(c.pacchetto(SOLO).is_err());
+    let finestra = c.finestra_esporta(dir.parent().unwrap()).unwrap();
+    assert!(finestra.blocco.is_some());
+}
+
+/// Due sensori della stessa notte, stesso orario e segnali diversi: due sessioni.
+#[test]
+fn due_sensori_con_lo_stesso_orario_danno_due_sessioni() {
+    let cartella = |nome: &str, mv: i16| {
+        let (_, dir) = aperta(nome, "Europe/Rome", &[(valori([mv; 100]), INIZIO)]);
+        dir.file_name().unwrap().to_owned()
+    };
+    assert_ne!(
+        cartella("esp_destro", 1380),
+        cartella("esp_sinistro", 1381)
+    );
+}

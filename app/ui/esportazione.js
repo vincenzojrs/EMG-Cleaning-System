@@ -1,6 +1,6 @@
 "use strict";
 
-/* La finestra "Esporta" e il box "Shift". Conteggi, nomi, ore e limiti li dà Rust. */
+/* La finestra "Esporta", il box "Shift" e il campo "Sensore". Conteggi, nomi, ore e limiti li dà Rust. */
 
 (() => {
   const finestra = $("esporta");
@@ -15,7 +15,7 @@
   let sessione = 0; /* le risposte per una sessione di prima si scartano */
   /* Ogni esportazione ha il suo numero; partendo dall'ora non si ripete ricaricando la pagina. */
   let numero = Date.now();
-  /* Le scritture dello shift vanno una dopo l'altra, così vale l'ultima. */
+  /* Le scritture di shift e sensore vanno una dopo l'altra, così vale l'ultima. */
   let scrittura = Promise.resolve();
 
   function passa(nome) {
@@ -205,6 +205,46 @@
     });
   }
 
+  function mostraSensore(sensore) {
+    $("sensore").value = sensore?.nome ?? "";
+    $("sensori-usati").replaceChildren(...(sensore?.usati ?? []).map((nome) => {
+      const scelta = el("option");
+      scelta.value = nome;
+      return scelta;
+    }));
+    avviso("sensore-errore", sensore?.guasto);
+    $("sensore").readOnly = !sensore || Boolean(sensore.guasto);
+  }
+
+  async function leggiSensore() {
+    const mia = sessione;
+    try {
+      const sensore = await invoke("sensore");
+      if (mia === sessione) mostraSensore(sensore);
+    } catch (e) {
+      if (mia === sessione) mostraErrore(String(e));
+    }
+  }
+
+  function salvaSensore() {
+    const nome = $("sensore").value;
+    const mia = sessione;
+    scrittura = scrittura.then(async () => {
+      if (mia !== sessione) return;
+      try {
+        await invoke("salva_sensore", { nome });
+      } catch (e) {
+        /* Il campo resta com'era scritto, con il motivo. */
+        if (mia === sessione) avviso("sensore-errore", String(e));
+        return;
+      }
+      if (mia === sessione) await leggiSensore();
+    });
+  }
+
+  $("sensore").addEventListener("change", salvaSensore);
+  document.addEventListener("notte", leggiSensore);
+
   for (const id of ["shift-verso", ...CAMPI]) $(id).addEventListener("change", salvaShift);
 
   document.addEventListener("notte", leggiShift);
@@ -213,5 +253,6 @@
     if (finestra.open) finestra.close();
     mostraShift(null);
     avviso("shift-errore", null);
+    mostraSensore(null);
   });
 })();

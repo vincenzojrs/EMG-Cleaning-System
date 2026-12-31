@@ -3,7 +3,7 @@
 
 use emgpap::cartella;
 use emgpap::consultazione::{
-    Consultazione, Dati, Elenco, FinestraEsporta, Grafico, Rifiuto, Shift, Valore, Voci,
+    Consultazione, Dati, Elenco, FinestraEsporta, Grafico, Rifiuto, Sensore, Shift, Valore, Voci,
 };
 use emgpap::esportazione::{Annullamenti, Scelte};
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
@@ -347,6 +347,16 @@ fn salva_scarto(handle: AppHandle, secondi: i64) -> Result<(), String> {
     consultazione(&handle).salva_scarto(secondi)
 }
 
+#[tauri::command(async)]
+fn sensore(handle: AppHandle) -> Result<Sensore, String> {
+    consultazione(&handle).sensore()
+}
+
+#[tauri::command(async)]
+fn salva_sensore(handle: AppHandle, nome: String) -> Result<(), String> {
+    consultazione(&handle).salva_sensore(&nome)
+}
+
 fn main() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -376,6 +386,8 @@ fn main() {
             rimuovi_nota,
             shift,
             salva_scarto,
+            sensore,
+            salva_sensore,
             finestra_esporta,
             scegli_cartella_esportazione,
             esporta,
