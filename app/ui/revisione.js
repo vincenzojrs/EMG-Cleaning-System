@@ -195,9 +195,12 @@
   /* Le voci del tratto visibile: le fasce del grafico, che ci sono tutte (la tabella si ferma
      alle prime 500 per tipo), più note e marcatori, che il filtro non toglie. */
   function vociInColonna(grafico) {
-    const segnaposti = grafico.segnaposti.fasce.map((f) => ({
-      chiave: `s${f.da_ms}`, ms: f.da_ms, ora: f.inizio, tipo: f.tipo, fascia: f,
-    })).filter((v) => tipoColonna === "tutte" || v.tipo === tipoColonna || v.chiave === voceScelta);
+    const fascia = (cancellata) => (f) => ({
+      chiave: `s${f.da_ms}`, ms: f.da_ms, ora: f.inizio, tipo: f.tipo, fascia: f, cancellata,
+    });
+    const { fasce, cancellate } = grafico.segnaposti;
+    const segnaposti = [...fasce.map(fascia(false)), ...cancellate.map(fascia(true))]
+      .filter((v) => tipoColonna === "tutte" || v.tipo === tipoColonna || v.chiave === voceScelta);
     const altre = (elenco?.voci ?? []).filter((v) => (v.genere === "nota"
       ? grafico.note.some((n) => n.n === v.n)
       : v.genere === "marcatore" && grafico.marcatori.includes(v.inizio_ms)))
@@ -228,16 +231,24 @@
     const chiave = attivo?.closest("li").dataset.chiave;
     inColonna = grafico && elenco ? vociInColonna(grafico) : [];
     righe.replaceChildren(...inColonna.map((v) => {
-      const nodo = el("li");
+      const nodo = el("li", undefined, v.cancellata ? "voce-cancellata" : undefined);
       nodo.dataset.chiave = v.chiave;
       const scegli = el("button", undefined, "voce-riga");
       scegli.type = "button";
-      scegli.tabIndex = -1;
       scegli.append(el("span", v.ora), el("span", maiuscola(v.tipo)));
+      if (v.cancellata) scegli.append(el("span", "cancellato", "solo-lettori"));
       scegli.addEventListener("click", () => scegliVoce(v));
-      nodo.append(scegli);
+      nodo.append(scegli, ...tasti(v));
       return nodo;
     }));
+    /* I segnaposti che il filtro nasconde vanno in export lo stesso. */
+    const nascosti = grafico && elenco
+      ? grafico.segnaposti.fasce.length - inColonna.filter((v) => v.fascia && !v.cancellata).length
+      : 0;
+    $("colonna-altre").hidden = nascosti === 0;
+    $("colonna-altre").textContent = nascosti === 1
+      ? "Un altro segnaposto del tratto, fuori dal filtro, andrà comunque in export."
+      : `Altri ${nascosti} segnaposti del tratto, fuori dal filtro, andranno comunque in export.`;
     $("colonna-conta").textContent = grafico && elenco ? `${inColonna.length} ${inColonna.length === 1 ? "voce" : "voci"}` : "";
     const vuota = !grafico || !elenco
       ? "In caricamento"
@@ -252,30 +263,22 @@
     (stesso ?? $("colonna-titolo")).focus({ preventScroll: true });
   }
 
-  /* La voce scelta mostra dettaglio e pulsanti, e tiene il posto nel giro del Tab. */
+  /* La voce scelta, con i suoi pulsanti, tiene il posto nel giro del Tab. */
   function marca() {
     const righe = $("colonna-righe");
-    const prima = righe.querySelector('[aria-current="true"]')?.closest("li");
     const riga = voceScelta === null ? null : rigaDi(voceScelta);
-    if (prima && prima !== riga) {
-      prima.querySelector(".voce-riga").removeAttribute("aria-current");
-      const dettaglio = prima.querySelector(".voce-scelta");
-      if (dettaglio) {
-        if (dettaglio.contains(document.activeElement)) prima.querySelector(".voce-riga").focus({ preventScroll: true });
-        dettaglio.remove();
-      }
+    const nelGiro = riga ?? righe.firstElementChild;
+    for (const li of righe.children) {
+      for (const nodo of li.querySelectorAll("button")) nodo.tabIndex = li === nelGiro ? 0 : -1;
+      const scegli = li.querySelector(".voce-riga");
+      if (li === riga) scegli.setAttribute("aria-current", "true");
+      else scegli.removeAttribute("aria-current");
     }
-    for (const nodo of righe.querySelectorAll('.voce-riga[tabindex="0"]')) nodo.tabIndex = -1;
-    const nelGiro = (riga ?? righe.firstElementChild)?.querySelector(".voce-riga");
-    if (nelGiro) nelGiro.tabIndex = 0;
-    if (!riga) return;
-    riga.querySelector(".voce-riga").setAttribute("aria-current", "true");
-    if (!riga.querySelector(".voce-scelta")) riga.append(dettaglioDi(inColonna.find((v) => v.chiave === voceScelta)));
   }
 
-  /* Il nome per esteso, anche al passaggio del mouse: "X" da sola non dice che cosa toglie. */
+  /* Il nome per esteso, anche al passaggio del mouse: un segno da solo non dice che cosa fa. */
   function azione(testo, nome, etichetta, fai) {
-    const nodo = el("button", testo, "ap-btn");
+    const nodo = el("button", testo, "ap-btn voce-tasto");
     nodo.type = "button";
     nodo.dataset.azione = nome;
     nodo.setAttribute("aria-label", etichetta);
@@ -297,36 +300,27 @@
     }
   }
 
-  function dettaglioDi(v) {
-    const nodo = el("div", undefined, "voce-scelta");
-    const testo = el("div");
-    const azioni = el("div", undefined, "ap-comandi");
+  /* Un segnaposto si tiene (acceso finché non si cancella) o si cancella, e la riga resta
+     barrata; una nota si rimuove, con la conferma. I marcatori non hanno pulsanti. */
+  function tasti(v) {
     if (v.fascia) {
-      testo.append(el("p", `${v.fascia.n}, ${v.fascia.durata}`), el("p", v.fascia.dettaglio, "ap-nota"));
-      if (vistaGrafico.disegnato().segnaposti.cancellabili) {
-        azioni.append(azione("X", "cancella", `Cancella ${v.fascia.n}`, async (evento) => {
-          /* Il secondo clic di un doppio clic non cancella la voce che prende il posto. */
-          if (evento.detail > 1) return;
-          const vicina = accanto(v);
-          if (await segnaposto("cancella", [v.fascia.da_ms, v.fascia.a_ms], "colonna-errore")) passaA(vicina);
-        }));
-      }
-    } else {
-      const { n, fine, dettaglio, id } = v.voce;
-      testo.append(el("p", fine ? `${n}, fino alle ${fine}` : n), el("p", dettaglio, "ap-nota"));
-      if (id !== null && !elenco.guasto) {
-        const modifica = azione("Modifica", "modifica", `Modifica ${n}`, () => apriModulo(v.voce));
-        modifica.hidden = !modulo.hidden;
-        modifica.dataset.fuoco = `modifica ${id}`;
-        azioni.append(modifica, azione("X", "rimuovi", `Rimuovi ${n}`, () => {
-          const vicina = accanto(v);
-          chiedi(v.voce, () => passaA(vicina));
-        }));
-      }
+      if (!vistaGrafico.disegnato().segnaposti.cancellabili) return [];
+      const nome = v.cancellata ? `il segnaposto delle ${v.ora}` : v.fascia.n;
+      const cambia = (comando) => segnaposto(comando, [v.fascia.da_ms, v.fascia.a_ms], "colonna-errore");
+      const tieni = azione("✓", "tieni", `Tieni ${nome}`, () => v.cancellata && cambia("ripristina"));
+      const togli = azione("✕", "cancella", `Cancella ${nome}`, () => v.cancellata || cambia("cancella"));
+      tieni.setAttribute("aria-pressed", String(!v.cancellata));
+      togli.setAttribute("aria-pressed", String(v.cancellata));
+      return [tieni, togli];
     }
-    nodo.append(testo);
-    if (azioni.childElementCount) nodo.append(azioni);
-    return nodo;
+    if (v.tipo !== "nota" || v.voce.id === null || elenco.guasto) return [];
+    const { n } = v.voce;
+    return [azione("✕", "rimuovi", `Rimuovi ${n}`, (evento) => {
+      /* Il secondo clic di un doppio clic non rimuove la voce che prende il posto. */
+      if (evento.detail > 1) return;
+      const vicina = accanto(v);
+      chiedi(v.voce, () => passaA(vicina));
+    })];
   }
 
   /* Fissa il punto sulla voce, senza cambiare la vista: l'elenco non cambia mentre lo si scorre.

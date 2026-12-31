@@ -230,8 +230,8 @@ fn the_night_screen_has_the_family_layout() {
     assert!(read("index.html").contains("id=\"nota-alle\""));
 }
 
-/// Niente "Altro", "Annota" né "Cancella" accanto al grafico; in colonna la "X" ha un nome
-/// per esteso, e un clic su una voce o su un'ora non cambia la durata.
+/// Niente "Altro", "Annota" né "Cancella" accanto al grafico; in colonna ogni riga ha i suoi
+/// pulsanti con un nome per esteso, e un clic su una voce o su un'ora non cambia la durata.
 #[test]
 fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
     let page = read("index.html");
@@ -246,15 +246,31 @@ fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
     }
     let review = read("revisione.js");
     for part in [
-        "azione(\"X\", \"cancella\", `Cancella ${v.fascia.n}`",
-        "azione(\"X\", \"rimuovi\", `Rimuovi ${n}`",
+        "azione(\"\u{2713}\", \"tieni\", `Tieni ${nome}`",
+        "azione(\"\u{2715}\", \"cancella\", `Cancella ${nome}`",
+        "azione(\"\u{2715}\", \"rimuovi\", `Rimuovi ${n}`",
         "nodo.title = etichetta;",
     ] {
         assert!(review.contains(part), "{part}");
     }
+    // Niente dettaglio a comparsa; "Modifica" resta nella tabella in basso.
+    for part in ["voce-scelta", "azione(\"Modifica\""] {
+        assert!(!review.contains(part), "{part}");
+    }
+    assert!(review.contains("pulsante(\"Modifica\""));
+    assert!(read("style.css").contains(".voce-cancellata .voce-riga { text-decoration: line-through;"));
     assert!(!review.contains("vistaGrafico.vai(v.ms)"));
     // La vista a 10 minuti a cui portava un'ora non c'è più.
     assert!(!read("consultazione.js").contains("RIGA"));
+}
+
+/// Con un filtro la colonna dice quanti altri segnaposti del tratto andranno comunque in export.
+#[test]
+fn the_column_counts_what_the_filter_hides() {
+    assert!(read("index.html").contains("id=\"colonna-altre\""));
+    let review = read("revisione.js");
+    assert!(review.contains("let tipoColonna = \"lunga\";"));
+    assert!(review.contains("in export"));
 }
 
 /// Un punto non ancora disegnato non è visto, o la sua riga non si sceglie; e un comando che
@@ -266,7 +282,6 @@ fn a_point_out_of_view_is_still_picked_and_focus_is_not_lost() {
         "punto < disegnato.da_ms || punto >= disegnato.a_ms",
         // Visto nulla: un Esc che torna a `null` deve comunque togliere "Annota alle".
         "puntoVisto = undefined;",
-        "if (dettaglio.contains(document.activeElement)) prima.querySelector(\".voce-riga\").focus",
         "if (nascosto && document.activeElement === $(\"nota-alle\")) $(\"cons-riquadro\").focus",
     ] {
         assert!(review.contains(part), "{part}");

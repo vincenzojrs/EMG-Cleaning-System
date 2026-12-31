@@ -86,7 +86,7 @@ La disposizione è quella comune con PolarPAP. Dall'alto:
 6. Il riquadro del segnale e, da 1000 px in su, la colonna "Nel tratto visibile", larga 280 px e alta quanto il riquadro: l'elenco scorre al suo interno.
 7. La box "Segnaposti, note e marcatori", chiusa all'apertura.
 
-La colonna elenca tutti i segnaposti del tratto visibile (senza il limite di 500 della tabella), le note e i marcatori. Il filtro Tutte, Lunghe, Brevi, Punte vale per i soli segnaposti e parte da "Lunghe". La voce scelta mostra il dettaglio a sinistra e i pulsanti a destra: "X" cancella il segnaposto o, con conferma, rimuove la nota ("Cancella S3", "Rimuovi N1" al passaggio del mouse e per i lettori di schermo); le note hanno anche "Modifica". Dopo aver cancellato o rimosso si passa alla successiva. Un clic su una riga e le frecce su e giù spostano solo il punto, così l'elenco non cambia mentre lo si scorre. Fissare il punto su un segnaposto ne sceglie la riga.
+La colonna elenca tutti i segnaposti del tratto visibile (senza il limite di 500 della tabella), anche i cancellati, le note e i marcatori. Il filtro Tutte, Lunghe, Brevi, Punte vale per i soli segnaposti e parte da "Lunghe"; sotto si legge quanti altri segnaposti del tratto, fuori dal filtro, andranno comunque in export. Ogni riga ha ora e nome, senza dettaglio a comparsa. Un segnaposto ha un segno di spunta (acceso finché non lo si cancella) e una croce: con la croce la riga resta barrata, con la spunta si recupera. Una nota ha la sola croce, con conferma; si modifica dalla tabella in basso. Un clic su una riga e le frecce su e giù spostano solo il punto, così l'elenco non cambia mentre lo si scorre. Fissare il punto su un segnaposto ne sceglie la riga.
 
 Sul grafico: il segnale, il riposo (tratteggiato), la soglia (riposo più 5 mV), le zone grigie dei tratti esclusi (sugli elettrodi staccati e sul Wi-Fi acceso c'è il nome), in una corsia sopra il riquadro le barrette S1, S2... dei segnaposti (entro circa 8 px il mouse ne legge tipo e durata, un clic le prende e quella del punto fissato è contornata), le note N1, N2... e i triangoli dei marcatori. La scala segue i campioni buoni in vista, il riposo e la soglia: i difettosi escono dal bordo. Se in vista non c'è nessun campione buono, li comprende.
 
@@ -102,7 +102,7 @@ Un segnaposto è un tratto in cui il segnale sta almeno 5 mV sopra il riposo per
 | Episodio | pause sotto 1 s restano dentro; un buco, un difetto o un punto senza riposo lo chiude |
 | Tipo | dalla sola durata: `punta` sotto 0,25 s, `breve` da 0,25 a 2 s compresi, `lunga` oltre 2 s |
 | Forza | la somma dei mV sopra il riposo nei campioni sopra soglia, in mV per secondi (un gradino di +20 mV per 1 s vale 20) |
-| Cancellare | dalla riga della tabella, o con la "X" della voce scelta in colonna. Il segnaposto resta nascosto se almeno metà della sua durata cade in un tratto cancellato. "Ripristina" sta nel filtro "Cancellati" e riporta solo il segnaposto scelto |
+| Cancellare | dalla riga della tabella, o con la croce della sua riga in colonna. Il segnaposto resta nascosto se almeno metà della sua durata cade in un tratto cancellato. "Ripristina" sta nel filtro "Cancellati" e riporta solo il segnaposto scelto; in colonna si recupera con la spunta |
 
 ## Difetti
 
