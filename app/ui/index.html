@@ -144,7 +144,11 @@
         </dl>
 
         <details class="ap-scheda" id="shift">
-          <summary><h2 class="ap-sezione" id="shift-titolo">Shift</h2> <span class="ap-nota" id="shift-riassunto"></span></summary>
+          <summary>
+            <h2 class="ap-sezione" id="shift-titolo">Shift</h2>
+            <span id="shift-riassunto"></span>
+            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+          </summary>
           <div class="gruppo">
             <p class="ap-avviso" id="shift-guasto" role="status" hidden></p>
             <fieldset class="shift-campi" id="shift-campi" aria-labelledby="shift-titolo">
@@ -155,10 +159,13 @@
             </fieldset>
             <div class="ap-errore" id="shift-errore" role="alert" hidden></div>
             <p class="ap-nota">+ : l'orologio del PAP è avanti, gli orari esportati si spostano in avanti</p>
-            <dl class="dati">
-              <div><dt>Nuovo inizio</dt><dd id="shift-inizio"></dd></div>
-              <div><dt>Nuova fine</dt><dd id="shift-fine"></dd></div>
-            </dl>
+            <table class="ap-tabella" aria-labelledby="shift-titolo">
+              <thead><tr><td></td><th scope="col">Originale</th><th scope="col">Con lo scarto</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Inizio</th><td id="shift-inizio-originale"></td><td id="shift-inizio"></td></tr>
+                <tr><th scope="row">Fine</th><td id="shift-fine-originale"></td><td id="shift-fine"></td></tr>
+              </tbody>
+            </table>
             <p class="ap-nota">Lo scarto si applica a tutto ciò che esporti e resta ricordato per questa sessione. Al massimo 24 ore. Gli originali non cambiano.</p>
           </div>
         </details>
@@ -179,10 +186,6 @@
             <button type="button" data-durata="30000">30 s</button>
             <button type="button" data-durata="10000">10 s</button>
           </div>
-          <details class="comandi">
-            <summary class="ap-btn">Comandi</summary>
-            <p class="ap-nota">Trascina sul grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto, il doppio clic apre una nota, e con il punto fissato anche "Annota alle": con la nota aperta, un clic o un trascinamento ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto, Maiusc e frecce lo spostano, Inizio e Fine lo portano ai bordi. Esc libera il punto, poi torna alla notte intera. Sui segnaposti il passaggio del mouse dice tipo e durata. Nella colonna a fianco un clic su una voce fissa il punto senza cambiare la durata, frecce su e giù scorrono le voci e la X cancella il segnaposto o rimuove la nota.</p>
-          </details>
         </div>
         <p class="ap-errore" id="cons-errore-zoom" role="alert" hidden></p>
         <p class="solo-lettori" id="cons-punto" role="status"></p>

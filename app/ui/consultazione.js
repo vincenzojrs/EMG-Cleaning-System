@@ -749,19 +749,6 @@ const vistaGrafico = {};
     else if (detail === "cambia_cartella" || detail === "stato") aggiornaElenco(false);
   });
 
-  /* "Comandi" si chiude con un clic fuori, e con Esc senza toccare il grafico. */
-  const aperti = "details.comandi[open]";
-  document.addEventListener("pointerdown", (evento) => {
-    for (const nodo of document.querySelectorAll(aperti)) if (!nodo.contains(evento.target)) nodo.open = false;
-  });
-  document.addEventListener("keydown", (evento) => {
-    const nodo = evento.key === "Escape" ? evento.target.closest?.(aperti) : null;
-    if (!nodo) return;
-    nodo.open = false;
-    nodo.querySelector("summary").focus();
-    evento.preventDefault();
-  }, true);
-
   /* Nuovo disegno quando cambia la larghezza (anche al ritorno sulla vista) o il tema. */
   new ResizeObserver(() => {
     const larghezza = tela.clientWidth;
