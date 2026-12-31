@@ -71,7 +71,7 @@
     annotaAlle();
   }
 
-  /* "+ Annota" si accende con un punto fissato, se si può scrivere. */
+  /* "Annota", nel navigatore, si accende con un punto fissato, se si può scrivere. */
   vistaGrafico.annotabile = () => Boolean(elenco) && !elenco.guasto && !finestra.isOpen();
 
   function annotaAlle() {

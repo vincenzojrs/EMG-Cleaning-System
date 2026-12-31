@@ -69,6 +69,7 @@ fn no_hand_written_colours_and_no_network() {
         "annota.js",
         "annota.css",
         "etichette.js",
+        "etichette.css",
     ] {
         // `color("--...")` è la sua funzione che legge un token, non il colore CSS `color()`.
         let text = without_comments(&read(name)).replace("color(\"--", "token(\"--");
@@ -466,7 +467,7 @@ fn the_sensor_is_renamed_next_to_the_chart_title() {
     let style = read("style.css");
     for part in [
         ".titolo-segnale, #sensore-modulo { display: flex; flex-basis: 100%; align-items: center; gap: var(--spazio-2); height: var(--spazio-8); min-width: 0; margin: 0; }",
-        ".segnale-comandi { display: flex; flex-basis: 100%;",
+        ".media-comandi { display: flex; flex-basis: 100%;",
     ] {
         assert!(style.contains(part), "{part}");
     }
@@ -477,23 +478,6 @@ fn the_sensor_is_renamed_next_to_the_chart_title() {
     ] {
         assert!(script.contains(part), "{part}");
     }
-}
-
-/// "+ Annota", con il tasto A, accanto ai comandi della media: spento senza un punto fissato.
-#[test]
-fn the_annotate_button_sits_by_the_chart_with_its_key() {
-    let page = read("index.html");
-    let card = page.split("class=\"segnale-testa\"").nth(1).unwrap();
-    let card = card.split("id=\"cons-riquadro\"").next().unwrap();
-    for part in [
-        "id=\"annota\" aria-keyshortcuts=\"A\" disabled",
-        "> Annota <kbd",
-        "class=\"segnale-comandi\"",
-    ] {
-        assert!(card.contains(part), "{part}");
-    }
-    assert!(read("consultazione.js").contains("$(\"annota\").disabled ="));
-    assert!(read("gesti.js").contains("$(\"annota\").click()"));
 }
 
 /// La nota si scrive nella finestrella accanto al cursore, comune a PolarPAP: niente più
@@ -520,24 +504,6 @@ fn notes_are_written_in_the_window_next_to_the_cursor() {
     assert!(read("consultazione.js").contains("vistaGrafico.dove ="));
 }
 
-/// Sopra il grafico le etichette stanno su una riga: quelle vicine diventano un numero, con
-/// la funzione comune a PolarPAP, applicata a fasce perché i segnaposti sono fitti.
-#[test]
-fn crowded_labels_become_a_number() {
-    let page = read("index.html");
-    let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
-    assert!(at("etichette.js") < at("consultazione.js"));
-    let script = read("consultazione.js");
-    for part in [
-        "window.etichette(",
-        "const FASCIA_NOMI = 56;",
-        "chip-elenco",
-    ] {
-        assert!(script.contains(part), "{part}");
-    }
-    assert!(!script.contains("Nomi troppo vicini: resta il primo; sono in tabella."));
-}
-
 /// "Mostra nella cartella" sta nella testata, a destra accanto a "Esporta"; la pagina non
 /// passa nessun percorso.
 #[test]
@@ -548,4 +514,57 @@ fn the_session_folder_button_sits_next_to_export() {
     let at = |part: &str| head.find(part).unwrap_or_else(|| panic!("{part}"));
     assert!(at(">Mostra nella cartella</button>") < at(">Esporta</button>"));
     assert!(read("esportazione.js").contains("invoke(\"mostra_sessione\")"));
+}
+
+/// "Annota" sta nel navigatore, col tasto A in silenzio: sul grafico non c'è un secondo
+/// pulsante e nessun tasto è scritto. La media ha la sua riga: il titolo non la sposta.
+#[test]
+fn annotate_lives_in_the_navigator_without_written_keys() {
+    let page = read("index.html");
+    for part in ["id=\"annota\"", "<kbd", "segnale-comandi"] {
+        assert!(!page.contains(part), "{part}");
+    }
+    let charts = read("consultazione.js");
+    for part in [
+        "annotate: () => vistaGrafico.apriNota(scelto)",
+        "nav.annotate.id = \"annota\";",
+    ] {
+        assert!(charts.contains(part), "{part}");
+    }
+    assert!(read("gesti.js").contains("$(\"annota\").click()"));
+    assert!(read("style.css").contains(".media-comandi { display: flex; flex-basis: 100%;"));
+}
+
+/// Lo schema comune a PolarPAP: trattini senza nomi, sotto una riga sola di scritte, poi il
+/// riquadro con il solo segnale e l'asse senza triangoli.
+#[test]
+fn the_chart_has_the_shared_layout() {
+    let page = read("index.html");
+    let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(page.contains("href=\"etichette.css\""));
+    assert!(at("etichette.js") < at("consultazione.js"));
+    let script = read("consultazione.js");
+    for part in [
+        "BAR_TOP",
+        "BAR_HIGH",
+        "PLOT_TOP",
+        "window.etichette.countWidth(g)",
+        "window.etichette.draw(g, nomi",
+        "window.etichette.at(nomi",
+        "window.etichette.list(gruppo)",
+        "grafico.interruzioni",
+        "\"Marcatore\"",
+    ] {
+        assert!(script.contains(part), "{part}");
+    }
+    for part in [
+        "f.n, qui",
+        "g.fillText(n.n",
+        "g.fillText(d.nome",
+        "g.closePath()",
+        "FASCIA_NOMI",
+    ] {
+        assert!(!script.contains(part), "{part}");
+    }
+    assert!(!script.contains("i triangoli"));
 }

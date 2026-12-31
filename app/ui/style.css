@@ -31,7 +31,7 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 .scorre code { white-space: normal; overflow-wrap: anywhere; }
 #cartella { overflow-wrap: anywhere; }
 .ap-selettore button:disabled { color: var(--testo-secondario); cursor: default; }
-#cons-grafico { display: block; width: 100%; height: 326px; color: var(--dato-azzurro); }
+#cons-grafico { display: block; width: 100%; height: 312px; color: var(--dato-azzurro); }
 .chart { position: relative; width: 100%; }
 .chart canvas { cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
 /* Cursore, selezione ed etichette stanno sopra il canvas e non prendono il mouse. */
@@ -100,11 +100,8 @@ dialog.ap-conferma::backdrop { background: var(--velo); }
 }
 /* La media mobile: comandi accanto al titolo, originale sottile e grigio sotto la curva blu. */
 .segnale-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-2) var(--spazio-4); align-self: stretch; }
-/* "Annota" e la media: sempre su una riga propria, così il titolo ha tutta la sua. */
-.segnale-comandi { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--spazio-2) var(--spazio-4); }
-.segnale-comandi .media-comandi { margin-left: 0; }
-#annota kbd { margin-left: var(--spazio-2); padding: 0 var(--spazio-2); border: 1px solid var(--bordo-comando); border-radius: var(--spazio-1); font: inherit; font-size: 11px; }
-.media-comandi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spazio-2) var(--spazio-4); margin-left: auto; font-size: 13px; }
+/* La media ha sempre una riga propria: il titolo e il campo del nome hanno tutta la loro. */
+.media-comandi { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--spazio-2) var(--spazio-4); min-height: var(--spazio-8); font-size: 13px; }
 .media-ampiezza { display: inline-flex; align-items: center; gap: var(--spazio-2); }
 .media-ampiezza input { width: 170px; accent-color: var(--accento); cursor: pointer; }
 .media-ampiezza output { width: 3em; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -140,8 +137,6 @@ main #colonna-righe { flex: 1; min-height: 0; overflow-y: auto; margin: 0; paddi
 .voce-vuota { flex: none; width: 24px; }
 .chart .segnetto-scelto { position: absolute; pointer-events: none; border: 2px solid var(--testo); border-radius: var(--spazio-1); }
 .chart .segnetto-tipo { z-index: 1; }
-/* Che cosa c'è dentro un numero: un segnaposto per riga. */
-.chart .chip-elenco { white-space: pre; }
 /* In sovraimpressione in basso il navigatore, con sopra un errore fuori dalla finestrella.
    Lascia passare i clic ai lati e dove è nascosto. */
 main section#rev-note { position: sticky; bottom: 96px; z-index: 4; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); pointer-events: none; }
