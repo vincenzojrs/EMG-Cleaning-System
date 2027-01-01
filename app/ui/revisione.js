@@ -267,7 +267,7 @@
       (tabellaVoci.querySelector(`[data-fuoco="${CSS.escape(nome)}"]`)
         ?? vicina?.querySelector(`[data-fuoco^="${tipo} "]`)
         ?? vicina?.querySelector('[data-fuoco^="vai "]')
-        ?? $("titolo-voci")).focus();
+        ?? $("titolo-voci")).focus({ preventScroll: true });
     };
   }
 

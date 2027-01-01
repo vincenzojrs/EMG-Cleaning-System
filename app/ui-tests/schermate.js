@@ -144,7 +144,11 @@ function pagina() {
       }
       return false;
     }
-    focus() { if (this.visibile() && !this.disabled) attivo = this; }
+    focus(opzioni) {
+      if (!this.visibile() || this.disabled) return;
+      attivo = this;
+      this.senzaScorrere = opzioni?.preventScroll === true;
+    }
     click() {
       if (this.disabled) return;
       this.emetti("click", { detail: 1 });

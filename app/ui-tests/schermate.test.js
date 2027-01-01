@@ -224,3 +224,11 @@ test("rimozione fallita mentre c'è la domanda: il comando non parte e l'errore 
   assert.equal(p.chiamati.includes("chiudi_sessione"), false);
   siLegge(p);
 });
+
+test("allo scadere dei 5 secondi il fuoco si sposta senza far scorrere la pagina", async () => {
+  const p = await apri();
+  await p.premi(inTabella(p, "rimuovi 1"));
+  await p.tempo.avanti(5000);
+  assert.equal(fuoco(p), "rimuovi 2");
+  assert.equal(p.document.activeElement.senzaScorrere, true);
+});
