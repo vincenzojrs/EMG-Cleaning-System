@@ -8,7 +8,7 @@ fn read(name: &str) -> String {
 /// Il testo senza i commenti di riga, che iniziano con `// ` (un indirizzo no).
 fn without_comments(text: &str) -> String {
     text.lines()
-        .filter(|line| !line.trim_start().starts_with("// "))
+        .filter(|line| !matches!(line.trim_start().split(' ').next(), Some("//")))
         .map(|line| line.split(" // ").next().unwrap_or(line))
         .collect::<Vec<_>>()
         .join("\n")
@@ -45,9 +45,6 @@ fn forbidden(text: &str) -> Option<String> {
     })
 }
 
-/// Il verde della spunta che salva il nome: in tokens.css (copiato, non si tocca) non c'è.
-const CONFERMA: &str = "--conferma: #2E7D4F;";
-
 #[test]
 fn no_hand_written_colours_and_no_network() {
     for name in [
@@ -55,15 +52,13 @@ fn no_hand_written_colours_and_no_network() {
         "style.css",
         "importazione.js",
         "consultazione.js",
-        "gesti.js",
         "revisione.js",
         "esportazione.js",
     ] {
-        let text = read(name).replace(CONFERMA, "");
-        assert_eq!(forbidden(&text), None, "{name}");
+        assert_eq!(forbidden(&read(name)), None, "{name}");
     }
-    assert_eq!(read("style.css").matches(CONFERMA).count(), 1);
     for name in [
+        "gesti.js",
         "navigatore.js",
         "navigatore.css",
         "annota.js",
@@ -116,13 +111,14 @@ fn a_single_area_with_import_in_the_list() {
     assert_eq!(page.matches(">Importa file EMG...<").count(), 2);
 }
 
-/// La pagina carica gli script in ordine: `gesti.js` usa ciò che `consultazione.js` offre.
+/// La pagina carica gli script in ordine: `consultazione.js` collega i gesti comuni. Che cosa
+/// fa ogni gesto lo prova `ui-tests/gesti-emg.test.js`.
 #[test]
-fn gestures_are_loaded_between_charts_and_review() {
+fn gestures_are_loaded_before_the_charts() {
     let page = read("index.html");
     let at = |name| page.find(name).unwrap_or_else(|| panic!("{name}"));
-    assert!(at("consultazione.js") < at("gesti.js"));
-    assert!(at("gesti.js") < at("revisione.js"));
+    assert!(at("gesti.js") < at("consultazione.js"));
+    assert!(at("consultazione.js") < at("revisione.js"));
 }
 
 /// `vista` è la schermata di `importazione.js`, che `consultazione.js` legge: una sua
@@ -224,22 +220,19 @@ fn the_night_screen_has_the_family_layout() {
     let page = read("index.html");
     let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
     let order = [
-        "class=\"ap-scheda testata-notte\"",
-        "class=\"box-sintetici\"",
+        "class=\"ap-scheda ap-notte\"",
+        "class=\"ap-sintesi\"",
         "id=\"shift\"",
-        "class=\"grafici-fianco\"",
+        "class=\"ap-grafici\"",
         "id=\"cons-grafico\"",
-        "class=\"ap-scheda colonna-voci\"",
+        "class=\"colonna-voci\"",
         "id=\"voci\"",
     ];
     assert!(order.map(at).is_sorted(), "{order:?}");
     let part = |from: &str, to: &str| &page[at(from)..][..page[at(from)..].find(to).unwrap()];
-    let boxes = part("class=\"box-sintetici\"", "</dl>");
-    assert_eq!(boxes.matches("class=\"box\"").count(), 3, "{boxes}");
-    let title = part(
-        "class=\"ap-scheda testata-notte\"",
-        "class=\"box-sintetici\"",
-    );
+    let boxes = part("class=\"ap-sintesi\"", "</dl>");
+    assert_eq!(boxes.matches("<div><dt>").count(), 3, "{boxes}");
+    let title = part("class=\"ap-scheda ap-notte\"", "class=\"ap-sintesi\"");
     for id in [
         "titolo-cons-grafico",
         "esporta-apri",
@@ -253,10 +246,15 @@ fn the_night_screen_has_the_family_layout() {
         assert!(title.contains(id), "{id}");
     }
     // Niente "Comandi" né testo di istruzioni.
-    for part in ["class=\"comandi\"", ">Comandi<", "Trascina sul grafico"] {
+    for part in ["class=\"comandi\"", "Trascina sul grafico"] {
         assert!(!page.contains(part), "{part}");
     }
-    let column = part("class=\"ap-scheda colonna-voci\"", "</section>");
+    // "Comandi" è solo l'intestazione di colonna della tabella per chi non vede.
+    assert_eq!(
+        page.matches(">Comandi<").count(),
+        page.matches("class=\"solo-lettori\">Comandi<").count()
+    );
+    let column = part("class=\"colonna-voci\"", "</section>");
     // Il contenuto è il menu comune: l'app gli dà i filtri.
     assert!(
         column.contains("aria-labelledby=\"colonna-titolo\""),
@@ -294,11 +292,22 @@ fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
     // I rilevati non hanno la matita: si eliminano e al loro posto si crea una nota.
     assert!(!review.contains("\"annota\","));
     assert!(read("avvenimenti.js").contains("nodo.title = etichetta;"));
-    // Niente dettaglio a comparsa; "Modifica" resta nella tabella in basso.
-    for part in ["voce-scelta", "azione(\"Modifica\"", "\"tieni\""] {
+    // Niente dettaglio a comparsa, e in tabella gli stessi tasti tondi: niente pulsanti scritti.
+    for part in [
+        "voce-scelta",
+        "azione(\"Modifica\"",
+        "\"tieni\"",
+        "pulsante(",
+    ] {
         assert!(!review.contains(part), "{part}");
     }
-    assert!(review.contains("pulsante(\"Modifica\""));
+    for part in [
+        "window.avvenimenti.rigaTabella(",
+        "window.avvenimenti.riga(",
+        "window.avvenimenti.taglia(",
+    ] {
+        assert!(review.contains(part), "{part}");
+    }
     assert!(read("avvenimenti.css")
         .contains(".avv-riga--eliminata .voce-riga { text-decoration: line-through;"));
     assert!(!review.contains("vistaGrafico.vai(v.ms)"));
@@ -335,27 +344,22 @@ fn a_point_out_of_view_is_still_picked_and_focus_is_not_lost() {
 /// gli orari originali accanto a quelli con lo scarto.
 #[test]
 fn summary_texts_and_the_shift_box_are_like_polarpap() {
-    let style = read("style.css");
+    let components = read("componenti.css");
     for part in [
-        ".dati dt { font-size: 13px;",
-        ".testata-notte .dati { font-size: 13px; }",
-        ".richiudibile .riassunto { margin-left: auto; font-size: 13px;",
+        ".ap-dati{display:flex;flex-wrap:wrap;gap:var(--spazio-3) var(--spazio-7);margin:0;font-size:13px}",
+        ".ap-sintesi dt{font-size:13px;",
+        ".ap-sintesi small{font-size:13px;",
+        ".ap-riassunto{min-width:0;margin-left:auto;text-align:right;font-size:13px;",
     ] {
-        assert!(style.contains(part), "{part}");
+        assert!(components.contains(part), "{part}");
     }
-    let shared = read("avvenimenti.css");
-    for part in [
-        ".box-sintetici dt { margin: 0; font-size: 13px;",
-        ".box-sintetici small, .box-sintetici dd .soft, .box-sintetici dd.soft { font-size: 13px;",
-        ".avv-quante { font-size: 13px;",
-    ] {
-        assert!(shared.contains(part), "{part}");
-    }
+    assert!(read("avvenimenti.css").contains(".avv-quante { font-size: 13px;"));
     let page = read("index.html");
     let shift = page.split("id=\"shift\"").nth(1).unwrap();
     let shift = shift.split("</details>").next().unwrap();
     for part in [
-        "class=\"freccia\"",
+        "class=\"ap-freccia\"",
+        "<fieldset class=\"ap-shift\"",
         ">Originale</th>",
         ">Con lo scarto</th>",
         "id=\"shift-inizio-originale\"",
@@ -381,7 +385,10 @@ fn the_moving_average_controls_are_on_screen() {
     let script = read("consultazione.js");
     assert!(script.contains("colore(\"--accento-medio\")"));
     assert!(script.contains("curve(grafico.media, colore(\"--accento\"), 2.5)"));
-    assert!(read("style.css").contains(".tratto.media { border-top: 3px solid var(--accento); }"));
+    assert!(page.contains("ap-tratto ap-tratto--media"));
+    assert!(
+        read("componenti.css").contains(".ap-tratto--media{border-top:3px solid var(--accento)}")
+    );
 }
 
 /// Il navigatore comune a PolarPAP, in basso: la notte in piccolo al posto delle durate e
@@ -421,15 +428,18 @@ fn the_navigator_replaces_the_zoom_row() {
 #[test]
 fn collapsible_boxes_look_like_the_time_shift_one() {
     let page = read("index.html");
-    let boxes: Vec<&str> = page.split("<details ").skip(1).collect();
+    let boxes: Vec<&str> = page
+        .split("<details ")
+        .skip(1)
+        .filter(|part| part.starts_with("class=\"ap-scheda ap-richiudibile\""))
+        .collect();
     assert_eq!(boxes.len(), 2);
     for part in boxes {
         let head = part.split("</summary>").next().unwrap();
         for wanted in [
-            "class=\"ap-scheda richiudibile\"",
             "class=\"ap-sezione\"",
-            "class=\"riassunto\"",
-            "class=\"freccia\"",
+            "class=\"ap-riassunto\"",
+            "class=\"ap-freccia\"",
         ] {
             assert!(head.contains(wanted), "{wanted}: {head}");
         }
@@ -442,21 +452,18 @@ fn collapsible_boxes_look_like_the_time_shift_one() {
     }
 }
 
-/// Il navigatore sta dove stava "Annota alle", e la pagina gli lascia il posto in fondo.
-/// I tondi della colonna sono piccoli e le righe staccate.
+/// Il navigatore sta dove stava "Annota alle", 48 px sopra il fondo, e la pagina gli lascia il
+/// posto. I tondi della colonna sono compatti e le righe staccate.
 #[test]
 fn the_navigator_height_and_the_small_round_buttons() {
-    let style = read("style.css");
-    for part in [
-        "main section#rev-note { position: sticky; bottom: 96px;",
-        "main:has(> #area-consultazione > #rev-note:not([hidden])) { padding-bottom: 96px; }",
-    ] {
-        assert!(style.contains(part), "{part}");
-    }
+    assert!(read("index.html").contains("id=\"rev-note\" class=\"navigatore-posto\""));
+    assert!(read("navigatore.css")
+        .contains(".navigatore-posto { position: sticky; bottom: var(--spazio-9);"));
+    assert!(read("tokens.css").contains("--spazio-9: 48px;"));
     let shared = read("avvenimenti.css");
     for part in [
         "button.avv-tasto { display: grid; place-items: center;",
-        "width: 24px; min-width: 24px; height: 24px;",
+        "width: var(--comando-compatto); min-width: var(--comando-compatto); height: var(--comando-compatto);",
         ".avv-riga + .avv-riga { margin-top: var(--spazio-1); }",
     ] {
         assert!(shared.contains(part), "{part}");
@@ -468,7 +475,7 @@ fn the_navigator_height_and_the_small_round_buttons() {
 #[test]
 fn the_sensor_is_renamed_next_to_the_chart_title() {
     let page = read("index.html");
-    let card = page.split("class=\"segnale-testa\"").nth(1).unwrap();
+    let card = page.split("class=\"ap-media\"").nth(1).unwrap();
     let card = card.split("id=\"cons-riquadro\"").next().unwrap();
     for part in [
         "id=\"titolo-segnale\">Segnale (mV, 100 Hz)</h2>",
@@ -485,13 +492,13 @@ fn the_sensor_is_renamed_next_to_the_chart_title() {
     assert!(!page.contains("campo-sensore"));
     // Niente riga sotto il campo: entrando e uscendo dalla modifica nulla si sposta.
     assert!(!page.contains("sensore-aiuto"));
-    let style = read("style.css");
-    for part in [
-        ".titolo-segnale, #sensore-modulo { display: flex; flex-basis: 100%; align-items: center; gap: var(--spazio-2); height: var(--spazio-8); min-width: 0; margin: 0; }",
-        ".media-comandi { display: flex; flex-basis: 100%;",
-    ] {
-        assert!(style.contains(part), "{part}");
-    }
+    // Salvare il nome è un'azione di contesto, azzurra.
+    assert!(card.contains(
+        "class=\"ap-btn ap-btn--contesto ap-btn--compatto ap-btn--icona\" id=\"sensore-salva\""
+    ));
+    assert!(read("style.css").contains(
+        ".titolo-segnale, #sensore-modulo { display: flex; align-items: center; gap: var(--spazio-2); height: 20px; min-width: 0; margin: 0; }"
+    ));
     let script = read("esportazione.js");
     for part in [
         "evento.key !== \"Escape\"",
@@ -530,7 +537,7 @@ fn notes_are_written_in_the_window_next_to_the_cursor() {
 #[test]
 fn the_session_folder_button_sits_next_to_export() {
     let page = read("index.html");
-    let head = page.split("testata-notte").nth(1).unwrap();
+    let head = page.split("ap-scheda ap-notte").nth(1).unwrap();
     let head = head.split("<dl").next().unwrap();
     let at = |part: &str| head.find(part).unwrap_or_else(|| panic!("{part}"));
     assert!(at(">Mostra nella cartella</button>") < at(">Esporta</button>"));
@@ -538,7 +545,7 @@ fn the_session_folder_button_sits_next_to_export() {
 }
 
 /// "Annota" sta nel navigatore, col tasto A in silenzio: sul grafico non c'è un secondo
-/// pulsante e nessun tasto è scritto. La media ha la sua riga: il titolo non la sposta.
+/// pulsante e nessun tasto è scritto.
 #[test]
 fn annotate_lives_in_the_navigator_without_written_keys() {
     let page = read("index.html");
@@ -552,8 +559,6 @@ fn annotate_lives_in_the_navigator_without_written_keys() {
     ] {
         assert!(charts.contains(part), "{part}");
     }
-    assert!(read("gesti.js").contains("$(\"annota\").click()"));
-    assert!(read("style.css").contains(".media-comandi { display: flex; flex-basis: 100%;"));
 }
 
 /// Lo schema comune a PolarPAP: trattini senza nomi, sotto una riga sola di scritte, poi il
@@ -598,7 +603,11 @@ fn the_chart_has_the_shared_layout() {
 #[test]
 fn annotate_is_the_first_and_biggest_navigator_button() {
     let css = read("navigatore.css");
-    for part in ["font-size: 15px;", "min-width: 120px;", "min-height: 40px;"] {
+    for part in [
+        "font-size: 14px;",
+        "min-width: 120px;",
+        "min-height: var(--spazio-8);",
+    ] {
         let rule = css
             .split(".navigatore .navigatore-annota {")
             .nth(1)
@@ -673,4 +682,23 @@ fn single_symbol_buttons_are_drawn_not_typed() {
             "{icon}"
         );
     }
+}
+
+/// Negli stili dell'app nessun testo sotto 12 px e nessun peso oltre 600 (i colori scritti a mano
+/// li cerca il primo test). `strong` di sistema è 700: qui torna 600.
+#[test]
+fn own_styles_have_no_small_text_and_no_bold_700() {
+    let style = read("style.css");
+    for after in style.split("font-size:").skip(1) {
+        let size: String = after
+            .trim_start()
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        assert!(size.parse::<u32>().unwrap() >= 12, "font-size: {after}");
+    }
+    for part in ["700", "bold"] {
+        assert!(!style.contains(part), "{part}");
+    }
+    assert!(style.contains("strong { font-weight: 600; }"));
 }

@@ -46,11 +46,16 @@ function pagina() {
     const mappa = new Map();
     nodo.addEventListener = (tipo, fai) => mappa.set(tipo, [...(mappa.get(tipo) ?? []), fai]);
     nodo.emetti = (tipo, dati = {}) => {
-      const evento = { target: nodo, preventDefault() {}, ...dati };
+      const evento = { target: nodo, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...dati };
       for (const fai of mappa.get(tipo) ?? []) fai(evento);
+      return evento;
     };
   };
-  const tela = new Proxy({}, {
+  /* I tratti disegnati sul grafico: con che colore e quanto spessi. */
+  const tratti = [];
+  /* Chi ha chiesto di farsi scorrere a video: nel browser scorre anche la pagina. */
+  const scorsi = [];
+  const tela = new Proxy({ stroke() { tratti.push([this.strokeStyle, this.lineWidth]); } }, {
     get: (fatti, nome) => fatti[nome] ?? (nome === "measureText" ? () => ({ width: 10 }) : () => {}),
     set: (fatti, nome, valore) => ((fatti[nome] = valore), true),
   });
@@ -67,6 +72,7 @@ function pagina() {
       this.parentElement = null;
       this.value = "";
       this.returnValue = "";
+      this.scrollTop = 0;
       this.style = { setProperty() {} };
       this.validity = {};
       const nodo = this;
@@ -163,10 +169,18 @@ function pagina() {
       queueMicrotask(() => this.emetti("close"));
     }
     select() {}
+    setPointerCapture() {}
     requestSubmit() { this.emetti("submit"); }
     setSelectionRange() {}
-    scrollIntoView() {}
-    getBoundingClientRect() { return { left: 0, top: 0 }; }
+    scrollIntoView() { scorsi.push(this); }
+    /* Solo la colonna ha una geometria: alta 100, con righe di 40. */
+    getBoundingClientRect() {
+      if (this.id === "colonna-righe") return { left: 0, top: 0, bottom: 100 };
+      const elenco = this.parentElement;
+      if (elenco?.id !== "colonna-righe") return { left: 0, top: 0, bottom: 0 };
+      const top = elenco.children.indexOf(this) * 40 - elenco.scrollTop;
+      return { left: 0, top, bottom: top + 40 };
+    }
     getClientRects() { return this.visibile() ? [{}] : []; }
     getContext() { return tela; }
     get clientWidth() { return 900; }
@@ -200,6 +214,7 @@ function pagina() {
   };
   ascolti(document);
   document.dispatchEvent = (evento) => document.emetti(evento.type, { detail: evento.detail });
+  Object.assign(document, { tratti, scorsi });
   return document;
 }
 
@@ -236,13 +251,13 @@ function rust() {
     }));
     const segnaposto = (stato) => (t) => ({
       genere: "segnaposto", famiglia: "rilevati", voce: "Lunga", n: "S1", id: null, dettaglio: "lunga",
-      inizio: ore(t[0] / 1000), inizio_ms: t[0], fine: ore(t[1] / 1000), stato, tratto: t,
+      inizio: ore(t[0] / 1000), inizio_ms: t[0], fine: ore(t[1] / 1000), stato, tratto: t, tipo: "lunga",
     });
     return {
-      voci: [...dati.segnaposti.map(segnaposto("Automatico")), ...dati.cancellati.map(segnaposto("Cancellato")), ...note],
-      istanti: [], segnaposti: dati.segnaposti.length, cancellati: dati.cancellati.length,
+      voci: [...dati.segnaposti.map(segnaposto("Automatico")), ...dati.cancellati.map(segnaposto("Cancellato")), ...note, ...(dati.difetti ?? [])],
+      istanti: dati.segnaposti.map(([ms]) => [ms, "lunga"]), segnaposti: dati.totale ?? dati.segnaposti.length, cancellati: dati.cancellati.length,
       riepilogo: `${dati.segnaposti.length} (0 punte, 0 brevi, ${dati.segnaposti.length} lunghe)`,
-      guasto: null, attivita_guasto: null,
+      guasto: null, attivita_guasto: dati.eliminatiGuasti ? "Il file degli eliminati non si legge." : null,
     };
   };
   const stato = () => ({
@@ -255,27 +270,36 @@ function rust() {
     apri: stato,
     chiudi_sessione: () => ({ ...stato(), aperta: null }),
     elenco: () => ({ errore: null, sessioni: ["prova", "altra"].map((nome) => ({ nome, titolo: `Sessione ${nome}`, inizio: ore(0), durata: "1 min", aperta: nome === "prova", motivo: null })) }),
-    grafico: () => ({
-      da_ms: 0, a_ms: 60_000, fuso: "UTC", vedi: "", buchi: null, senza_riposo: null, riposo: [], tratti: [], scala: [0, 100], tacche: [],
-      difetti: [], interruzioni: [], marcatori: [], media: [],
-      note: dati.note.map((n, i) => ({ n: `N${i + 1}`, famiglia: "tuoi", da_ms: n.s * 1000, a_ms: null })),
-      segnaposti: { fasce: dati.segnaposti.map(fascia), cancellate: dati.cancellati.map(fascia), cancellabili: true, soglia_mv: 5 },
+    grafico: ({ finestra }) => ({
+      da_ms: finestra?.[0] ?? 0, a_ms: finestra?.[1] ?? 60_000, fuso: "UTC", vedi: "", buchi: null, senza_riposo: null, riposo: dati.riposo ?? [], tratti: [], scala: [0, 100], tacche: [],
+      difetti: [], marcatori: [], media: [],
+      interruzioni: (dati.interruzioni ?? []).filter(([da, a]) => a > (finestra?.[0] ?? 0) && da < (finestra?.[1] ?? 60_000)),
+      note: dati.note.map((n, i) => ({ n: `N${i + 1}`, famiglia: "tuoi", da_ms: n.s * 1000, a_ms: null }))
+        .filter((n) => n.da_ms >= (finestra?.[0] ?? 0) && n.da_ms < (finestra?.[1] ?? 60_000)),
+      segnaposti: { fasce: dati.segnaposti.map(fascia), cancellate: dati.cancellati.map(fascia), cancellabili: !dati.eliminatiGuasti, soglia_mv: 5 },
     }),
     voci,
     dati: () => ({ difetti: "0", non_usabile: "0 s", inizio: ore(0), origine: "a mano", fuso: "UTC", originali: [], cartella: "prova" }),
+    valore: () => ({ mv: 1, sopra: 0 }),
     shift: () => null,
     sensore: () => null,
     rimuovi_nota: ({ id }) => { dati.note = dati.note.filter((n) => n.id !== id); return voci(); },
-    cancella: ({ tratto }) => { dati.segnaposti = []; dati.cancellati = [tratto]; return voci(); },
+    cancella: ({ tratto }) => {
+      dati.segnaposti = dati.segnaposti.filter(([da]) => da !== tratto[0]);
+      dati.cancellati = [...dati.cancellati, tratto];
+      return voci();
+    },
   };
   return { dati, comandi };
 }
 
-// La pagina con la notte di prova aperta e a video.
-async function apri() {
+// La pagina con la notte di prova aperta e a video. `largo`: la finestra è da 1000 px in su.
+// `prepara(dati)` cambia la notte finta prima che la si apra.
+async function apri({ largo = true, prepara } = {}) {
   const document = pagina();
   const tempo = orologio();
   const { dati, comandi } = rust();
+  prepara?.(dati);
   const chiamati = [];
   /* `guasti[comando]`: il motivo con cui fallisce. `fermi[comando]`: risponde quando lo si chiama. */
   const guasti = {};
@@ -290,6 +314,12 @@ async function apri() {
       else ok(risposta);
     });
   };
+  const larghezza = { matches: largo, ascolta: [], addEventListener(_, fai) { this.ascolta.push(fai); } };
+  /* La finestra passa sopra o sotto i 1000 px. */
+  const allarga = (si) => {
+    larghezza.matches = si;
+    for (const fai of larghezza.ascolta) fai();
+  };
   const contesto = {
     document, setTimeout: tempo.setTimeout, clearTimeout: tempo.clearTimeout, structuredClone,
     __TAURI__: { core: { invoke, Channel: class {} } },
@@ -298,8 +328,9 @@ async function apri() {
     Option: class {},
     ResizeObserver: class { observe() {} },
     IntersectionObserver: class { observe() {} },
-    matchMedia: () => ({ addEventListener() {} }),
-    getComputedStyle: () => ({ getPropertyValue: () => "" }),
+    matchMedia: () => larghezza,
+    /* Il colore è il nome del token: il disegno si legge senza foglio di stile. */
+    getComputedStyle: () => ({ getPropertyValue: (nome) => nome }),
     addEventListener() {}, scrollTo() {}, innerHeight: 800, devicePixelRatio: 1,
   };
   contesto.window = contesto;
@@ -320,7 +351,7 @@ async function apri() {
   };
   await calma();
   await premi('[data-fuoco="apri prova"]');
-  return { $, uno, premi, calma, document, tempo, dati, chiamati, guasti, fermi, finestra: contesto };
+  return { $, uno, premi, calma, allarga, document, tempo, dati, chiamati, guasti, fermi, finestra: contesto };
 }
 
 module.exports = { apri };

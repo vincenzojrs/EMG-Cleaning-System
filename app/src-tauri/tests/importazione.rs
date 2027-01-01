@@ -78,7 +78,10 @@ fn propone_la_notte_in_due_file_con_il_riavvio() {
          Puoi spostare solo file interi."
     );
     let r = &s.registrazioni[0];
-    assert_eq!(r.titolo, "Registrazione 1 - notte tra 15 e 16 gennaio 2026");
+    assert_eq!(
+        r.titolo,
+        "Registrazione 1 - notte tra il 15 e il 16 gennaio 2026"
+    );
     let prima = &r.accensioni[0];
     assert_eq!(prima.id, NOTTE[0]);
     assert_eq!(
@@ -362,7 +365,7 @@ fn una_notte_a_cavallo_del_cambio_d_ora() {
     );
     assert_eq!(
         s.registrazioni[0].titolo,
-        "Registrazione 1 - notte tra 24 e 25 ottobre 2026"
+        "Registrazione 1 - notte tra il 24 e il 25 ottobre 2026"
     );
     let s = i.crea(&dir.join("sessioni"));
     assert!(s.fatte[0]
@@ -407,11 +410,11 @@ fn due_sessioni_copie_identiche_e_originali_intatti() {
         righe,
         [
             (
-                "Notte tra 15 e 16 gennaio 2026",
+                "Notte tra il 15 e il 16 gennaio 2026",
                 "EMG000.CSV, EMG001.CSV",
                 "Aperta"
             ),
-            ("16/01/2026 alle 06:40", "EMG002.CSV", "Salvata"),
+            ("16 gennaio 2026", "EMG002.CSV", "Salvata"),
         ]
     );
     let mut consultazione = aperta(&dir, &s);
@@ -423,7 +426,7 @@ fn due_sessioni_copie_identiche_e_originali_intatti() {
             aperta.inizio.as_str(),
             aperta.durata.as_str()
         ),
-        ("Notte tra 15 e 16 gennaio 2026", "18:59", "30 min")
+        ("Notte tra il 15 e il 16 gennaio 2026", "18:59", "30 min")
     );
     let originali = |n: usize, f: &str| {
         let dir = dir.join("sessioni").join(&s.fatte[n].cartella);
@@ -456,7 +459,7 @@ fn seconda_sessione_fallita_la_prima_resta_e_riprovando_c_era_gia() {
         "{errore}"
     );
     assert!(
-        errore.ends_with("Sessioni già create: Notte tra 15 e 16 gennaio 2026."),
+        errore.ends_with("Sessioni già create: Notte tra il 15 e il 16 gennaio 2026."),
         "{errore}"
     );
     assert_eq!(voci(&dir.join("sessioni")).len(), 1);

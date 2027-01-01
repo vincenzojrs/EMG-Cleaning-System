@@ -187,8 +187,9 @@ fn mese(giorno: &ZonedDateTime) -> &'static str {
     MESI[giorno.month() as usize - 1]
 }
 
-/// Dalle 18:00 o prima delle 05:00 è una notte, con la data della sera.
+/// Dalle 18:00 alle 04:59 è una notte, con la data della sera; altrimenti il giorno.
 pub(crate) fn titolo(inizio: &ZonedDateTime) -> String {
+    let giorno = |g: &ZonedDateTime| format!("{} {} {}", g.day(), mese(g), g.year());
     let sera = match inizio.hour() {
         18.. => Some(inizio.clone()),
         0..5 => inizio.yesterday().ok(),
@@ -198,7 +199,14 @@ pub(crate) fn titolo(inizio: &ZonedDateTime) -> String {
         let mattina = s.tomorrow().ok()?;
         Some((s, mattina))
     }) else {
-        return inizio.strftime("%d/%m/%Y alle %H:%M").to_string();
+        return giorno(inizio);
+    };
+    let articolo = |g: &ZonedDateTime| {
+        if matches!(g.day(), 8 | 11) {
+            "l'"
+        } else {
+            "il "
+        }
     };
     let mut primo = sera.day().to_string();
     if sera.month() != mattina.month() {
@@ -208,10 +216,10 @@ pub(crate) fn titolo(inizio: &ZonedDateTime) -> String {
         primo = format!("{primo} {}", sera.year());
     }
     format!(
-        "Notte tra {primo} e {} {} {}",
-        mattina.day(),
-        mese(&mattina),
-        mattina.year()
+        "Notte tra {}{primo} e {}{}",
+        articolo(&sera),
+        articolo(&mattina),
+        giorno(&mattina)
     )
 }
 
@@ -811,4 +819,46 @@ fn scelto(percorso: &Path, nome: &str) -> Result<Scelto, String> {
         byte: byte.len() as u64,
         sha256: impronta(&byte),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn alle(anno: i16, mese: i8, giorno: i8, ora: i8, minuto: i8) -> String {
+        let quando = jiff::civil::date(anno, mese, giorno).at(ora, minuto, 0, 0);
+        titolo(&quando.in_tz("UTC").unwrap())
+    }
+
+    #[test]
+    fn il_titolo_e_la_notte_dalle_18_alle_4_59_e_il_giorno_negli_altri_orari() {
+        assert_eq!(alle(2026, 1, 15, 17, 59), "15 gennaio 2026");
+        assert_eq!(
+            alle(2026, 1, 15, 18, 0),
+            "Notte tra il 15 e il 16 gennaio 2026"
+        );
+        assert_eq!(
+            alle(2026, 1, 16, 4, 59),
+            "Notte tra il 15 e il 16 gennaio 2026"
+        );
+        assert_eq!(alle(2026, 1, 16, 5, 0), "16 gennaio 2026");
+    }
+
+    #[test]
+    fn il_titolo_scrive_mese_anno_e_articolo() {
+        assert_eq!(
+            alle(2026, 1, 31, 23, 0),
+            "Notte tra il 31 gennaio e il 1 febbraio 2026"
+        );
+        assert_eq!(
+            alle(2027, 1, 1, 1, 0),
+            "Notte tra il 31 dicembre 2026 e il 1 gennaio 2027"
+        );
+        assert_eq!(alle(2026, 3, 8, 22, 0), "Notte tra l'8 e il 9 marzo 2026");
+        assert_eq!(alle(2026, 3, 7, 22, 0), "Notte tra il 7 e l'8 marzo 2026");
+        assert_eq!(
+            alle(2026, 3, 11, 22, 0),
+            "Notte tra l'11 e il 12 marzo 2026"
+        );
+    }
 }

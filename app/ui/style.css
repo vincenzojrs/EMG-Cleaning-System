@@ -1,29 +1,17 @@
 /* Struttura della pagina. Colori, spazi e componenti vengono da tokens.css e componenti.css. */
 @import "tokens.css";
 @import "componenti.css";
-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 100vh; margin: 0; }
+/* La disposizione di menu e sessione aperta è di componenti.css. */
+body { margin: 0; }
 [hidden] { display: none !important; }
-aside { display: flex; flex-direction: column; gap: var(--spazio-6); padding: var(--spazio-5) var(--spazio-4); background: var(--superficie); border-right: 1px solid var(--filetto); }
-.ap-nome { margin: 0; padding: 0 var(--spazio-3); }
-nav { display: flex; flex-direction: column; gap: var(--spazio-1); }
-nav button { min-height: var(--spazio-8); padding: 0 var(--spazio-3); border: 0; border-radius: var(--raggio-scheda); background: none; color: var(--testo-secondario); font: inherit; font-size: 13px; text-align: left; }
-nav button[aria-current] { background: var(--accento-tenue); color: var(--accento-forte); font-weight: 600; }
-aside .ap-scheda { padding: var(--spazio-3); }
-aside h2 { margin: 0 0 var(--spazio-1); font-size: 13px; }
-aside .ap-scheda p { margin: 0; }
-aside .ap-scheda .ap-btn { margin-top: var(--spazio-2); }
-.piede { display: flex; flex-direction: column; gap: var(--spazio-2); margin-top: auto; }
-.piede p { margin: 0; }
-main { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-4); width: 100%; min-width: 0; max-width: var(--larghezza-pagina); margin: 0 auto; padding: var(--spazio-5) var(--spazio-7) var(--spazio-7); }
+strong { font-weight: 600; }
+#aperta { display: contents; }
+/* Da "main" alla notte la spaziatura è quella di ap-principale. */
 main p, main h2, main ul { margin: 0; }
-main section, .gruppo { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-4); width: 100%; min-width: 0; }
-main details.ap-scheda { width: 100%; min-width: 0; }
-summary { cursor: pointer; min-height: var(--spazio-8); align-content: center; }
-details > .gruppo { gap: var(--spazio-3); margin-top: var(--spazio-3); }
-.dati { display: flex; flex-wrap: wrap; gap: var(--spazio-3) var(--spazio-7); margin: 0; }
-.dati dt { font-size: 13px; color: var(--testo-secondario); }
-.dati dd { margin: 0; overflow-wrap: anywhere; }
-main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-3); width: 100%; min-width: 0; margin: 0; }
+#area-consultazione, #cons-grafico-vista { display: flex; flex-direction: column; gap: inherit; min-width: 0; }
+/* Elenco e importazione. */
+.gruppo:not(#area-consultazione), #proposta, #ora, #fatto, #cons-elenco, #cons-vuoto { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-4); width: 100%; min-width: 0; }
+:is(#area-importazione, #cons-elenco, #cons-vuoto) :is(div.ap-scheda, form.ap-scheda) { display: flex; flex-direction: column; align-items: flex-start; gap: var(--spazio-3); width: 100%; min-width: 0; margin: 0; }
 /* Il margine interno lascia vedere il contorno del focus, che il riquadro scorrevole taglierebbe. */
 .scorre { width: 100%; overflow-x: auto; padding: var(--spazio-1); }
 .scorre .ap-tabella th, .scorre .ap-tabella td { padding-right: var(--spazio-3); white-space: nowrap; }
@@ -31,9 +19,11 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 .scorre code { white-space: normal; overflow-wrap: anywhere; }
 #cartella { overflow-wrap: anywhere; }
 .ap-selettore button:disabled { color: var(--testo-secondario); cursor: default; }
-#cons-grafico { display: block; width: 100%; height: 312px; color: var(--dato-azzurro); }
-.chart { position: relative; width: 100%; }
-.chart canvas { cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
+#cons-grafico { height: 312px; color: var(--testo-secondario); }
+.riferimenti { display: flex; gap: var(--spazio-5); }
+.riferimenti span { display: flex; align-items: center; gap: var(--spazio-2); }
+.riferimenti i { width: 24px; border-top: 2px solid var(--testo); }
+.riferimenti i.riposo { border-top-style: dashed; }
 /* Cursore, selezione ed etichette stanno sopra il canvas e non prendono il mouse. */
 .chart :is(.cursore, .ingrandisci, .bozza, .chip) { position: absolute; pointer-events: none; }
 .chart .cursore { border-left: 1px solid var(--testo); }
@@ -41,32 +31,20 @@ main div.ap-scheda, main form.ap-scheda { display: flex; flex-direction: column;
 .chart .bozza { min-width: 2px; border: 0 solid var(--accento); border-width: 0 2px; background: color-mix(in srgb, var(--accento) 20%, transparent); }
 .chart .chip { white-space: nowrap; padding: 0 var(--spazio-2); border: 1px solid var(--filetto); border-radius: var(--raggio-scheda); background: var(--superficie); color: var(--testo); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .chart .chip-ora { border-radius: var(--raggio-pillola); }
-.solo-lettori { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.scorre .testo-nota { display: block; min-width: 160px; white-space: normal; overflow-wrap: anywhere; }
-.scorre .ap-tabella .ap-comandi { flex-wrap: nowrap; }
 dialog.ap-conferma:not([open]) { display: none; }
 dialog.ap-conferma { color: var(--testo); }
 dialog.ap-conferma::backdrop { background: var(--velo); }
-/* Esporta: il titolo della notte con il pulsante, la finestra e il box dello shift. */
-.testata-notte { padding: var(--spazio-4) var(--spazio-5); }
-.testata-notte > .ap-comandi { align-self: stretch; justify-content: space-between; }
-.testata-notte .dati { font-size: 13px; }
-/* Il nome del sensore nel titolo del grafico. La conferma è verde in entrambi i temi. */
-:root { --conferma: #2E7D4F; }
-/* Titolo e campo occupano la stessa riga alta uguale: rinominando nulla si sposta. */
-.titolo-segnale, #sensore-modulo { display: flex; flex-basis: 100%; align-items: center; gap: var(--spazio-2); height: var(--spazio-8); min-width: 0; margin: 0; }
+/* Il nome del sensore nel titolo del grafico. La riga del titolo è alta 20 px, come vuole la
+   legenda sotto: la matita, più alta, sborda sopra e sotto. */
+.titolo-segnale, #sensore-modulo { display: flex; align-items: center; gap: var(--spazio-2); height: 20px; min-width: 0; margin: 0; }
 .titolo-segnale h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.matita { flex: none; width: var(--spazio-8); padding: 0; }
-.sensore-tasto, .sensore-salva { flex: none; width: 28px; height: 28px; min-height: 28px; padding: 0; font-size: 13px; }
-.sensore-salva, .sensore-salva:hover { background: var(--conferma); border-color: var(--conferma); color: var(--su-pieno); }
-#sensore { flex: 0 1 260px; min-width: 0; height: var(--spazio-8); padding: 0 var(--spazio-3); border: 1px solid var(--bordo-campo); border-radius: var(--raggio-scheda); background: var(--superficie); color: var(--testo); font: inherit; }
+:is(.titolo-segnale, #sensore-modulo) .ap-btn { flex: none; }
+#sensore { flex: 0 1 260px; width: 0; min-width: 60px; height: var(--comando-compatto); padding: 0 var(--spazio-3); border: 1px solid var(--bordo-campo); border-radius: var(--raggio-scheda); background: var(--superficie); color: var(--testo); font: inherit; }
 #sensore-modulo .unita { flex: none; font-weight: 600; white-space: nowrap; }
-/* I box richiudibili (Shift temporale e voci): titolo, riassunto e freccia a destra. */
-.richiudibile > summary { display: flex; align-items: center; gap: var(--spazio-3); list-style: none; }
-.richiudibile > summary::-webkit-details-marker { display: none; }
-.richiudibile .riassunto { margin-left: auto; font-size: 13px; color: var(--testo-secondario); font-variant-numeric: tabular-nums; }
-.richiudibile .freccia { flex: none; color: var(--testo-secondario); }
-.richiudibile[open] .freccia { transform: rotate(180deg); }
+/* Con il campo aperto il nome prende tutta la riga, alta quanto prima: nulla si sposta. */
+.ap-media:has(#sensore-modulo:not([hidden])) :is(.ap-media-comandi, .ap-media-legenda) { display: none; }
+.ap-media-nome:has(#sensore-modulo:not([hidden])) { flex: 1 1 auto; }
+#sensore-modulo { height: var(--spazio-8); }
 #esporta { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; }
 #esporta h2, #esporta dd { margin: 0; }
 #esporta p { margin: 0; }
@@ -87,47 +65,15 @@ dialog.ap-conferma::backdrop { background: var(--velo); }
 .avanzamento { display: flex; align-items: center; gap: var(--spazio-3); }
 .avanzamento progress { flex: 1; accent-color: var(--accento); }
 .avanzamento output { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
-.shift-campi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--spazio-2); width: 100%; margin: 0; padding: 0; border: 0; }
-.shift-campi select { -webkit-appearance: menulist-button; }
 /* Finestra stretta: il menu "Sta in" deve stare a schermo. */
 @media (max-width: 1040px) {
-  main { padding-left: var(--spazio-5); padding-right: var(--spazio-5); }
-  main div.ap-scheda, main form.ap-scheda, main details.ap-scheda { padding: var(--spazio-4); }
+  :is(#area-importazione, #cons-elenco, #cons-vuoto) :is(div.ap-scheda, form.ap-scheda) { padding: var(--spazio-4); }
   .scorre .ap-tabella { font-size: 12px; }
   .scorre .ap-tabella th, .scorre .ap-tabella td { padding-right: var(--spazio-1); }
   .scorre .ap-tabella th:last-child, .scorre .ap-tabella td:last-child { padding-right: 0; }
-  .scorre .ap-campo select { padding: 0 var(--spazio-1); font-size: 12px; }
-}
-/* La media mobile: comandi accanto al titolo, originale sottile e grigio sotto la curva blu. */
-.segnale-testa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spazio-2) var(--spazio-4); align-self: stretch; }
-/* La media ha sempre una riga propria: il titolo e il campo del nome hanno tutta la loro. */
-.media-comandi { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--spazio-2) var(--spazio-4); min-height: var(--spazio-8); font-size: 13px; }
-.media-ampiezza { display: inline-flex; align-items: center; gap: var(--spazio-2); }
-.media-ampiezza input { width: 170px; accent-color: var(--accento); cursor: pointer; }
-.media-ampiezza output { width: 3em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-main p.media-legenda { display: flex; gap: var(--spazio-5); }
-.media-legenda > span { display: flex; align-items: center; gap: var(--spazio-2); }
-.tratto { width: 24px; }
-.tratto.originale { border-top: 1px solid var(--accento-medio); }
-.tratto.media { border-top: 3px solid var(--accento); }
-/* La stessa famiglia di PolarPAP: box sintetici, colonna delle voci, barra di annotazione. */
-.box-sintetici { margin: 0; }
-.grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spazio-4); width: 100%; }
-@media (min-width: 1000px) {
-  .grafici-fianco { grid-template-columns: minmax(0, 1fr) 320px; }
-  /* Il menu di destra è alto quanto il riquadro del segnale: `contain` lo toglie dal calcolo della riga, e scorre solo l'elenco. */
-  main section.colonna-voci { contain: size; }
+  .scorre .ap-campo select { padding: 0 var(--spazio-8) 0 var(--spazio-1); font-size: 12px; }
 }
 .chart .segnetto-scelto { position: absolute; pointer-events: none; border: 2px solid var(--testo); border-radius: var(--spazio-1); }
 .chart .segnetto-tipo { z-index: 1; }
-/* In sovraimpressione in basso il navigatore, con sopra un errore fuori dalla finestrella.
-   Lascia passare i clic ai lati e dove è nascosto. */
-main section#rev-note { position: sticky; bottom: 96px; z-index: 4; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: var(--spazio-2); pointer-events: none; }
-#rev-note > * { pointer-events: auto; }
-#rev-note > .navigatore-nascosto { pointer-events: none; }
-/* Ciò che prende il focus non finisce sotto il navigatore. */
-html { scroll-padding-bottom: 190px; }
-/* In fondo alla pagina la barra non copre le ultime righe. */
-main:has(> #area-consultazione > #rev-note:not([hidden])) { padding-bottom: 96px; }
 /* La finestrella della nota (annota.js) sta sopra la pagina: il suo posto non pesa. */
 #finestrella { display: contents; }

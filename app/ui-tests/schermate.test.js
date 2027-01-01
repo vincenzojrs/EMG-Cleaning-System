@@ -11,7 +11,7 @@ const DETTO = `La nota non è stata eliminata: ${GUASTO}`;
 async function conRimozione() {
   const p = await apri();
   p.guasti.rimuovi_nota = GUASTO;
-  await p.premi('#tabella-voci [data-fuoco="rimuovi 1"]');
+  await p.premi('#tabella-voci [data-chiave="n1"] [data-azione="rimuovi"]');
   return p;
 }
 
@@ -53,7 +53,7 @@ test("rimozione fallita premendo Esporta: l'errore si vede e la finestra non si 
   assert.equal(p.$("esporta").open, false);
 });
 
-for (const [id, tasto] of [["voci-errore", '#tabella-voci [data-fuoco="rimuovi 1"]'], ["colonna-errore", '#colonna-righe [data-chiave="n1"] [data-azione="rimuovi"]']]) {
+for (const [id, tasto] of [["voci-errore", '#tabella-voci [data-chiave="n1"] [data-azione="rimuovi"]'], ["colonna-errore", '#colonna-righe [data-chiave="n1"] [data-azione="rimuovi"]']]) {
   test(`rimozione fallita allo scadere dei 5 secondi: ${id} dice che la nota c'è ancora`, async () => {
     const p = await apri();
     p.guasti.rimuovi_nota = GUASTO;
@@ -65,7 +65,7 @@ for (const [id, tasto] of [["voci-errore", '#tabella-voci [data-fuoco="rimuovi 1
 
 async function conBozza() {
   const p = await apri();
-  await p.premi('#tabella-voci [data-fuoco="modifica 1"]');
+  await p.premi('#tabella-voci [data-chiave="n1"] [data-azione="modifica"]');
   const testo = p.uno("#finestrella textarea");
   testo.value = "Testo riscritto";
   testo.emetti("input");
@@ -76,7 +76,7 @@ const rispondi = async (p, scarta) => {
   await p.premi(`#bozza-conferma ${scarta ? 'button[value="scarta"]' : "button[autofocus]"}`);
 };
 
-for (const [dove, tasto] of [["tabella", '#tabella-voci [data-fuoco="rimuovi 1"]'], ["colonna", '#colonna-righe [data-chiave="n1"] [data-azione="rimuovi"]']]) {
+for (const [dove, tasto] of [["tabella", '#tabella-voci [data-chiave="n1"] [data-azione="rimuovi"]'], ["colonna", '#colonna-righe [data-chiave="n1"] [data-azione="rimuovi"]']]) {
   test(`X sulla nota in modifica (${dove}), Continua a scrivere: nulla si elimina`, async () => {
     const { p, testo } = await conBozza();
     await p.premi(tasto);
@@ -94,7 +94,8 @@ for (const [dove, tasto] of [["tabella", '#tabella-voci [data-fuoco="rimuovi 1"]
     await p.premi(tasto);
     await rispondi(p, true);
     assert.equal(testo.visibile(), false);
-    assert.equal(p.document.activeElement.dataset.fuoco ?? p.document.activeElement.dataset.azione, dove === "colonna" ? "ripristina" : "ripristina 1");
+    assert.equal(fuoco(p), "ripristina n1");
+    assert.equal(p.document.activeElement.closest("#colonna-righe") !== null, dove === "colonna");
     await p.tempo.avanti(5000);
     assert.deepEqual(p.dati.note.map((n) => n.id), [2]);
   });
@@ -102,35 +103,43 @@ for (const [dove, tasto] of [["tabella", '#tabella-voci [data-fuoco="rimuovi 1"]
 
 test("X sulla nota in modifica senza cambiamenti: nessuna domanda", async () => {
   const p = await apri();
-  await p.premi('#tabella-voci [data-fuoco="modifica 1"]');
-  await p.premi('#tabella-voci [data-fuoco="rimuovi 1"]');
+  await p.premi('#tabella-voci [data-chiave="n1"] [data-azione="modifica"]');
+  await p.premi('#tabella-voci [data-chiave="n1"] [data-azione="rimuovi"]');
   assert.equal(p.$("bozza-conferma").open, false);
   assert.equal(p.uno("#finestrella textarea").visibile(), false);
   await p.tempo.avanti(5000);
   assert.deepEqual(p.dati.note.map((n) => n.id), [2]);
 });
 
-const fuoco = (p) => p.document.activeElement.dataset.fuoco ?? p.document.activeElement.id;
-const inTabella = (p, nome) => p.uno(`#tabella-voci [data-fuoco="${nome}"]`);
+/* Il fuoco come "comando voce": "rimuovi n2" è la croce della seconda nota. */
+const fuoco = (p) => {
+  const nodo = p.document.activeElement;
+  const chiave = nodo.closest("[data-chiave]")?.dataset.chiave;
+  return chiave ? `${nodo.dataset.azione ?? "ora"} ${chiave}` : nodo.id;
+};
+const inTabella = (p, nome) => {
+  const [azione, chiave] = nome.split(" ");
+  return p.uno(`#tabella-voci [data-chiave="${chiave}"] [data-azione="${azione}"]`);
+};
 
 test("rimozione dalla tabella: il fuoco va allo stesso comando della riga vicina", async () => {
   const p = await apri();
-  await p.premi(inTabella(p, "rimuovi 1"));
+  await p.premi(inTabella(p, "rimuovi n1"));
   await p.tempo.avanti(5000);
-  assert.equal(fuoco(p), "rimuovi 2");
+  assert.equal(fuoco(p), "rimuovi n2");
 });
 
 test("rimozione dell'ultima riga: il fuoco va alla riga sopra", async () => {
   const p = await apri();
-  await p.premi(inTabella(p, "rimuovi 2"));
+  await p.premi(inTabella(p, "rimuovi n2"));
   await p.tempo.avanti(5000);
-  assert.equal(fuoco(p), "rimuovi 1");
+  assert.equal(fuoco(p), "rimuovi n1");
 });
 
 test("se la riga vicina non ha quel comando, il fuoco va alla sua ora", async () => {
   const p = await apri();
   p.dati.note.pop();
-  await p.premi(inTabella(p, "rimuovi 1"));
+  await p.premi(inTabella(p, "rimuovi n1"));
   await p.tempo.avanti(5000);
   assert.equal(p.document.activeElement.textContent, "01:00:30");
 });
@@ -140,14 +149,14 @@ test("tabella vuota dopo la rimozione: il fuoco va al titolo del box", async () 
   p.dati.note.pop();
   p.dati.segnaposti = [];
   await p.premi('[data-filtro="tuoi"]');
-  await p.premi(inTabella(p, "rimuovi 1"));
+  await p.premi(inTabella(p, "rimuovi n1"));
   await p.tempo.avanti(5000);
   assert.equal(fuoco(p), "titolo-voci");
 });
 
 test("chi nel frattempo è altrove non perde il fuoco", async () => {
   const p = await apri();
-  await p.premi(inTabella(p, "rimuovi 1"));
+  await p.premi(inTabella(p, "rimuovi n1"));
   p.$("cons-torna").focus();
   await p.tempo.avanti(5000);
   assert.equal(fuoco(p), "cons-torna");
@@ -156,14 +165,14 @@ test("chi nel frattempo è altrove non perde il fuoco", async () => {
 test("una risposta in ritardo non rimette in tabella la nota appena rimossa", async () => {
   const p = await apri();
   p.fermi.cancella = null;
-  await p.premi(inTabella(p, "rimuovi 1"));
+  await p.premi(inTabella(p, "rimuovi n1"));
   /* "Elimina" parte prima, ma la sua risposta arriva dopo la scadenza dei 5 secondi. */
-  await p.premi(inTabella(p, "cancella 30000"));
+  await p.premi(inTabella(p, "stato s30000"));
   await p.tempo.avanti(5000);
   p.fermi.cancella();
   await p.calma();
   assert.deepEqual(p.dati.note.map((n) => n.id), [2]);
-  assert.equal(inTabella(p, "modifica 1"), null);
+  assert.equal(inTabella(p, "modifica n1"), null);
 });
 
 // Allo scadere dei 5 secondi, con la schermata cambiata.
@@ -215,7 +224,7 @@ for (const [nome, comando, vai] of [
 
 test("rimozione fallita mentre c'è la domanda: il comando non parte e l'errore resta", async () => {
   const p = await conRimozione();
-  await p.premi('#tabella-voci [data-fuoco="modifica 2"]');
+  await p.premi('#tabella-voci [data-chiave="n2"] [data-azione="modifica"]');
   const testo = p.uno("#finestrella textarea");
   testo.value = "Testo riscritto";
   await p.premi("#chiudi");
@@ -227,21 +236,21 @@ test("rimozione fallita mentre c'è la domanda: il comando non parte e l'errore 
 
 test("allo scadere dei 5 secondi il fuoco si sposta senza far scorrere la pagina", async () => {
   const p = await apri();
-  await p.premi(inTabella(p, "rimuovi 1"));
+  await p.premi(inTabella(p, "rimuovi n1"));
   await p.tempo.avanti(5000);
-  assert.equal(fuoco(p), "rimuovi 2");
+  assert.equal(fuoco(p), "rimuovi n2");
   assert.equal(p.document.activeElement.senzaScorrere, true);
 });
 
 test("la risposta di una rimozione della sessione di prima si scarta", async () => {
   const p = await apri();
   p.fermi.rimuovi_nota = null;
-  await p.premi(inTabella(p, "rimuovi 1"));
+  await p.premi(inTabella(p, "rimuovi n1"));
   await p.tempo.avanti(5000);
   /* Dai comandi a video non ci si arriva, perché aspettano la rimozione: l'evento è quello
      con cui consultazione.js dice che la sessione è cambiata. */
   p.document.dispatchEvent({ type: "sessione" });
   p.fermi.rimuovi_nota();
   await p.calma();
-  assert.equal(inTabella(p, "modifica 2"), null);
+  assert.equal(inTabella(p, "modifica n2"), null);
 });

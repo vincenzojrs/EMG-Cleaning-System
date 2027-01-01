@@ -14,11 +14,11 @@
   let occupato = false;
   let trascinata = null; /* il tratto `[da, a]` scelto sul grafico per la nota aperta */
   let ancora = null; /* il tratto `{da, a}` accanto a cui sta la finestrella */
-  const RIGHE = 500; /* le righe della tabella; Rust manda i primi 500 segnaposti di ogni tipo */
   /* Le voci scritte a mano o dal pulsante dell'apparecchio. */
   const annotata = (v) => v.genere === "nota" || v.genere === "marcatore";
   let tipoColonna = "lunga";
-  let voceScelta = null; /* la chiave della riga scelta nella colonna */
+  let voceScelta = null; /* la chiave della riga scelta, in colonna e in tabella */
+  let msScelta = null; /* il suo istante: il punto fissato lì non sceglie un'altra riga */
   let inColonna = []; /* le voci della colonna, in ordine di ora */
   let disegnata = {}; /* di che cosa è fatta la colonna a video */
   let puntoVisto = null;
@@ -82,12 +82,6 @@
     else if (messaggio) $("nota-errore").scrollIntoView({ block: "nearest" });
   }
 
-  /* Con la finestrella aperta non si inizia un'altra nota: si perderebbe la bozza. */
-  function comandi() {
-    for (const nodo of document.querySelectorAll('[data-fuoco^="modifica "]')) nodo.hidden = finestra.isOpen();
-    annotaAlle();
-  }
-
   /* "Annota", nel navigatore, si accende con un punto fissato, se si può scrivere. */
   vistaGrafico.annotabile = () => Boolean(elenco) && !elenco.guasto && !finestra.isOpen();
 
@@ -146,7 +140,7 @@
     inModifica = null;
     quale = {};
     errore(null);
-    comandi();
+    annotaAlle();
   }
 
   function lascia() {
@@ -170,7 +164,7 @@
       nota: nota?.dettaglio ?? "",
     });
     if (scelti) segna(scelti.tratto);
-    comandi();
+    annotaAlle();
     colloca();
     finestra.focus();
   }
@@ -205,36 +199,6 @@
     return true;
   }
 
-  function riga(v) {
-    /* Il numero N1, N2... cambia rimuovendo: il fuoco si ritrova con la chiave della voce. */
-    const vai = pulsante(v.inizio, `vai ${v.voce} ${v.id ?? v.inizio_ms}`, () => vistaGrafico.vai(v.inizio_ms));
-    vai.setAttribute("aria-label", `Vai alle ${v.inizio} nel grafico: ${v.n}`);
-    const azioni = el("div", undefined, "ap-comandi");
-    if (inAttesa(v)) {
-      const nodo = ripristina(v, () => document.querySelector(`#tabella-voci [data-fuoco="rimuovi ${v.id}"]`)?.focus());
-      nodo.dataset.fuoco = `ripristina ${v.id}`;
-      azioni.append(nodo);
-    } else if (v.id !== null && !elenco.guasto) {
-      const modifica = pulsante("Modifica", `modifica ${v.id}`, () => apriModulo(v));
-      modifica.setAttribute("aria-label", `Modifica ${v.n}`);
-      const via = pulsante("Rimuovi", `rimuovi ${v.id}`, () => rimuovi(v, "voci-errore",
-        () => document.querySelector(`#tabella-voci [data-fuoco="ripristina ${v.id}"]`)?.focus()));
-      via.setAttribute("aria-label", `Rimuovi ${v.n}`);
-      azioni.append(modifica, via);
-    }
-    if (v.tratto && !elenco.attivita_guasto) {
-      const [testo, comando] = v.stato === "Cancellato" ? ["Recupera", "ripristina"] : ["Elimina", "cancella"];
-      const nome = v.stato === "Cancellato" ? `il segnaposto delle ${v.inizio}` : v.n;
-      /* La riga sparisce e i numeri cambiano: il fuoco va al titolo della tabella. */
-      const nodo = pulsante(testo, `${comando} ${v.tratto[0]}`, async () => {
-        if (await segnaposto(comando, v.tratto, "voci-errore")) $("titolo-voci").focus();
-      });
-      nodo.setAttribute("aria-label", `${testo} ${nome}`);
-      azioni.append(nodo);
-    }
-    return [vai, v.fine || "-", v.voce, el("span", v.dettaglio, "testo-nota"), azioni.childElementCount ? azioni : "-"];
-  }
-
   /* "Tutto" lascia fuori gli eliminati, che hanno il loro filtro. */
   function nelFiltro(v, quale) {
     const eliminato = v.stato === "Cancellato";
@@ -250,25 +214,51 @@
     return quale === "tutto" ? lette + elenco.segnaposti : lette;
   }
 
-  /* La tabella si ricrea: se il fuoco era lì torna sullo stesso comando, o sulla riga che ha
-     preso il suo posto (stesso tipo di comando, altrimenti l'ora), o sul titolo del box. */
-  function fuocoInTabella() {
-    const tabellaVoci = $("tabella-voci");
+  /* Rifà le righe di `lista`: il fuoco resta sulla stessa riga e sullo stesso comando; se la riga
+     è sparita va allo stesso comando di quella che ne ha preso il posto, o alla sua ora. */
+  function conFuoco(lista, altrimenti, rifalle) {
     const attivo = document.activeElement;
-    if (!tabellaVoci.contains(attivo)) return null;
-    const righe = () => [...tabellaVoci.querySelectorAll("tr")].filter((tr) => tr.querySelector("td"));
-    const posto = righe().indexOf(attivo.closest("tr"));
-    const nome = attivo.dataset.fuoco;
+    if (!lista.contains(attivo)) return rifalle();
+    const chiave = attivo.closest("[data-chiave]").dataset.chiave;
+    const { azione } = attivo.dataset;
+    const posto = [...lista.children].findIndex((r) => r.dataset.chiave === chiave);
+    rifalle();
+    const righe = [...lista.children];
+    const stessa = righe.find((r) => r.dataset.chiave === chiave);
+    const riga = stessa ?? righe[Math.min(posto, righe.length - 1)];
     /* "Ripristina" sta al posto di "Rimuovi". */
-    const tipo = nome.split(" ")[0].replace("ripristina", "rimuovi");
-    return () => {
-      const dopo = righe();
-      const vicina = dopo[Math.min(posto, dopo.length - 1)];
-      (tabellaVoci.querySelector(`[data-fuoco="${CSS.escape(nome)}"]`)
-        ?? vicina?.querySelector(`[data-fuoco^="${tipo} "]`)
-        ?? vicina?.querySelector('[data-fuoco^="vai "]')
-        ?? $("titolo-voci")).focus({ preventScroll: true });
-    };
+    const azioni = stessa ? { rimuovi: ["rimuovi", "ripristina"], ripristina: ["ripristina", "rimuovi"] }[azione] ?? [azione]
+      : [azione === "ripristina" ? "rimuovi" : azione];
+    const comando = azione && azioni.map((a) => riga?.querySelector(`[data-azione="${a}"]`)).find(Boolean);
+    (comando || riga?.querySelector(".voce-riga") || altrimenti).focus({ preventScroll: true });
+  }
+
+  /* Una voce di Rust come la vede chi la sceglie e la comanda: la stessa forma di quelle della
+     colonna, con la stessa chiave. */
+  function inRiga(v) {
+    if (v.tratto) {
+      return {
+        chiave: `s${v.tratto[0]}`, ms: v.inizio_ms, ora: v.inizio, cancellata: v.stato === "Cancellato",
+        fascia: { da_ms: v.tratto[0], a_ms: v.tratto[1], n: v.n },
+      };
+    }
+    const chiave = v.genere === "nota" ? `n${v.id ?? v.n}` : v.genere === "marcatore" ? `m${v.inizio_ms}` : `d${v.n}`;
+    return { chiave, ms: v.inizio_ms, ora: v.inizio, tipo: v.genere, voce: v };
+  }
+
+  function rigaInTabella(v) {
+    const qui = inRiga(v);
+    return window.avvenimenti.rigaTabella({
+      chiave: qui.chiave, ora: v.inizio, fine: v.fine, nome: v.voce, dettaglio: v.dettaglio,
+      sbarrata: qui.cancellata || inAttesa(v),
+      comandi: tasti(qui, "voci-errore", {
+        riga: () => $("tabella-voci").querySelector(`[data-chiave="${qui.chiave}"]`),
+        cancellabili: !elenco.attivita_guasto,
+        /* Un comando non sceglie la riga. */
+        modifica: () => (finestra.isOpen() ? finestra.focus() : apriModulo(v)),
+      }),
+      scegli: () => scegliVoce(qui, vistaGrafico.vai),
+    });
   }
 
   function mostraVoci(letto = elenco) {
@@ -280,21 +270,29 @@
       const ignote = quale === "tuoi" && elenco?.guasto;
       nodo.textContent = `${nodo.dataset.nome} ${ignote ? "-" : elenco ? totale(quale) : 0}`;
     }
-    const viste = (elenco?.voci ?? []).filter((v) => nelFiltro(v, filtro)).slice(0, RIGHE);
-    const ridai = fuocoInTabella();
-    $("tabella-voci").replaceChildren(
-      ...(viste.length
-        ? [tabella(["Inizio", "Fine", "Voce", "Dettaglio", "Azioni"], viste.map(riga))]
-        : []),
-    );
-    const altre = elenco ? totale(filtro) - viste.length : 0;
-    $("voci-altre").hidden = altre <= 0;
-    $("voci-altre").textContent = altre > 0 ? `La tabella si ferma alle prime ${viste.length} voci: ce ne sono altre ${altre}.` : "";
+    /* Il tipo è il filtro della colonna, e vale solo tra i rilevati. */
+    const tipo = filtro === "rilevati" ? tipoColonna : "tutte";
+    $("voci-tipo").hidden = filtro !== "rilevati";
+    $("voci-tipo").value = tipoColonna;
+    const scelte = (elenco?.voci ?? []).filter((v) => nelFiltro(v, filtro) && (tipo === "tutte" || v.tipo === tipo));
+    const { viste } = window.avvenimenti.taglia(scelte);
+    /* Dei segnaposti Rust manda solo i primi: quanti mancano si conta dai totali. */
+    const quante = !elenco ? 0 : tipo === "tutte" ? totale(filtro) : elenco.istanti.filter(([, t]) => t === tipo).length;
+    const { altre } = window.avvenimenti.taglia(Array(quante));
+    $("voci-altre").hidden = !altre;
+    $("voci-altre").textContent = altre;
     $("voci-nessuna").hidden = !elenco || viste.length > 0;
     const senzaNote = elenco?.guasto && (filtro === "tutto" || filtro === "tuoi");
-    $("voci-nessuna").textContent = senzaNote ? "Le note non si possono leggere." : "Non ci sono voci.";
-    const quante = elenco ? totale("tutto") : 0;
-    $("voci-riassunto").textContent = elenco ? `${quante} ${quante === 1 ? "voce" : "voci"}` : "";
+    /* Un tipo senza voci, con rilevati di altri tipi: si dice come trovarli. */
+    const senzaTipo = tipo !== "tutte" && elenco?.segnaposti > 0;
+    $("voci-nessuna").textContent = senzaNote ? "Le note non si possono leggere."
+      : senzaTipo ? `Nessuna ${tipo} in elenco: scegli un altro tipo.` : "Non ci sono voci.";
+    /* Nei suoi 5 secondi una nota conta già tra gli eliminati, come in colonna; i filtri no:
+       hanno il numero delle righe che mostrano. */
+    const attesa = (elenco?.voci ?? []).filter(inAttesa).length;
+    const eliminati = elenco ? totale("eliminato") + attesa : 0;
+    const via = eliminati ? `, ${eliminati} ${eliminati === 1 ? "eliminato" : "eliminati"}` : "";
+    $("voci-riassunto").textContent = elenco ? `${totale("tutto") - attesa} in elenco${via}` : "";
     /* "12 (3 punte, 5 brevi, 4 lunghe)": il totale in grande, i tipi accanto. */
     const [quanti, tipi] = (elenco?.riepilogo ?? "").split(" (");
     $("notte-segnaposti").textContent = quanti;
@@ -303,9 +301,9 @@
     $("attivita-guasto").hidden = !elenco?.attivita_guasto;
     $("note-guasto").textContent = elenco?.guasto ?? "";
     $("note-guasto").hidden = !elenco?.guasto;
-    comandi();
+    conFuoco($("tabella-voci"), $("titolo-voci"), () => $("tabella-voci").replaceChildren(...viste.map(rigaInTabella)));
+    annotaAlle();
     colonna();
-    if (elenco) ridai?.();
     /* Sul grafico il testo delle note viene da qui. */
     vistaGrafico.ridipingi?.();
   }
@@ -318,8 +316,7 @@
       chiave: `s${f.da_ms}`, ms: f.da_ms, ora: f.inizio, tipo: f.tipo, fascia: f, cancellata,
     });
     const { fasce, cancellate } = grafico.segnaposti;
-    const segnaposti = [...fasce.map(fascia(false)), ...cancellate.map(fascia(true))]
-      .filter((v) => tipoColonna === "tutte" || v.tipo === tipoColonna || v.chiave === voceScelta);
+    const segnaposti = [...fasce.map(fascia(false)), ...cancellate.map(fascia(true))];
     const altre = (elenco?.voci ?? []).filter((v) => (v.genere === "nota"
       ? grafico.note.some((n) => n.n === v.n)
       : v.genere === "marcatore" && grafico.marcatori.includes(v.inizio_ms)))
@@ -332,15 +329,18 @@
   const menu = window.avvenimenti.menu(document.querySelector(".colonna-voci"), {
     filtri: [["tutte", "Tutte"], ["lunga", "Lunghe"], ["breve", "Brevi"], ["punta", "Punte"]],
     classeErrore: "ap-errore",
-    scegli(valore) {
-      tipoColonna = valore;
-      /* Il filtro vale anche per la voce scelta: con il nuovo può non comparire. */
-      voceScelta = null;
-      colonna();
-      /* "<" e ">" seguono lo stesso filtro. */
-      vistaGrafico.naviga?.();
-    },
+    scegli: filtra,
   });
+
+  /* Lo stesso filtro per la colonna e per la tabella. */
+  function filtra(valore) {
+    tipoColonna = valore;
+    /* Il filtro vale anche per la voce scelta: con il nuovo può non comparire. */
+    voceScelta = msScelta = null;
+    mostraVoci();
+    /* "<" e ">" seguono lo stesso filtro. */
+    vistaGrafico.naviga?.();
+  }
 
   const rigaDi = (chiave) => $("colonna-righe").querySelector(`[data-chiave="${chiave}"]`);
 
@@ -354,47 +354,55 @@
       marca();
       return;
     }
+    const spostata = grafico?.da_ms !== disegnata.grafico?.da_ms || grafico?.a_ms !== disegnata.grafico?.a_ms;
     disegnata = { grafico, elenco, tipo: tipoColonna };
     menu.filtro(tipoColonna);
     const righe = $("colonna-righe");
-    /* Le righe si ricreano: il fuoco resta sulla stessa voce e sullo stesso pulsante. */
-    const attivo = righe.contains(document.activeElement) ? document.activeElement : null;
-    const chiave = attivo?.closest("li").dataset.chiave;
-    inColonna = grafico && elenco ? vociInColonna(grafico) : [];
-    righe.replaceChildren(...inColonna.map((v) => window.avvenimenti.riga({
-      chiave: v.chiave, ora: v.ora, tipo: maiuscola(v.tipo), sbarrata: v.cancellata || Boolean(v.voce && inAttesa(v.voce)),
-      comandi: tasti(v), scegli: () => scegliVoce(v),
-    })));
+    const tutte = grafico && elenco ? vociInColonna(grafico) : [];
+    inColonna = tutte.filter((v) => !v.fascia || tipoColonna === "tutte" || v.tipo === tipoColonna || v.chiave === voceScelta);
+    conFuoco(righe, $("colonna-titolo"), () => righe.replaceChildren(...inColonna.map((v) => window.avvenimenti.riga({
+      chiave: v.chiave, ora: v.ora, tipo: maiuscola(v.tipo), testo: v.voce?.genere === "nota" ? v.voce.dettaglio : "",
+      sbarrata: eliminata(v),
+      comandi: tasti(v, "colonna-errore", {
+        riga: () => rigaDi(v.chiave),
+        cancellabili: grafico.segnaposti.cancellabili,
+        modifica: () => scriviNota(v, () => apriModulo(v.voce)),
+      }),
+      scegli: () => scegliVoce(v),
+    }))));
+    const via = tutte.filter(eliminata).length;
+    menu.conta(grafico && elenco ? tutte.length - via : null, via);
     /* I segnaposti che il filtro nasconde vanno in export lo stesso. */
-    const nascosti = grafico && elenco
-      ? grafico.segnaposti.fasce.length - inColonna.filter((v) => v.fascia && !v.cancellata).length
-      : 0;
+    const nascosti = tutte.filter((v) => !eliminata(v) && !inColonna.includes(v)).length;
     menu.altre(nascosti);
-    menu.conta(grafico && elenco ? inColonna.length : null);
     const vuota = !grafico || !elenco
       ? "In caricamento"
       : [inColonna.length ? "" : "Nessuna voce in questo tratto.", elenco.guasto ? "Le note non si possono leggere." : ""].join(" ").trim();
     $("colonna-vuota").textContent = vuota;
     $("colonna-vuota").hidden = !vuota;
     marca();
-    if (!attivo) return;
-    const riga = rigaDi(chiave);
-    const stesso = (attivo.dataset.azione && riga?.querySelector(`[data-azione="${attivo.dataset.azione}"]`))
-      || riga?.querySelector(".voce-riga");
-    (stesso ?? $("colonna-titolo")).focus({ preventScroll: true });
+    /* La vista è cambiata, anche per una riga scelta in tabella: la scelta torna a vedersi. */
+    if (spostata && voceScelta !== null) scorri(voceScelta);
   }
+
+  /* Scorre il solo elenco della colonna: `scrollIntoView` farebbe saltare anche la pagina. */
+  function scorri(chiave) {
+    const riga = rigaDi(chiave);
+    if (!riga) return;
+    const elenco = $("colonna-righe");
+    const vista = elenco.getBoundingClientRect();
+    const { top, bottom } = riga.getBoundingClientRect();
+    if (top < vista.top) elenco.scrollTop -= vista.top - top;
+    else if (bottom > vista.bottom) elenco.scrollTop += bottom - vista.bottom;
+  }
+
+  /* Eliminata, o in attesa di esserlo. */
+  const eliminata = (v) => v.cancellata || Boolean(v.voce && inAttesa(v.voce));
 
   /* La voce scelta, con i suoi pulsanti, tiene il posto nel giro del Tab. */
   function marca() {
-    const righe = $("colonna-righe");
-    const riga = voceScelta === null ? null : rigaDi(voceScelta);
-    const nelGiro = riga ?? righe.firstElementChild;
-    for (const li of righe.children) {
-      for (const nodo of li.querySelectorAll("button")) nodo.tabIndex = li === nelGiro ? 0 : -1;
-      const scegli = li.querySelector(".voce-riga");
-      if (li === riga) scegli.setAttribute("aria-current", "true");
-      else scegli.removeAttribute("aria-current");
-    }
+    window.avvenimenti.giro($("colonna-righe"), voceScelta);
+    window.avvenimenti.giro($("tabella-voci"), voceScelta);
   }
 
   /* La nota si apre accanto al punto, fissato sulla voce. */
@@ -405,42 +413,39 @@
   }
 
   /* I rilevati hanno solo la croce, che li elimina: si recuperano dalla riga barrata. Le note
-     hanno la matita e la croce, che ha 5 secondi per ripensarci. I marcatori non hanno pulsanti. */
-  function tasti(v) {
+     hanno la matita e la croce, che ha 5 secondi per ripensarci. I marcatori non hanno pulsanti.
+     `dove`: l'errore accanto a colonna o tabella. */
+  function tasti(v, dove, { riga, cancellabili, modifica }) {
     if (v.fascia) {
-      const { cancellabili } = vistaGrafico.disegnato().segnaposti;
       const nome = v.cancellata ? `il segnaposto delle ${v.ora}` : v.fascia.n;
-      /* Il secondo clic di un doppio clic non disfa il primo. */
-      const cambia = (comando) => (evento) => evento.detail > 1
-        || segnaposto(comando, [v.fascia.da_ms, v.fascia.a_ms], "colonna-errore");
-      if (v.cancellata) {
-        if (!cancellabili) return [];
-        return [window.avvenimenti.tasto("recupera", "stato", `Recupera ${nome}`, cambia("ripristina"))];
-      }
-      return cancellabili ? [window.avvenimenti.tasto("elimina", "stato", `Elimina ${nome}`, cambia("cancella"))] : [];
+      const cambia = (comando) => () => segnaposto(comando, [v.fascia.da_ms, v.fascia.a_ms], dove);
+      if (!cancellabili) return [];
+      if (v.cancellata) return [window.avvenimenti.tasto("recupera", "stato", `Recupera ${nome}`, cambia("ripristina"))];
+      return [window.avvenimenti.tasto("elimina", "stato", `Elimina ${nome}`, cambia("cancella"))];
     }
     if (v.tipo !== "nota" || v.voce.id === null || elenco.guasto) return [];
     const { n } = v.voce;
-    const riga = () => rigaDi(v.chiave);
     if (inAttesa(v.voce)) return [ripristina(v.voce, () => riga()?.querySelector(".voce-riga").focus())];
     return [
-      window.avvenimenti.tasto("modifica", "modifica", `Modifica ${n}`, () => scriviNota(v, () => apriModulo(v.voce))),
-      window.avvenimenti.tasto("elimina", "rimuovi", `Rimuovi ${n}`, (evento) => {
-        if (evento.detail > 1) return;
-        rimuovi(v.voce, "colonna-errore", () => riga()?.querySelector('[data-azione="ripristina"]')?.focus());
+      window.avvenimenti.tasto("modifica", "modifica", `Modifica ${n}`, modifica),
+      window.avvenimenti.tasto("elimina", "rimuovi", `Rimuovi ${n}`, () => {
+        rimuovi(v.voce, dove, () => riga()?.querySelector('[data-azione="ripristina"]')?.focus());
       }),
     ];
   }
 
-  /* Fissa il punto sulla voce, senza cambiare la vista: l'elenco non cambia mentre lo si scorre.
-     Di una voce iniziata prima del tratto visibile il punto va al bordo. */
-  function scegliVoce(v) {
+  /* Fissa il punto sulla voce. Dalla colonna la vista non cambia, l'elenco non si muove mentre lo
+     si scorre: di una voce iniziata prima del tratto visibile il punto va al bordo. Dalla tabella,
+     con `vistaGrafico.vai`, la vista scorre fin lì se la voce non si vede. */
+  function scegliVoce(v, vai = vistaGrafico.fissa) {
     voceScelta = v.chiave;
+    msScelta = v.ms;
     scegliendo = true;
-    vistaGrafico.fissa(v.ms);
+    vai(v.ms);
     scegliendo = false;
-    marca();
-    rigaDi(v.chiave)?.scrollIntoView({ block: "nearest" });
+    /* Anche una riga che il filtro per tipo nasconde entra in colonna. */
+    colonna();
+    scorri(v.chiave);
   }
 
   /* Il punto fissato sul grafico sceglie la riga del suo segnaposto. */
@@ -455,7 +460,8 @@
       return;
     }
     puntoVisto = punto;
-    if (scegliendo) return;
+    if (scegliendo || (punto !== null && punto === msScelta)) return;
+    msScelta = null;
     const voce = elenco?.voci.find((v) => annotata(v) && v.inizio_ms === punto);
     const fascia = punto === null
       ? null
@@ -463,20 +469,15 @@
     if (voce) voceScelta = voce.genere === "nota" ? `n${voce.id}` : `m${voce.inizio_ms}`;
     else voceScelta = fascia ? `s${fascia.da_ms}` : null;
     colonna();
-    if (voceScelta !== null) rigaDi(voceScelta)?.scrollIntoView({ block: "nearest" });
+    if (voceScelta !== null) scorri(voceScelta);
   };
   vistaGrafico.disegnata = colonna;
 
-  $("colonna-righe").addEventListener("keydown", (evento) => {
-    const verso = { ArrowUp: -1, ArrowDown: 1 }[evento.key];
-    if (!verso || evento.altKey || evento.ctrlKey || evento.metaKey) return;
-    evento.preventDefault();
-    const qui = inColonna.findIndex((v) => v.chiave === evento.target.closest("li")?.dataset.chiave);
-    const prossima = inColonna[voceScelta === null ? qui : qui + verso];
-    if (!prossima) return;
-    scegliVoce(prossima);
-    rigaDi(prossima.chiave).querySelector(".voce-riga").focus();
+  window.avvenimenti.frecce($("colonna-righe"), (chiave) => scegliVoce(inColonna.find((v) => v.chiave === chiave)));
+  window.avvenimenti.frecce($("tabella-voci"), (chiave) => {
+    scegliVoce(inRiga(elenco.voci.find((v) => inRiga(v).chiave === chiave)), vistaGrafico.vai);
   });
+  $("voci-tipo").addEventListener("change", () => filtra($("voci-tipo").value));
 
   for (const nodo of document.querySelectorAll("[data-filtro]")) {
     nodo.dataset.nome = nodo.textContent;
@@ -490,7 +491,7 @@
     for (const [id, testo] of [
       ["notte-difetti", dati?.difetti],
       ["notte-non-usabile", dati?.non_usabile],
-      ["notte-inizio", dati?.inizio],
+      ["notte-inizio", dati?.inizio.slice(0, 5)],
       ["notte-origine", dati?.origine],
       ["notte-fuso", dati?.fuso],
       ["notte-originali", dati?.originali.join(", ")],
@@ -643,9 +644,10 @@
     if ($("bozza-conferma").open) $("bozza-conferma").close();
     filtro = "tutto";
     tipoColonna = "lunga";
-    voceScelta = puntoVisto = null;
+    voceScelta = msScelta = puntoVisto = null;
     erroreSegnaposto(null, "voci-errore");
-    for (const nodo of document.querySelectorAll("details")) nodo.open = false;
+    /* Non "Dettagli", che segue la larghezza della finestra. */
+    for (const nodo of document.querySelectorAll(".ap-richiudibile, .avv-come")) nodo.open = false;
     mostraDati(null);
     mostraVoci(null);
     chiudiModulo();

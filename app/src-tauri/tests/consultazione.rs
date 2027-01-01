@@ -135,7 +135,7 @@ fn l_elenco_mette_la_piu_recente_in_alto() {
         [
             (
                 a_mano.as_str(),
-                "Notte tra 16 e 17 gennaio 2026",
+                "Notte tra il 16 e il 17 gennaio 2026",
                 "18:59:30",
                 "1 min",
                 true,
@@ -144,7 +144,7 @@ fn l_elenco_mette_la_piu_recente_in_alto() {
             ),
             (
                 vecchia.as_str(),
-                "Notte tra 15 e 16 gennaio 2026",
+                "Notte tra il 15 e il 16 gennaio 2026",
                 "18:59:30",
                 "1 min",
                 false,
@@ -193,7 +193,7 @@ fn aprendo_la_notte_si_leggono_soltanto_gli_originali() {
     let a = c.aperta().unwrap();
     assert_eq!(
         (a.titolo.as_str(), a.inizio.as_str(), a.durata.as_str()),
-        ("Notte tra 15 e 16 gennaio 2026", "18:59", "43 min")
+        ("Notte tra il 15 e il 16 gennaio 2026", "18:59", "43 min")
     );
     assert_eq!(c.elenco(Some(&sessioni)).sessioni[0].durata, "43 min");
     // Un'apertura fallita lascia quella di prima.
