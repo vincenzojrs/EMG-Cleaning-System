@@ -105,7 +105,7 @@ Sul grafico: il segnale, il riposo (tratteggiato) e la soglia (riposo più 5 mV)
 
 Il menu di destra ha in cima "Riepilogo segnaposti", quanti avvenimenti di ogni famiglia sono nel tratto visibile, e sotto "Nel tratto visibile": i segnaposti (senza il limite di 500 della tabella), anche gli eliminati, le note e i marcatori. Il filtro Tutte, Lunghe, Brevi, Punte vale per i soli segnaposti e parte da "Lunghe"; sotto si legge quanti altri segnaposti del tratto, fuori dal filtro, andranno comunque in export. Ogni riga ha ora e nome. Un segnaposto ha la croce che lo elimina: la riga resta barrata e la freccia circolare lo recupera. Una nota ha la matita e la croce; i marcatori non hanno pulsanti. Un clic su una riga e le frecce su e giù spostano solo il punto, così l'elenco non cambia mentre lo si scorre. Fissare il punto su un segnaposto ne sceglie la riga.
 
-La tabella è in ordine di ora (alla stessa ora segnaposti, note, marcatori, difetti), con i filtri Tutto, Rilevati, Tuoi, Sospetto, Assente ed Eliminati ("Tutto" lascia fuori gli eliminati). Colonne: Inizio, Fine, Voce, Dettaglio (per un segnaposto "lunga, +38 mV, forza 60") e Azioni: "Modifica" e "Rimuovi" per le note, "Elimina" o "Recupera" per i segnaposti. Mostra al massimo 500 righe e dice quante altre voci ci sono. Il clic sull'ora porta lì il punto senza cambiare la durata. Sotto 1000 px, senza menu, un segnaposto si elimina da qui.
+La tabella è in ordine di ora (alla stessa ora segnaposti, note, marcatori, difetti), con i filtri Tutto, Rilevati, Tuoi, Sospetto, Assente ed Eliminati ("Tutto" lascia fuori gli eliminati). Colonne: Inizio, Fine, Voce, Dettaglio (per un segnaposto "2,3 s, +38 mV, forza 60") e Azioni: "Modifica" e "Rimuovi" per le note, "Elimina" o "Recupera" per i segnaposti. Mostra al massimo 500 righe e dice quante altre voci ci sono. Il clic sull'ora porta lì il punto senza cambiare la durata. Sotto 1000 px, senza menu, un segnaposto si elimina da qui.
 
 ## Segnaposti
 
@@ -224,7 +224,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Per passare una nota dalla prima alla seconda volta della stessa ora va rimossa e ricreata. Di un'ora esistita più di due volte (oltre 48 h) si scelgono solo le prime due.
 - Trascinando gli orari di una nota dentro un'ora esistita due volte, l'app chiede quale al salvataggio.
 - I gesti, il menu di destra, la finestra "Esporta" e il box "Shift temporale" non hanno test automatici del comportamento; di tabella e rimozioni si provano solo i casi di `ui-tests/schermate.test.js`, in un DOM finto.
-- Tra 900 e 999 px, senza colonna, un segnaposto si elimina solo dalla tabella, che si ferma a 500 righe per tipo.
+- Tra 900 e 999 px, senza colonna, un segnaposto si elimina solo dalla tabella, che si ferma a 500 righe in tutto per filtro.
 - Le note vanno su una sessione per volta e, passati i 5 secondi, una rimozione non si annulla.
 - Con gli elettrodi staccati per tutta la vista la scala è quella del distacco (circa 2750 mV).
 - Le soglie dei difetti non sono state provate su strette massime vere.
