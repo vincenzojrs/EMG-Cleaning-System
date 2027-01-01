@@ -473,7 +473,7 @@ fn the_sensor_is_renamed_next_to_the_chart_title() {
     for part in [
         "id=\"titolo-segnale\">Segnale (mV, 100 Hz)</h2>",
         "id=\"sensore-rinomina\" aria-label=\"Rinomina il sensore\"",
-        ">\u{270E}\u{FE0E}</button>",
+        "<span class=\"avv-icona avv-icona--modifica\" aria-hidden=\"true\"></span></button>",
         "id=\"sensore-modulo\"",
         "list=\"sensori-usati\"",
         "<span class=\"unita\">(mV, 100 Hz)</span>",
@@ -660,4 +660,19 @@ fn removals_are_flushed_before_the_session_changes_or_is_exported() {
     assert_eq!(note.matches("invoke(\"rimuovi_nota\"").count(), 1);
     assert!(note.contains("attese.avvia(chiaveDi(id)"));
     assert!(note.contains("attese.ripristina(chiaveDi(inModifica))"));
+}
+
+/// I pulsanti con un solo simbolo lo disegnano: un carattere non sta al centro.
+#[test]
+fn single_symbol_buttons_are_drawn_not_typed() {
+    let page = read("index.html");
+    for symbol in ['\u{270E}', '\u{2713}', '\u{2715}'] {
+        assert!(!page.contains(symbol), "{symbol}");
+    }
+    for icon in ["modifica", "spunta", "elimina"] {
+        assert!(
+            page.contains(&format!("avv-icona avv-icona--{icon}")),
+            "{icon}"
+        );
+    }
 }

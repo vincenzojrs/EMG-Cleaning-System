@@ -191,13 +191,13 @@
             <div class="segnale-testa">
               <div class="titolo-segnale" id="titolo-segnale-riga">
                 <h2 class="ap-sezione" id="titolo-segnale">Segnale (mV, 100 Hz)</h2>
-                <button type="button" class="ap-btn matita" id="sensore-rinomina" aria-label="Rinomina il sensore" title="Rinomina il sensore" hidden>✎︎</button>
+                <button type="button" class="ap-btn matita" id="sensore-rinomina" aria-label="Rinomina il sensore" title="Rinomina il sensore" hidden><span class="avv-icona avv-icona--modifica" aria-hidden="true"></span></button>
               </div>
               <form id="sensore-modulo" novalidate hidden>
                 <input type="text" id="sensore" maxlength="60" list="sensori-usati" autocomplete="off" aria-label="Nome del sensore" title="Invio salva, Esc annulla - Nome originale: Segnale">
                 <span class="unita">(mV, 100 Hz)</span>
-                <button type="submit" class="ap-btn sensore-salva" aria-label="Salva il nome del sensore" title="Salva">✓︎</button>
-                <button type="button" class="ap-btn sensore-tasto" id="sensore-annulla" aria-label="Annulla la rinomina" title="Annulla">✕︎</button>
+                <button type="submit" class="ap-btn sensore-salva" aria-label="Salva il nome del sensore" title="Salva"><span class="avv-icona avv-icona--spunta" aria-hidden="true"></span></button>
+                <button type="button" class="ap-btn sensore-tasto" id="sensore-annulla" aria-label="Annulla la rinomina" title="Annulla"><span class="avv-icona avv-icona--elimina" aria-hidden="true"></span></button>
                 <datalist id="sensori-usati"></datalist>
               </form>
               <div class="media-comandi" role="group" aria-label="Media mobile">
