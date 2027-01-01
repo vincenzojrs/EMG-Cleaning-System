@@ -294,7 +294,6 @@
     const eliminati = elenco ? totale("eliminato") + attesa : 0;
     const via = eliminati ? `, ${eliminati} ${eliminati === 1 ? "eliminato" : "eliminati"}` : "";
     $("voci-riassunto").textContent = elenco ? `${totale("tutto") - attesa} in elenco${via}` : "";
-    /* "12 (3 punte, 5 brevi, 4 lunghe)": il totale in grande, i tipi accanto. */
     /* Tutti quelli in elenco, e quanti li ha trovati l'app. Con le note illeggibili non si sa. */
     $("notte-avvenimenti").textContent = !elenco ? "" : elenco.guasto ? "-" : String(totale("tutto") - attesa);
     $("notte-rilevati").textContent = elenco ? `${elenco.segnaposti} ${elenco.segnaposti === 1 ? "rilevato" : "rilevati"}` : "";
