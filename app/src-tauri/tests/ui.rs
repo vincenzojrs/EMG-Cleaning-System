@@ -641,9 +641,8 @@ fn the_night_events_use_the_shared_component() {
 fn removals_are_flushed_before_the_session_changes_or_is_exported() {
     assert!(!read("index.html").contains("nota-conferma"));
     let chiama = read("importazione.js");
-    let flush = chiama
-        .find("await window.avvenimenti.attese.subito()")
-        .unwrap();
+    assert!(chiama.contains("await window.avvenimenti.attese.subito()"));
+    let flush = chiama.find("errore = await rimozioniInAttesa();").unwrap();
     assert!(
         flush
             < chiama
@@ -652,12 +651,11 @@ fn removals_are_flushed_before_the_session_changes_or_is_exported() {
     );
     let export = read("esportazione.js");
     let open = export.split("$(\"esporta-apri\")").nth(1).unwrap();
-    let flush = open
-        .find("await window.avvenimenti.attese.subito()")
-        .unwrap();
+    let flush = open.find("await rimozioniInAttesa();").unwrap();
     assert!(flush < open.find("leggi(\"finestra_esporta\")").unwrap());
     let note = read("revisione.js");
-    assert_eq!(note.matches("invoke(\"rimuovi_nota\"").count(), 1);
+    assert_eq!(note.matches("\"rimuovi_nota\"").count(), 1);
+    assert!(note.contains("inFila(\"rimuovi_nota\""));
     assert!(note.contains("attese.avvia(chiaveDi(id)"));
     assert!(note.contains("attese.ripristina(chiaveDi(inModifica))"));
 }
