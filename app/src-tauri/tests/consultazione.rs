@@ -1792,7 +1792,7 @@ fn un_campo_attivita_illeggibile_si_avvisa_e_non_si_sovrascrive() {
         .unwrap()
         .attivita_guasto
         .unwrap()
-        .contains("attivita"));
+        .contains("avvenimenti eliminati"));
     // Sul grafico non si offre di cancellare.
     assert!(!c.grafico(None, 100).unwrap().segnaposti.cancellabili);
     // Si guarda lo stesso, ma non si cancella.

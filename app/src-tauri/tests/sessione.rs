@@ -522,7 +522,7 @@ fn attivita_illeggibili_non_fermano_l_apertura_e_non_si_sovrascrivono() {
         let letta = apri(&sessioni, &nome).unwrap();
         assert!(letta.attivita.is_err(), "{rotta}");
         let errore = scrivi_attivita(&dir, &letta.testo, &TRATTI).unwrap_err();
-        assert!(errore.contains("attivita"), "{errore}");
+        assert!(errore.contains("avvenimenti eliminati"), "{errore}");
         assert_eq!(fs::read_to_string(&file).unwrap(), json.to_string());
     }
 }

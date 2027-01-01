@@ -454,7 +454,7 @@ fn il_carattere_di_sostituzione_diventa_un_punto_di_domanda() {
 fn note_o_attivita_illeggibili_bloccano_solo_gli_eventi() {
     for (file, parola) in [
         ("annotations.csv", "annotations.csv"),
-        ("sessione.json", "attivita"),
+        ("sessione.json", "avvenimenti eliminati"),
     ] {
         let (mut c, dir) = aperta(
             &format!("esp_guasto_{file}"),
@@ -590,7 +590,10 @@ fn uno_scarto_illeggibile_non_si_sovrascrive_e_blocca_l_esportazione() {
         fs::write(dir.join("sessione.json"), &rotto).unwrap();
         riapri(&mut c, &dir);
         let guasto = c.scarto().unwrap().guasto.unwrap();
-        assert!(guasto.contains("scarto_pap_ns"), "{guasto}");
+        assert_eq!(
+            guasto,
+            "Lo Shift temporale salvato in sessione.json non si legge: non lo sovrascrivo e non posso esportare."
+        );
         assert_eq!(c.salva_scarto(60).unwrap_err(), guasto);
         assert_eq!(c.pacchetto(SOLO).unwrap_err(), guasto);
         assert_eq!(
@@ -637,7 +640,7 @@ fn la_finestra_ha_conteggi_nome_e_avvisi() {
     rovina(&dir, "sessione.json");
     riapri(&mut c, &dir);
     let f = c.finestra_esporta(&dove).unwrap();
-    assert!(f.senza_eventi.unwrap().contains("attivita"));
+    assert!(f.senza_eventi.unwrap().contains("avvenimenti eliminati"));
 }
 
 #[test]
