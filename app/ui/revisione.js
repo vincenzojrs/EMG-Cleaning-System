@@ -192,7 +192,8 @@
   }
 
   function riga(v) {
-    const vai = pulsante(v.inizio, `vai ${v.n}`, () => vistaGrafico.vai(v.inizio_ms));
+    /* Il numero N1, N2... cambia rimuovendo: il fuoco si ritrova con la chiave della voce. */
+    const vai = pulsante(v.inizio, `vai ${v.voce} ${v.id ?? v.inizio_ms}`, () => vistaGrafico.vai(v.inizio_ms));
     vai.setAttribute("aria-label", `Vai alle ${v.inizio} nel grafico: ${v.n}`);
     const azioni = el("div", undefined, "ap-comandi");
     if (inAttesa(v)) {
@@ -235,6 +236,27 @@
     return quale === "tutto" ? lette + elenco.segnaposti : lette;
   }
 
+  /* La tabella si ricrea: se il fuoco era lì torna sullo stesso comando, o sulla riga che ha
+     preso il suo posto (stesso tipo di comando, altrimenti l'ora), o sul titolo del box. */
+  function fuocoInTabella() {
+    const tabellaVoci = $("tabella-voci");
+    const attivo = document.activeElement;
+    if (!tabellaVoci.contains(attivo)) return null;
+    const righe = () => [...tabellaVoci.querySelectorAll("tr")].filter((tr) => tr.querySelector("td"));
+    const posto = righe().indexOf(attivo.closest("tr"));
+    const nome = attivo.dataset.fuoco;
+    /* "Ripristina" sta al posto di "Rimuovi". */
+    const tipo = nome.split(" ")[0].replace("ripristina", "rimuovi");
+    return () => {
+      const dopo = righe();
+      const vicina = dopo[Math.min(posto, dopo.length - 1)];
+      (tabellaVoci.querySelector(`[data-fuoco="${CSS.escape(nome)}"]`)
+        ?? vicina?.querySelector(`[data-fuoco^="${tipo} "]`)
+        ?? vicina?.querySelector('[data-fuoco^="vai "]')
+        ?? $("titolo-voci")).focus();
+    };
+  }
+
   function mostraVoci(letto = elenco) {
     elenco = letto;
     for (const nodo of document.querySelectorAll("[data-filtro]")) {
@@ -245,6 +267,7 @@
       nodo.textContent = `${nodo.dataset.nome} ${ignote ? "-" : elenco ? totale(quale) : 0}`;
     }
     const viste = (elenco?.voci ?? []).filter((v) => nelFiltro(v, filtro)).slice(0, RIGHE);
+    const ridai = fuocoInTabella();
     $("tabella-voci").replaceChildren(
       ...(viste.length
         ? [tabella(["Inizio", "Fine", "Voce", "Dettaglio", "Azioni"], viste.map(riga))]
@@ -268,6 +291,7 @@
     $("note-guasto").hidden = !elenco?.guasto;
     comandi();
     colonna();
+    if (elenco) ridai?.();
     /* Sul grafico il testo delle note viene da qui. */
     vistaGrafico.ridipingi?.();
   }
@@ -561,10 +585,8 @@
 
   /* Le righe si rifanno quando un'attesa nasce o finisce; il fuoco non si perde. */
   attese.ascolta(() => {
-    const fuoco = $("tabella-voci").contains(document.activeElement) ? document.activeElement.dataset.fuoco : null;
     disegnata = {};
     mostraVoci();
-    if (fuoco) (document.querySelector(`#tabella-voci [data-fuoco="${CSS.escape(fuoco)}"]`) ?? $("titolo-voci")).focus();
   });
 
   $("bozza-conferma").addEventListener("close", () => {

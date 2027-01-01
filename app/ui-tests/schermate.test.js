@@ -90,3 +90,46 @@ test("X sulla nota in modifica senza cambiamenti: nessuna domanda", async () => 
   await p.tempo.avanti(5000);
   assert.deepEqual(p.dati.note.map((n) => n.id), [2]);
 });
+
+const fuoco = (p) => p.document.activeElement.dataset.fuoco ?? p.document.activeElement.id;
+const inTabella = (p, nome) => p.uno(`#tabella-voci [data-fuoco="${nome}"]`);
+
+test("rimozione dalla tabella: il fuoco va allo stesso comando della riga vicina", async () => {
+  const p = await apri();
+  await p.premi(inTabella(p, "rimuovi 1"));
+  await p.tempo.avanti(5000);
+  assert.equal(fuoco(p), "rimuovi 2");
+});
+
+test("rimozione dell'ultima riga: il fuoco va alla riga sopra", async () => {
+  const p = await apri();
+  await p.premi(inTabella(p, "rimuovi 2"));
+  await p.tempo.avanti(5000);
+  assert.equal(fuoco(p), "rimuovi 1");
+});
+
+test("se la riga vicina non ha quel comando, il fuoco va alla sua ora", async () => {
+  const p = await apri();
+  p.dati.note.pop();
+  await p.premi(inTabella(p, "rimuovi 1"));
+  await p.tempo.avanti(5000);
+  assert.equal(p.document.activeElement.textContent, "01:00:30");
+});
+
+test("tabella vuota dopo la rimozione: il fuoco va al titolo del box", async () => {
+  const p = await apri();
+  p.dati.note.pop();
+  p.dati.segnaposti = [];
+  await p.premi('[data-filtro="tuoi"]');
+  await p.premi(inTabella(p, "rimuovi 1"));
+  await p.tempo.avanti(5000);
+  assert.equal(fuoco(p), "titolo-voci");
+});
+
+test("chi nel frattempo è altrove non perde il fuoco", async () => {
+  const p = await apri();
+  await p.premi(inTabella(p, "rimuovi 1"));
+  p.$("cons-torna").focus();
+  await p.tempo.avanti(5000);
+  assert.equal(fuoco(p), "cons-torna");
+});
