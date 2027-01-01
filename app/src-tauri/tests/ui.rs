@@ -329,7 +329,7 @@ fn summary_texts_and_the_shift_box_are_like_polarpap() {
     let style = read("style.css");
     for part in [
         ".box dt { font-size: 13px;",
-        ".box small { display: block; line-height: 18px; font-size: 13px;",
+        ".box small { font-size: 13px;",
         ".dati dt { font-size: 13px;",
         ".testata-notte .dati, #colonna-conta { font-size: 13px; }",
         ".richiudibile .riassunto { margin-left: auto; font-size: 13px;",
@@ -567,4 +567,14 @@ fn the_chart_has_the_shared_layout() {
         assert!(!script.contains(part), "{part}");
     }
     assert!(!script.contains("i triangoli"));
+}
+
+/// Annota è il primo comando del navigatore e il più grande.
+#[test]
+fn annotate_is_the_first_and_biggest_navigator_button() {
+    let css = read("navigatore.css");
+    for part in ["font-size: 15px;", "min-width: 120px;", "min-height: 40px;"] {
+        let rule = css.split(".navigatore .navigatore-annota {").nth(1).unwrap();
+        assert!(rule.split('}').next().unwrap().contains(part), "{part}");
+    }
 }

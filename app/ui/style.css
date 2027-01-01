@@ -115,7 +115,7 @@ main p.media-legenda { display: flex; gap: var(--spazio-5); }
 .box { padding: var(--spazio-4) var(--spazio-5); background: var(--superficie); border: 1px solid var(--bordo-scheda); border-radius: var(--raggio-scheda); box-shadow: var(--ombra-scheda); }
 .box dt { font-size: 13px; color: var(--testo-secondario); }
 .box dd { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.box small { display: block; line-height: 18px; font-size: 13px; font-weight: 400; color: var(--testo-secondario); }
+.box small { font-size: 13px; font-weight: 400; color: var(--testo-secondario); }
 .grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spazio-4); width: 100%; }
 /* La colonna c'è da 1000 px in su: sotto c'è la tabella. */
 main section.colonna-voci { display: none; }
