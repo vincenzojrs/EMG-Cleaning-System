@@ -144,6 +144,7 @@ const vistaGrafico = {};
     $("cons-punto").textContent = "";
     disegnaSopra();
     $("cons-buchi").hidden = true;
+    $("notte-senza").textContent = "";
     $("senza-riposo").hidden = true;
     document.dispatchEvent(new CustomEvent("sessione"));
   }
@@ -222,7 +223,13 @@ const vistaGrafico = {};
       if (finestra === chiesta.finestra) finestra = disegnata;
       mostrata = disegnata;
       /* Il segnale in piccolo è quello della notte intera, senza richieste in più. */
-      if (chiesta.finestra === null) miniatura = inPiccolo(nuovo);
+      if (chiesta.finestra === null) {
+        miniatura = inPiccolo(nuovo);
+        /* L'avviso sotto il grafico conta solo i tratti in vista, e in apertura può stare sotto
+           il navigatore: il riquadro in testata dice quelli di tutta la notte. */
+        const senza = nuovo.interruzioni.length;
+        $("notte-senza").textContent = senza ? `${senza} ${senza === 1 ? "tratto" : "tratti"} senza campioni` : "";
+      }
       if (erroreZoom) mostraErroreZoom(null);
       disegnaGrafico();
     }
@@ -696,7 +703,9 @@ const vistaGrafico = {};
     istante: timeAt,
     largo,
     /* Con la nota aperta il clic, Invio e il tratto sono suoi. */
-    perLaNota: (da, a, disegnato) => Boolean(vistaGrafico.trascinato?.(da, a, disegnato.a_ms)),
+    /* Il mouse non va oltre il grafico a video. Invio prende l'istante dalla vista chiesta, che
+       può essere già più avanti: lì il limite è il suo. */
+    perLaNota: (da, a, disegnato) => Boolean(vistaGrafico.trascinato?.(da, a, da >= disegnato.a_ms ? finestra[1] : disegnato.a_ms)),
     /* Un clic accanto a una fascia sottile la prende: il punto va al suo istante più vicino. */
     clic: (ms, evento) => {
       const f = evento ? segnetto(evento) : null;

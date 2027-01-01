@@ -82,7 +82,7 @@ Gesti e tasti del grafico sono quelli di PolarPAP e Sleep Guardian.
 
 - Il valore è quello del campione più vicino all'ora del cursore, non della riga disegnata: nelle viste sopra i 30 secondi una colonna riunisce più campioni. In un buco è "non disponibile"; nei difetti e senza riposo mancano i mV sopra il riposo.
 - Fino a 30 secondi nessun campione si unisce a un altro.
-- Un clic su una riga, in colonna o in tabella, fissa lì il punto e non cambia la durata. Dalla tabella, se la voce non si vede, la vista scorre fin lì; la pagina resta dov'è. Di una voce iniziata prima del tratto visibile la colonna porta il punto al bordo.
+- Un clic su una riga, in colonna o in tabella, fissa lì il punto e non cambia la durata. Dalla tabella, se la voce non si vede, la vista scorre fin lì; la pagina resta dov'è, e in colonna scorre solo l'elenco fino alla riga scelta. Di una voce iniziata prima del tratto visibile la colonna porta il punto al bordo.
 - Se il grafico non si ricarica resta la vista di prima e compare l'errore. Cambiando sessione si azzerano vista e punto.
 - Una notte più corta di 10 secondi si vede solo intera.
 
@@ -92,7 +92,7 @@ La disposizione è quella comune con PolarPAP. Dall'alto:
 
 1. La testata della notte: "Elenco", il titolo ("Notte tra il 15 e il 16 gennaio 2026" se è iniziata dalle 18:00 alle 04:59, altrimenti il giorno), "Mostra nella cartella", "Esporta" e, in piccolo, numero dei difetti, ora di inizio e sua origine, fuso, file originali e cartella (sotto 1000 px chiusi in "Dettagli"). Se le note non si leggono, lo dice lì.
 2. Avvisi, solo se c'è un problema (nessun riposo, segnaposti eliminati non leggibili).
-3. Tre box: Durata, Segnaposti (in tutto e per tipo) e Segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra).
+3. Tre box: Durata, Segnaposti (in tutto e per tipo) e Segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra). Sotto il totale, quanti tratti senza campioni ci sono in tutta la notte.
 4. "Shift temporale", chiuso all'apertura, con il valore e la freccia a destra. Da aperto, gli orari di inizio e fine "Originale" e "Con lo scarto".
 5. Il riquadro del segnale e, da 1000 px in su, il menu di destra, largo 320 px. Sotto i 1000 px il menu non c'è, la legenda sta in una riga sopra il grafico e al posto del menu vale la tabella.
 6. Il box "Avvenimenti della notte", chiuso all'apertura, con quanti avvenimenti sono in elenco e quanti eliminati, e la freccia a destra.

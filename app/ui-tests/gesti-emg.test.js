@@ -146,3 +146,37 @@ test("nei campi i tasti restano al campo", async () => {
   await p.tasto("Escape", {}, p.$("sensore"));
   assert.equal(p.punto(), "00:00:30");
 });
+
+test("un trascinamento in corso quando cambia la sessione non fa niente", async () => {
+  const p = await notte();
+  await p.manda("pointerdown", 0.25);
+  await p.manda("pointermove", 0.75);
+  p.document.emetti("sessione");
+  await p.manda("pointerup", 0.75);
+  assert.deepEqual(p.vista(), [0, 60]);
+});
+
+test("a grafico nascosto i tasti non muovono niente", async () => {
+  const p = await notte();
+  await p.trascina(0.25, 0.75);
+  await p.premi("#cons-torna");
+  const chieste = p.chiamati.filter((c) => c === "grafico").length;
+  for (const key of ["Escape", "ArrowRight", "+"]) await p.tasto(key, {}, p.document.body);
+  assert.deepEqual(p.vista(), [15, 45]);
+  assert.equal(p.chiamati.filter((c) => c === "grafico").length, chieste);
+});
+
+for (const [verso, prima, tasto, atteso] of [
+  ["avanti", [0.25, 0.75], "ArrowRight", "00:00:45"],
+  ["indietro", [0.5, 1], "ArrowLeft", "00:00:21"],
+]) {
+  test(`con la nota aperta, spostata la vista ${verso}, Invio scrive l'ora della vista chiesta anche prima del grafico nuovo`, async () => {
+    const p = await notte();
+    await p.trascina(...prima);
+    await p.manda("dblclick", 0.5);
+    p.fermi.grafico = null;
+    await p.tasto(tasto);
+    await p.tasto("Enter");
+    assert.equal(p.campo(0), atteso);
+  });
+}

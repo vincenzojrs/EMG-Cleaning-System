@@ -283,10 +283,15 @@
     $("voci-altre").textContent = altre;
     $("voci-nessuna").hidden = !elenco || viste.length > 0;
     const senzaNote = elenco?.guasto && (filtro === "tutto" || filtro === "tuoi");
-    $("voci-nessuna").textContent = senzaNote ? "Le note non si possono leggere." : "Non ci sono voci.";
-    const eliminati = elenco ? totale("eliminato") : 0;
+    /* Un tipo senza voci, con rilevati di altri tipi: si dice come trovarli. */
+    const senzaTipo = tipo !== "tutte" && elenco && elenco.segnaposti + elenco.cancellati > 0;
+    $("voci-nessuna").textContent = senzaNote ? "Le note non si possono leggere."
+      : senzaTipo ? `Nessuna ${tipo} in tutta la notte: scegli un altro tipo.` : "Non ci sono voci.";
+    /* Nei suoi 5 secondi una nota conta già tra gli eliminati, come in colonna. */
+    const attesa = (elenco?.voci ?? []).filter(inAttesa).length;
+    const eliminati = elenco ? totale("eliminato") + attesa : 0;
     const via = eliminati ? `, ${eliminati} ${eliminati === 1 ? "eliminato" : "eliminati"}` : "";
-    $("voci-riassunto").textContent = elenco ? `${totale("tutto")} in elenco${via}` : "";
+    $("voci-riassunto").textContent = elenco ? `${totale("tutto") - attesa} in elenco${via}` : "";
     /* "12 (3 punte, 5 brevi, 4 lunghe)": il totale in grande, i tipi accanto. */
     const [quanti, tipi] = (elenco?.riepilogo ?? "").split(" (");
     $("notte-segnaposti").textContent = quanti;
@@ -348,6 +353,7 @@
       marca();
       return;
     }
+    const spostata = grafico?.da_ms !== disegnata.grafico?.da_ms || grafico?.a_ms !== disegnata.grafico?.a_ms;
     disegnata = { grafico, elenco, tipo: tipoColonna };
     menu.filtro(tipoColonna);
     const righe = $("colonna-righe");
@@ -374,6 +380,19 @@
     $("colonna-vuota").textContent = vuota;
     $("colonna-vuota").hidden = !vuota;
     marca();
+    /* La vista è cambiata, anche per una riga scelta in tabella: la scelta torna a vedersi. */
+    if (spostata && voceScelta !== null) scorri(voceScelta);
+  }
+
+  /* Scorre il solo elenco della colonna: `scrollIntoView` farebbe saltare anche la pagina. */
+  function scorri(chiave) {
+    const riga = rigaDi(chiave);
+    if (!riga) return;
+    const elenco = $("colonna-righe");
+    const vista = elenco.getBoundingClientRect();
+    const { top, bottom } = riga.getBoundingClientRect();
+    if (top < vista.top) elenco.scrollTop -= vista.top - top;
+    else if (bottom > vista.bottom) elenco.scrollTop += bottom - vista.bottom;
   }
 
   /* Eliminata, o in attesa di esserlo. */
@@ -423,8 +442,9 @@
     scegliendo = true;
     vai(v.ms);
     scegliendo = false;
-    marca();
-    rigaDi(v.chiave)?.scrollIntoView({ block: "nearest" });
+    /* Anche una riga che il filtro per tipo nasconde entra in colonna. */
+    colonna();
+    scorri(v.chiave);
   }
 
   /* Il punto fissato sul grafico sceglie la riga del suo segnaposto. */
@@ -448,7 +468,7 @@
     if (voce) voceScelta = voce.genere === "nota" ? `n${voce.id}` : `m${voce.inizio_ms}`;
     else voceScelta = fascia ? `s${fascia.da_ms}` : null;
     colonna();
-    if (voceScelta !== null) rigaDi(voceScelta)?.scrollIntoView({ block: "nearest" });
+    if (voceScelta !== null) scorri(voceScelta);
   };
   vistaGrafico.disegnata = colonna;
 
@@ -470,7 +490,7 @@
     for (const [id, testo] of [
       ["notte-difetti", dati?.difetti],
       ["notte-non-usabile", dati?.non_usabile],
-      ["notte-inizio", dati?.inizio],
+      ["notte-inizio", dati?.inizio.slice(0, 5)],
       ["notte-origine", dati?.origine],
       ["notte-fuso", dati?.fuso],
       ["notte-originali", dati?.originali.join(", ")],
