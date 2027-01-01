@@ -196,6 +196,7 @@ function pagina() {
       const nodo = new Nodo(tag);
       for (const [, nome, v] of resto.matchAll(/([\w-]+)(?:="([^"]*)")?/g)) nodo.setAttribute(nome, v ?? "");
       if (nodo.attr.has("disabled")) nodo.disabled = true;
+      if (nodo.attr.has("checked")) nodo.checked = true;
       nodo.value = nodo.getAttribute("value") ?? "";
       pila.at(-1).append(nodo);
       if (!VUOTI.has(tag) && !resto.endsWith("/")) pila.push(nodo);
@@ -254,10 +255,9 @@ function rust() {
       inizio: ore(t[0] / 1000), inizio_ms: t[0], fine: ore(t[1] / 1000), stato, tratto: t, tipo: "lunga",
     });
     return {
-      voci: [...dati.segnaposti.map(segnaposto("Automatico")), ...dati.cancellati.map(segnaposto("Cancellato")), ...note, ...(dati.difetti ?? [])],
+      voci: [...dati.segnaposti.map(segnaposto("Automatico")), ...dati.cancellati.map(segnaposto("Eliminato")), ...note, ...(dati.difetti ?? [])],
       istanti: dati.segnaposti.map(([ms]) => [ms, "lunga"]), segnaposti: dati.totale ?? dati.segnaposti.length, cancellati: dati.cancellati.length,
-      riepilogo: `${dati.segnaposti.length} (0 punte, 0 brevi, ${dati.segnaposti.length} lunghe)`,
-      guasto: null, attivita_guasto: dati.eliminatiGuasti ? "Il file degli eliminati non si legge." : null,
+      guasto: dati.guasto ?? null, attivita_guasto: dati.eliminatiGuasti ? "Il file degli eliminati non si legge." : null,
     };
   };
   const stato = () => ({
@@ -269,6 +269,7 @@ function rust() {
     stato,
     apri: stato,
     chiudi_sessione: () => ({ ...stato(), aperta: null }),
+    scegli: () => ({ ...stato(), fase: "proposta", riassunto: "", conclusione: "", blocco: null, ore_perse: null }),
     elenco: () => ({ errore: null, sessioni: ["prova", "altra"].map((nome) => ({ nome, titolo: `Sessione ${nome}`, inizio: ore(0), durata: "1 min", aperta: nome === "prova", motivo: null })) }),
     grafico: ({ finestra }) => ({
       da_ms: finestra?.[0] ?? 0, a_ms: finestra?.[1] ?? 60_000, fuso: "UTC", vedi: "", buchi: null, senza_riposo: null, riposo: dati.riposo ?? [], tratti: [], scala: [0, 100], tacche: [],
@@ -281,10 +282,11 @@ function rust() {
     voci,
     dati: () => ({ difetti: "0", non_usabile: "0 s", inizio: ore(0), origine: "a mano", fuso: "UTC", originali: [], cartella: "prova" }),
     valore: () => ({ mv: 1, sopra: 0 }),
-    finestra_esporta: () => ({ voci: "2 note, 1 rilevato.", scarto: "Nessuno", nome: "prova.zip", cartella: dati.cartella ?? "Documenti/SleepGuardian", fuso: null, blocco: null, senza_eventi: null }),
+    finestra_esporta: () => ({ voci: "2 note, 1 rilevato.", scarto: dati.shift?.testo ?? "Nessuno", nome: "prova.zip", cartella: dati.cartella ?? "Documenti/SleepGuardian", fuso: null, blocco: null, senza_eventi: dati.senzaEventi ?? null }),
     scegli_cartella_esportazione: () => { dati.cartella = "/esempio/altra"; return comandi.finestra_esporta(); },
-    esporta: () => "prova.zip",
-    shift: () => null,
+    esporta: () => (dati.annullata ? null : "prova.zip"),
+    shift: () => dati.shift ?? null,
+    salva_scarto: () => null,
     sensore: () => null,
     rimuovi_nota: ({ id }) => { dati.note = dati.note.filter((n) => n.id !== id); return voci(); },
     cancella: ({ tratto }) => {

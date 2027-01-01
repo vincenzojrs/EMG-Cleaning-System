@@ -58,7 +58,7 @@
     avviso("esporta-errore", errore);
     $("esporta-scelte").hidden = !scegliendo;
     $("esporta-originale-testo").textContent = `Sempre incluso: EMG in mV a 100 Hz, compresi i tratti difettosi${
-      letto && letto.scarto !== "Nessuno" ? ", agli orari spostati dallo Shift temporale" : ""}.`;
+      letto && letto.scarto !== "Nessuno" && !shiftInvalido ? ", agli orari spostati dallo Shift temporale" : ""}.`;
     $("esporta-avanzamento").hidden = parte !== "corso";
     $("esporta-destinazione").hidden = parte === "corso" || !letto;
     $("esporta-riga-orari").hidden = !scegliendo || shiftInvalido;
@@ -150,8 +150,14 @@
   const ferma = () => invoke("annulla_esportazione", { numero });
 
   $("esporta-apri").addEventListener("click", async () => {
-    /* Una nota scritta e non salvata non si perde senza una domanda. */
+    /* Una nota scritta e non salvata non si perde senza una domanda. Una rimozione può fallire
+       mentre c'è la domanda: rimuovi() lo scrive in `nonRimossa`. */
+    nonRimossa = null;
     if (!(await vistaGrafico.puoLasciare())) return;
+    if (nonRimossa) {
+      mostraErrore(nonRimossa);
+      return;
+    }
     /* Le rimozioni in attesa finiscono prima: riassunto ed export le devono già contare. */
     const errore = await rimozioniInAttesa();
     mostraErrore(errore);
@@ -211,8 +217,20 @@
 
   const CAMPI = ["shift-ore", "shift-minuti", "shift-secondi"];
 
+  let shiftSalvato = null;
+
+  /* Con un valore che non vale, il riassunto e "Con lo shift" non mostrano orari. */
+  function riassumi() {
+    $("shift-riassunto").textContent = shiftInvalido ? "Non valido" : shiftSalvato?.testo ?? "";
+    for (const campo of ["inizio", "fine"]) {
+      $(`shift-${campo}`).textContent = shiftInvalido ? "-" : shiftSalvato?.[campo] ?? "";
+      $(`shift-${campo}-originale`).textContent = shiftSalvato?.[`${campo}_originale`] ?? "";
+    }
+  }
+
   function mostraShift(shift) {
     shiftInvalido = false;
+    shiftSalvato = shift;
     const s = Math.abs(shift?.secondi ?? 0);
     /* Con zero resta il verso scelto: si sceglie anche prima di scrivere i numeri. */
     if (!shift) $("shift-verso").value = "1";
@@ -221,11 +239,7 @@
     CAMPI.forEach((id, i) => {
       $(id).value = shift ? parti[i] : "";
     });
-    $("shift-riassunto").textContent = shift?.testo ?? "";
-    for (const campo of ["inizio", "fine"]) {
-      $(`shift-${campo}`).textContent = shift?.[campo] ?? "";
-      $(`shift-${campo}-originale`).textContent = shift?.[`${campo}_originale`] ?? "";
-    }
+    riassumi();
     avviso("shift-guasto", shift?.guasto);
     $("shift-campi").disabled = !shift || Boolean(shift.guasto);
   }
@@ -245,6 +259,7 @@
     const interi = [ore, minuti, secondi].every((n) => Number.isInteger(n) && n >= 0);
     shiftInvalido = !interi || minuti > 59 || secondi > 59 || ore * 3600 + minuti * 60 + secondi > 86400
       || CAMPI.some((id) => $(id).validity.badInput);
+    riassumi();
     if (shiftInvalido) {
       avviso("shift-errore", "Shift temporale non valido: scrivi numeri interi senza segno, con minuti e secondi da 0 a 59, al massimo 24 ore.");
       return;

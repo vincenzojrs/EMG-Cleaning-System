@@ -252,3 +252,13 @@ test("vista che sta cambiando: un clic su una riga che sta uscendo la sceglie e 
   assert.equal(riga().getAttribute("aria-current"), "true");
   assert.equal(p.punto(), "00:00:10");
 });
+
+test("una riga della colonna iniziata prima della vista porta il punto al bordo di ciò che si vede", async () => {
+  const p = await notte();
+  p.dati.segnaposti = [[10_000, 30_000]];
+  /* La notte si rilegge con il rilevato lungo, poi si ingrandisce da 20 s in avanti. */
+  await p.trascina(1 / 3, 0.9);
+  await p.premi('[data-colonna="tutte"]');
+  await p.premi('#colonna-righe [data-chiave="s10000"] .voce-riga');
+  assert.equal(p.punto(), "00:00:20");
+});
