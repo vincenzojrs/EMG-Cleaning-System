@@ -43,3 +43,50 @@ test("rimozione fallita premendo Esporta: l'errore si vede e la finestra non si 
   siLegge(p);
   assert.equal(p.$("esporta").open, false);
 });
+
+async function conBozza() {
+  const p = await apri();
+  await p.premi('#tabella-voci [data-fuoco="modifica 1"]');
+  const testo = p.uno("#finestrella textarea");
+  testo.value = "Testo riscritto";
+  testo.emetti("input");
+  return { p, testo };
+}
+
+const rispondi = async (p, scarta) => {
+  await p.premi(`#bozza-conferma ${scarta ? 'button[value="scarta"]' : "button[autofocus]"}`);
+};
+
+for (const [dove, tasto] of [["tabella", '#tabella-voci [data-fuoco="rimuovi 1"]'], ["colonna", '#colonna-righe [data-chiave="n1"] [data-azione="rimuovi"]']]) {
+  test(`X sulla nota in modifica (${dove}), Continua a scrivere: nulla si elimina`, async () => {
+    const { p, testo } = await conBozza();
+    await p.premi(tasto);
+    assert.equal(p.$("bozza-conferma").open, true);
+    await rispondi(p, false);
+    await p.tempo.avanti(10_000);
+    assert.equal(p.chiamati.includes("rimuovi_nota"), false);
+    assert.equal(testo.visibile(), true);
+    assert.equal(testo.value, "Testo riscritto");
+    assert.equal(p.document.activeElement, testo);
+  });
+
+  test(`X sulla nota in modifica (${dove}), Scarta il testo: parte la rimozione`, async () => {
+    const { p, testo } = await conBozza();
+    await p.premi(tasto);
+    await rispondi(p, true);
+    assert.equal(testo.visibile(), false);
+    assert.equal(p.document.activeElement.dataset.fuoco ?? p.document.activeElement.dataset.azione, dove === "colonna" ? "ripristina" : "ripristina 1");
+    await p.tempo.avanti(5000);
+    assert.deepEqual(p.dati.note.map((n) => n.id), [2]);
+  });
+}
+
+test("X sulla nota in modifica senza cambiamenti: nessuna domanda", async () => {
+  const p = await apri();
+  await p.premi('#tabella-voci [data-fuoco="modifica 1"]');
+  await p.premi('#tabella-voci [data-fuoco="rimuovi 1"]');
+  assert.equal(p.$("bozza-conferma").open, false);
+  assert.equal(p.uno("#finestrella textarea").visibile(), false);
+  await p.tempo.avanti(5000);
+  assert.deepEqual(p.dati.note.map((n) => n.id), [2]);
+});

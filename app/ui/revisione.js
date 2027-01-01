@@ -24,6 +24,8 @@
   let puntoVisto = null;
   let scegliendo = false; /* il punto lo sta fissando la colonna */
 
+  let dopoScarto = null; /* ciò che aspetta la risposta a "Nota non salvata" */
+
   /* La finestrella accanto al cursore è comune a PolarPAP: qui ciò che si salva. */
   const finestra = window.annota($("finestrella"), {
     choices: ["Artefatto", "Picco", "Nota", "Sveglia"].map((label) => ({ label })),
@@ -32,8 +34,7 @@
     /* "Annulla" lascia la bozza; Esc, che si preme di riflesso, prima chiede. */
     cancel: (conEsc) => {
       if (!conEsc || !finestra.dirty()) return lascia();
-      $("bozza-conferma").returnValue = "";
-      $("bozza-conferma").showModal();
+      chiediBozza();
     },
     /* Un'ora riscritta si richiede da capo. */
     edited: (nome) => {
@@ -42,6 +43,12 @@
       segna(null);
     },
   });
+  /* "Scarta il testo" chiude la finestrella e poi fa `dopo`; "Continua a scrivere" niente. */
+  function chiediBozza(dopo = null) {
+    dopoScarto = dopo;
+    $("bozza-conferma").returnValue = "";
+    $("bozza-conferma").showModal();
+  }
   /* In EMGPAP la nota ha sempre un testo, di 200 caratteri al massimo. */
   const testo = finestra.element.querySelector("textarea");
   testo.maxLength = 200;
@@ -195,10 +202,8 @@
     } else if (v.id !== null && !elenco.guasto) {
       const modifica = pulsante("Modifica", `modifica ${v.id}`, () => apriModulo(v));
       modifica.setAttribute("aria-label", `Modifica ${v.n}`);
-      const via = pulsante("Rimuovi", `rimuovi ${v.id}`, () => {
-        rimuovi(v, "voci-errore");
-        document.querySelector(`#tabella-voci [data-fuoco="ripristina ${v.id}"]`)?.focus();
-      });
+      const via = pulsante("Rimuovi", `rimuovi ${v.id}`, () => rimuovi(v, "voci-errore",
+        () => document.querySelector(`#tabella-voci [data-fuoco="ripristina ${v.id}"]`)?.focus()));
       via.setAttribute("aria-label", `Rimuovi ${v.n}`);
       azioni.append(modifica, via);
     }
@@ -384,8 +389,7 @@
       window.avvenimenti.tasto("modifica", "modifica", `Modifica ${n}`, () => scriviNota(v, () => apriModulo(v.voce))),
       window.avvenimenti.tasto("elimina", "rimuovi", `Rimuovi ${n}`, (evento) => {
         if (evento.detail > 1) return;
-        rimuovi(v.voce, "colonna-errore");
-        riga()?.querySelector('[data-azione="ripristina"]')?.focus();
+        rimuovi(v.voce, "colonna-errore", () => riga()?.querySelector('[data-azione="ripristina"]')?.focus());
       }),
     ];
   }
@@ -533,9 +537,13 @@
     });
   }
 
-  /* Senza domande: la riga resta barrata 5 secondi, poi la nota va via. L'errore si vede in `dove`. */
-  function rimuovi(v, dove) {
+  /* La riga resta barrata 5 secondi, poi la nota va via. L'errore si vede in `dove`, e `poi`
+     sistema il fuoco. Si chiede solo se la X butterebbe un testo non salvato. */
+  function rimuovi(v, dove, poi) {
     const { id } = v;
+    if (inModifica === id && finestra.dirty()) {
+      return chiediBozza(() => rimuovi(v, dove, poi));
+    }
     const mia = sessione;
     erroreSegnaposto(null, dove);
     if (inModifica === id) chiudiModulo();
@@ -548,6 +556,7 @@
       nonRimossa = e.testo ?? String(e);
       if (mia === sessione) erroreSegnaposto(nonRimossa, dove);
     });
+    poi();
   }
 
   /* Le righe si rifanno quando un'attesa nasce o finisce; il fuoco non si perde. */
@@ -559,8 +568,12 @@
   });
 
   $("bozza-conferma").addEventListener("close", () => {
-    if ($("bozza-conferma").returnValue === "scarta") lascia();
-    else if (finestra.isOpen()) finestra.focus();
+    const dopo = dopoScarto;
+    dopoScarto = null;
+    if ($("bozza-conferma").returnValue === "scarta") {
+      lascia();
+      dopo?.();
+    } else if (finestra.isOpen()) finestra.focus();
   });
   /* Il doppio clic: ciò che si sta scrivendo resta. */
   vistaGrafico.apriNota = (ms) => {
