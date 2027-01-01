@@ -187,3 +187,40 @@ test("rimozione fallita con il box aperto: basta l'errore accanto alla tabella",
   assert.equal(p.$("voci-errore").visibile(), true);
   assert.equal(p.$("errore").visibile(), false);
 });
+
+for (const [nome, comando, vai] of [
+  ["Chiudi sessione", "chiudi_sessione", (p) => p.premi("#chiudi")],
+  ["Apri un'altra sessione", "apri", async (p) => { await p.premi("#cons-torna"); await p.premi('[data-fuoco="apri altra"]'); }],
+]) {
+  test(`${nome} con una bozza, Continua a scrivere: il comando non parte`, async () => {
+    const { p, testo } = await conBozza();
+    p.chiamati.length = 0;
+    await vai(p);
+    assert.equal(p.$("bozza-conferma").open, true);
+    await rispondi(p, false);
+    assert.equal(p.chiamati.includes(comando), false);
+    assert.equal(testo.value, "Testo riscritto");
+    assert.equal(p.$("finestrella").querySelector("form").hidden, false);
+  });
+
+  test(`${nome} con una bozza, Scarta il testo: il comando parte`, async () => {
+    const { p } = await conBozza();
+    p.chiamati.length = 0;
+    await vai(p);
+    await rispondi(p, true);
+    assert.equal(p.chiamati.includes(comando), true);
+    assert.equal(p.$("finestrella").querySelector("form").hidden, true);
+  });
+}
+
+test("rimozione fallita mentre c'è la domanda: il comando non parte e l'errore resta", async () => {
+  const p = await conRimozione();
+  await p.premi('#tabella-voci [data-fuoco="modifica 2"]');
+  const testo = p.uno("#finestrella textarea");
+  testo.value = "Testo riscritto";
+  await p.premi("#chiudi");
+  await p.tempo.avanti(5000);
+  await rispondi(p, true);
+  assert.equal(p.chiamati.includes("chiudi_sessione"), false);
+  siLegge(p);
+});

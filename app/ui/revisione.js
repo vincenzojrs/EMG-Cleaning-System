@@ -25,6 +25,7 @@
   let scegliendo = false; /* il punto lo sta fissando la colonna */
 
   let dopoScarto = null; /* ciò che aspetta la risposta a "Nota non salvata" */
+  let dopoContinua = null;
 
   /* Le scritture vanno una alla volta: ognuna torna tutto l'elenco, e una risposta in ritardo
      rimetterebbe ciò che un'altra ha appena tolto. */
@@ -52,9 +53,10 @@
       segna(null);
     },
   });
-  /* "Scarta il testo" chiude la finestrella e poi fa `dopo`; "Continua a scrivere" niente. */
-  function chiediBozza(dopo = null) {
+  /* "Scarta il testo" chiude la finestrella e poi fa `dopo`; "Continua a scrivere" fa `invece`. */
+  function chiediBozza(dopo = null, invece = null) {
     dopoScarto = dopo;
+    dopoContinua = invece;
     $("bozza-conferma").returnValue = "";
     $("bozza-conferma").showModal();
   }
@@ -605,12 +607,15 @@
   });
 
   $("bozza-conferma").addEventListener("close", () => {
-    const dopo = dopoScarto;
-    dopoScarto = null;
+    const [dopo, invece] = [dopoScarto, dopoContinua];
+    dopoScarto = dopoContinua = null;
     if ($("bozza-conferma").returnValue === "scarta") {
       lascia();
       dopo?.();
-    } else if (finestra.isOpen()) finestra.focus();
+    } else {
+      if (finestra.isOpen()) finestra.focus();
+      invece?.();
+    }
   });
   /* Il doppio clic: ciò che si sta scrivendo resta. */
   vistaGrafico.apriNota = (ms) => {
@@ -619,6 +624,9 @@
     apriModulo(undefined, ms);
   };
   vistaGrafico.trascinata = () => trascinata;
+  /* Prima di cambiare sessione, che chiude la finestrella: falso se la bozza resta. */
+  vistaGrafico.puoLasciare = () => !finestra.dirty()
+    || new Promise((risposta) => chiediBozza(() => risposta(true), () => risposta(false)));
   /* Vero se il clic (`a` nullo) o il trascinamento è della nota. */
   vistaGrafico.trascinato = (da, a, limite) => {
     if (!finestra.isOpen()) return false;

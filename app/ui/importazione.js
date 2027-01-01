@@ -199,11 +199,24 @@ async function rimozioniInAttesa() {
   return (await window.avvenimenti.attese.subito()) ? null : (nonRimossa ?? "La nota non è stata eliminata.");
 }
 
+/* I comandi che possono cambiare la sessione aperta. */
+const CAMBIANO_SESSIONE = ["apri", "riapri_creata", "crea", "chiudi_sessione"];
+
 /* Un comando alla volta: finché non risponde i controlli restano fermi. Vero se è riuscito. */
 async function chiama(comando, argomenti) {
   if (occupato) return false;
-  occupato = true;
   const fuoco = document.activeElement?.dataset.fuoco;
+  /* Con una nota scritta a metà prima si chiede, come in PolarPAP. */
+  if (CAMBIANO_SESSIONE.includes(comando)) {
+    nonRimossa = null;
+    if (!(await vistaGrafico.puoLasciare())) return false;
+    /* Una rimozione fallita durante la domanda: ci si ferma, o il comando ne cancellerebbe l'errore. */
+    if (nonRimossa) {
+      mostraErrore(nonRimossa);
+      return false;
+    }
+  }
+  occupato = true;
   const controlli = document.querySelectorAll("button, select, input");
   for (const controllo of controlli) controllo.disabled = true;
   mostraErrore(null);
