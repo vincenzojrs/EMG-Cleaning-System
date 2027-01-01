@@ -180,3 +180,15 @@ for (const [verso, prima, tasto, atteso] of [
     assert.equal(p.campo(0), atteso);
   });
 }
+
+test("a nota chiusa Invio prima del grafico nuovo fissa il punto nella vista chiesta", async () => {
+  const p = await notte();
+  await p.trascina(0.25, 0.75);
+  p.fermi.grafico = null;
+  await p.tasto("ArrowRight");
+  await p.tasto("Enter");
+  p.fermi.grafico();
+  await p.calma();
+  assert.deepEqual(p.vista(), [30, 60]);
+  assert.equal(p.punto(), "00:00:45");
+});

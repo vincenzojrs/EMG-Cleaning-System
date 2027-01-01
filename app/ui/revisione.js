@@ -263,12 +263,15 @@
 
   function mostraVoci(letto = elenco) {
     elenco = letto;
+    /* Nei suoi 5 secondi una nota conta già tra gli eliminati, come in colonna. */
+    const attesa = (elenco?.voci ?? []).filter(inAttesa).length;
+    const inAttesaNel = { tutto: -attesa, tuoi: -attesa, eliminato: attesa };
     for (const nodo of document.querySelectorAll("[data-filtro]")) {
       const quale = nodo.dataset.filtro;
       nodo.setAttribute("aria-pressed", String(quale === filtro));
       /* Note illeggibili: non si sa quante sono. */
       const ignote = quale === "tuoi" && elenco?.guasto;
-      nodo.textContent = `${nodo.dataset.nome} ${ignote ? "-" : elenco ? totale(quale) : 0}`;
+      nodo.textContent = `${nodo.dataset.nome} ${ignote ? "-" : elenco ? totale(quale) + (inAttesaNel[quale] ?? 0) : 0}`;
     }
     /* Il tipo è il filtro della colonna, e vale solo tra i rilevati. */
     const tipo = filtro === "rilevati" ? tipoColonna : "tutte";
@@ -287,8 +290,6 @@
     const senzaTipo = tipo !== "tutte" && elenco && elenco.segnaposti + elenco.cancellati > 0;
     $("voci-nessuna").textContent = senzaNote ? "Le note non si possono leggere."
       : senzaTipo ? `Nessuna ${tipo} in tutta la notte: scegli un altro tipo.` : "Non ci sono voci.";
-    /* Nei suoi 5 secondi una nota conta già tra gli eliminati, come in colonna. */
-    const attesa = (elenco?.voci ?? []).filter(inAttesa).length;
     const eliminati = elenco ? totale("eliminato") + attesa : 0;
     const via = eliminati ? `, ${eliminati} ${eliminati === 1 ? "eliminato" : "eliminati"}` : "";
     $("voci-riassunto").textContent = elenco ? `${totale("tutto") - attesa} in elenco${via}` : "";

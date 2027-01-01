@@ -48,6 +48,7 @@ function pagina() {
     nodo.emetti = (tipo, dati = {}) => {
       const evento = { target: nodo, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...dati };
       for (const fai of mappa.get(tipo) ?? []) fai(evento);
+      return evento;
     };
   };
   /* I tratti disegnati sul grafico: con che colore e quanto spessi. */
@@ -283,7 +284,11 @@ function rust() {
     shift: () => null,
     sensore: () => null,
     rimuovi_nota: ({ id }) => { dati.note = dati.note.filter((n) => n.id !== id); return voci(); },
-    cancella: ({ tratto }) => { dati.segnaposti = []; dati.cancellati = [tratto]; return voci(); },
+    cancella: ({ tratto }) => {
+      dati.segnaposti = dati.segnaposti.filter(([da]) => da !== tratto[0]);
+      dati.cancellati = [...dati.cancellati, tratto];
+      return voci();
+    },
   };
   return { dati, comandi };
 }

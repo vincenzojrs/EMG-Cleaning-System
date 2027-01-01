@@ -708,6 +708,8 @@ const vistaGrafico = {};
     perLaNota: (da, a, disegnato) => Boolean(vistaGrafico.trascinato?.(da, a, da >= disegnato.a_ms ? finestra[1] : disegnato.a_ms)),
     /* Un clic accanto a una fascia sottile la prende: il punto va al suo istante più vicino. */
     clic: (ms, evento) => {
+      /* Invio prende l'istante dalla vista chiesta: non si taglia al grafico a video. */
+      if (!evento) return fissa(ms, false);
       const f = evento ? segnetto(evento) : null;
       fissa(f ? Math.max(f.da_ms, Math.min(f.a_ms - 1, ms)) : ms);
     },

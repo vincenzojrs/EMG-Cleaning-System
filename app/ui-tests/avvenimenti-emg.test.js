@@ -166,6 +166,28 @@ test("nei 5 secondi la nota rimossa conta tra gli eliminati anche nel riassunto 
   assert.equal(p.$("voci-riassunto").textContent, "2 in elenco, 1 eliminato");
 });
 
+test("nei 5 secondi i numeri dei filtri concordano con il riassunto", async () => {
+  const p = await apri();
+  const filtri = () => ["tutto", "tuoi", "eliminato"].map((f) => p.uno(`[data-filtro="${f}"]`).textContent.match(/\d+/)[0]);
+  assert.deepEqual(filtri(), ["3", "2", "0"]);
+  await p.premi('#tabella-voci [data-chiave="n1"] [data-azione="rimuovi"]');
+  assert.deepEqual(filtri(), ["2", "1", "1"]);
+  await p.premi('#tabella-voci [data-chiave="n1"] [data-azione="ripristina"]');
+  assert.deepEqual(filtri(), ["3", "2", "0"]);
+});
+
+test("Invio tenuto premuto su Elimina in tabella elimina una volta sola", async () => {
+  const p = await apri({ prepara: (dati) => { dati.segnaposti = [[30_000, 31_000], [40_000, 41_000], [50_000, 51_000]]; } });
+  p.uno('#tabella-voci [data-chiave="s30000"] [data-azione="stato"]').focus();
+  /* Come nel browser: Invio, e le sue ripetizioni, premono il tasto che ha il fuoco. */
+  for (let i = 0; i < 6; i++) {
+    const conFuoco = p.document.activeElement;
+    if (!conFuoco.emetti("keydown", { key: "Enter", repeat: i > 0 }).defaultPrevented) conFuoco.click();
+    await p.calma();
+  }
+  assert.equal(p.chiamati.filter((c) => c === "cancella").length, 1);
+});
+
 test("la colonna non conta gli eliminati tra le voci in elenco", async () => {
   const p = await apri();
   await p.premi('#colonna-righe [data-chiave="s30000"] [data-azione="stato"]');
