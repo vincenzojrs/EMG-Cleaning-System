@@ -92,8 +92,8 @@ La disposizione è quella comune con PolarPAP. Dall'alto:
 
 1. La testata della notte: "Elenco", il titolo ("Notte tra il 15 e il 16 gennaio 2026" se è iniziata dalle 18:00 alle 04:59, altrimenti il giorno), "Mostra nella cartella", "Esporta" e, in piccolo, numero dei difetti, ora di inizio e sua origine, fuso, file originali e cartella (sotto 1000 px chiusi in "Dettagli"). Se le note non si leggono, lo dice lì.
 2. Avvisi, solo se c'è un problema (nessun riposo, segnaposti eliminati non leggibili).
-3. Tre box: Durata, Segnaposti (in tutto e per tipo) e Segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra). Sotto il totale, quanti tratti senza campioni ci sono in tutta la notte.
-4. "Shift temporale", chiuso all'apertura, con il valore e la freccia a destra. Da aperto, gli orari di inizio e fine "Originale" e "Con lo scarto".
+3. Tre box: Durata, Avvenimenti (quanti in elenco, e quanti rilevati) e Segnale non usabile (i difetti sovrapposti contano una volta sola; conta anche i campioni persi, quindi pure le pause tra un'accensione e l'altra). Sotto il totale, quanti tratti senza campioni ci sono in tutta la notte.
+4. "Shift temporale", chiuso all'apertura, con il valore e la freccia a destra. Da aperto, gli orari di inizio e fine "Originale" e "Con lo shift".
 5. Il riquadro del segnale e, da 1000 px in su, il menu di destra, largo 320 px. Sotto i 1000 px il menu non c'è, la legenda sta in una riga sopra il grafico e al posto del menu vale la tabella.
 6. Il box "Avvenimenti della notte", chiuso all'apertura, con quanti avvenimenti sono in elenco e quanti eliminati, e la freccia a destra.
 
@@ -117,7 +117,7 @@ Un segnaposto è un tratto in cui il segnale sta almeno 5 mV sopra il riposo per
 | Episodio | pause sotto 1 s restano dentro; un buco, un difetto o un punto senza riposo lo chiude |
 | Tipo | dalla sola durata: `punta` sotto 0,25 s, `breve` da 0,25 a 2 s compresi, `lunga` oltre 2 s |
 | Forza | la somma dei mV sopra il riposo nei campioni sopra soglia, in mV per secondi (un gradino di +20 mV per 1 s vale 20) |
-| Eliminare | "Elimina" in tabella, o la croce della sua riga nel menu di destra. Il segnaposto resta fuori se almeno metà della sua durata cade in un tratto eliminato. "Recupera" (in tabella anche nel filtro "Eliminati", nel menu con la freccia circolare) riporta solo il segnaposto scelto |
+| Eliminare | La croce in tabella, o la croce della sua riga nel menu di destra. Il segnaposto resta fuori se almeno metà della sua durata cade in un tratto eliminato. "Recupera" (in tabella anche nel filtro "Eliminati", nel menu con la freccia circolare) riporta solo il segnaposto scelto |
 
 ## Difetti
 
@@ -135,10 +135,10 @@ Difetti dello stesso tipo sovrapposti o adiacenti si uniscono; tipi diversi poss
 
 ## Le note
 
-1. Doppio clic sul grafico, "Annota" o il tasto A: si apre una finestrella a sinistra del cursore (a destra se non c'è posto), con l'ora di inizio del punto. Le scelte Artefatto, Picco, Nota e Sveglia scrivono la parola nel testo. Invio salva; Esc chiude, chiedendo prima se si è scritto qualcosa. Con la finestrella aperta, un clic sul grafico scrive l'inizio e svuota la fine, trascinare compila inizio e fine; sul grafico si vede il tratto o l'istante scelto. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
+1. Doppio clic sul grafico, "Annota" o il tasto A: si apre una finestrella a sinistra del cursore (a destra se non c'è posto), con l'ora di inizio del punto. Le scelte rapide ("Testo rapido": Artefatto, Picco, Nota e Risveglio) scrivono la parola nel testo. Invio salva; Esc chiude, chiedendo prima se si è scritto qualcosa. Con la finestrella aperta, un clic sul grafico scrive l'inizio e svuota la fine, trascinare compila inizio e fine; sul grafico si vede il tratto o l'istante scelto. Testo obbligatorio su una riga (al massimo 200 caratteri), ora di fine facoltativa: senza, la nota è su un istante.
 2. Le ore si scrivono come `hh:mm:ss`, nel fuso della sessione, e devono cadere nella notte; la fine viene dopo l'inizio. Se un'ora c'è stata due volte (cambio d'ora, registrazione oltre 24 h) l'app chiede "La prima volta" o "La seconda volta". Un'ora saltata dal cambio d'ora si rifiuta. Modificando una nota, un'ora lasciata com'era non fa domande e resta quella al millisecondo: in una nota scritta da un altro programma le frazioni sotto il millisecondo si perdono e `segment` si svuota.
-3. Le note si modificano con la matita del menu o con "Modifica" in tabella. I nomi dei loro pulsanti, letti da un lettore di schermo, le numerano N1, N2... in ordine di inizio; sul grafico si legge il testo.
-4. La croce del menu e "Rimuovi" non chiedono conferma: la riga resta barrata per 5 secondi con "Ripristina", poi la nota va via. "Apri" un'altra sessione, "Chiudi sessione" ed "Esporta" rimuovono subito; se la rimozione non riesce il comando non parte e l'errore compare in cima; ci va anche quando il box o il menu da cui si è partiti non si vedono più. L'errore comincia con "La nota non è stata eliminata". Uscendo dall'app prima dei 5 secondi la nota resta. Con un testo non salvato, la croce sulla nota che si sta modificando, "Chiudi sessione" e l'apertura di un'altra sessione prima chiedono se scartarlo.
+3. Le note si modificano con la matita, nel menu o in tabella. I nomi dei loro pulsanti, letti da un lettore di schermo, le numerano N1, N2... in ordine di inizio; sul grafico si legge il testo.
+4. La croce, nel menu o in tabella, non chiede conferma: la riga resta barrata per 5 secondi con "Ripristina", poi la nota va via. "Apri" un'altra sessione, "Chiudi sessione" ed "Esporta" rimuovono subito; se la rimozione non riesce il comando non parte e l'errore compare in cima; ci va anche quando il box o il menu da cui si è partiti non si vedono più. L'errore comincia con "La nota non è stata eliminata". Uscendo dall'app prima dei 5 secondi la nota resta. Con un testo non salvato, la croce sulla nota che si sta modificando, "Esporta", "Chiudi sessione" e l'apertura di un'altra sessione prima chiedono se scartarlo; "Continua a scrivere" torna alla nota, anche dall'elenco.
 
 Di tutta la cartella di sessione, l'app riscrive solo `annotations.csv` e i campi `attivita`, `scarto_pap_ns` e `sensore` di `sessione.json`.
 
@@ -174,7 +174,7 @@ EMGPAP-2026-01-15T21-15-00.000Z-3fa91c/
 
 ## Esportazione per Sleep Guardian
 
-Nel riquadro del titolo "Mostra nella cartella" mostra nel Finder la cartella della sessione. Accanto, "Esporta" scrive un solo file ZIP nel formato di scambio dei sensori di Sleep Guardian (ADR 0004). Nella finestra si sceglie che cosa aggiungere al segnale originale (attività, marcatori, note e difetti; le medie mobili, se accese sul grafico), si vedono conteggi, shift, nome del file e cartella (`Documenti/SleepGuardian`; "Cambia..." vale fino alla chiusura dell'app). La scrittura ha un avanzamento e si annulla; alla fine "Mostra nella cartella".
+Nel riquadro del titolo "Mostra nella cartella" mostra nel Finder la cartella della sessione. Accanto, "Esporta" scrive un solo file ZIP nel formato di scambio dei sensori di Sleep Guardian (ADR 0004). Nella finestra si sceglie che cosa aggiungere al segnale originale ("Note e avvenimenti", cioè note, rilevati, marcatori e difetti; le medie mobili, se accese sul grafico), si vedono conteggi, shift, nome del file e cartella (`Documenti/SleepGuardian`; "Cambia..." vale fino alla chiusura dell'app). La scrittura ha un avanzamento e si annulla; alla fine "Mostra nella cartella". Se non riesce si può cambiare cartella e premere "Riprova" con le stesse scelte.
 
 | Nel pacchetto | Contenuto |
 |---|---|
@@ -190,7 +190,7 @@ Nel riquadro del titolo "Mostra nella cartella" mostra nel Finder la cartella de
 - In `value` le virgole diventano `;` (i decimali di un segnaposto hanno il punto), le virgolette apici, gli a capo spazi e il carattere di sostituzione (U+FFFD) `?`. `annotations.csv` non cambia.
 - "Shift temporale" (box nella notte aperta): l'orologio del PAP avanti vuol dire `+`, e tutti i tempi di canali ed eventi si spostano in avanti. Al massimo 24 ore.
 - Il nome è `AAAA-MM-GG_HHMMSS_EMG_export.zip`, o `..._EMG_<sensore>_export.zip` (lettere e cifre del nome, il resto diventa `-`, al massimo 40 caratteri), con l'ora locale dell'inizio spostata; se esiste, `_2`, `_3`: non si sovrascrive mai. Si scrive un file temporaneo nella stessa cartella e poi prende il nome: annullando o con un errore non resta nulla a metà. Sui dischi senza collegamenti fisici (exFAT, rete) tra il controllo del nome e la rinomina un altro programma potrebbe creare lo stesso file.
-- Se `annotations.csv` o il campo `attivita` non si leggono, con attività, marcatori, note e difetti non si esporta; senza sì.
+- Se `annotations.csv` o il campo `attivita` non si leggono, con "Note e avvenimenti" non si esporta; senza sì.
 - Se il fuso della sessione non è riconosciuto nel manifest va quello del computer, e la finestra lo dice.
 - Prima di EP-18, importazione provata con la versione in sviluppo di Sleep Guardian (commit `4b4e23e`) e la notte sintetica di "Prova in Sleep Guardian": inizio, fine, pausa ed eventi coincidono; con +120 s tutto si sposta una volta sola; reimportando resta una registrazione, e ciò che il nuovo file non contiene sparisce. Là gli eventi mostrano ora, tipo e durata ma non `value`, quindi il testo delle note non si vede: vedi la [guida](../docs/guida.md#che-cosa-si-vede-là).
 
@@ -223,7 +223,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 - Non si cancellano né si rinominano sessioni; per guardare il segnale non si scrivono a mano le ore di un intervallo.
 - Per passare una nota dalla prima alla seconda volta della stessa ora va rimossa e ricreata. Di un'ora esistita più di due volte (oltre 48 h) si scelgono solo le prime due.
 - Trascinando gli orari di una nota dentro un'ora esistita due volte, l'app chiede quale al salvataggio.
-- La finestra "Esporta" e il box "Shift temporale" non hanno test automatici del comportamento; di gesti, menu, tabella e rimozioni si provano i casi di `ui-tests/`, in un DOM finto.
+- Della finestra "Esporta", dei gesti, del menu, della tabella e delle rimozioni si provano i casi di `ui-tests/`, in un DOM finto; del box "Shift temporale" solo il valore che non vale.
 - Sotto 1000 px, senza colonna, un segnaposto si elimina solo dalla tabella, che si ferma a 500 righe per filtro.
 - Le note vanno su una sessione per volta e, passati i 5 secondi, una rimozione non si annulla.
 - Con gli elettrodi staccati per tutta la vista la scala è quella del distacco (circa 2750 mV).
