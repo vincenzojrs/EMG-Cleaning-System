@@ -316,7 +316,7 @@ async function apri() {
   };
   await calma();
   await premi('[data-fuoco="apri prova"]');
-  return { $, uno, premi, calma, document, tempo, dati, chiamati, guasti, fermi };
+  return { $, uno, premi, calma, document, tempo, dati, chiamati, guasti, fermi, finestra: contesto };
 }
 
 module.exports = { apri };

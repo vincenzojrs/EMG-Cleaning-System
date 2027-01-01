@@ -195,7 +195,8 @@ let nonRimossa = null;
    chi le aspettava si ferma e lo dice dove si vede. */
 async function rimozioniInAttesa() {
   nonRimossa = null;
-  return (await window.avvenimenti.attese.subito()) ? null : nonRimossa;
+  /* Mai `null` se è fallita, anche senza motivo: il comando partirebbe. */
+  return (await window.avvenimenti.attese.subito()) ? null : (nonRimossa ?? "La nota non è stata eliminata.");
 }
 
 /* Un comando alla volta: finché non risponde i controlli restano fermi. Vero se è riuscito. */

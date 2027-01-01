@@ -38,6 +38,14 @@ test("rimozione fallita premendo Chiudi sessione: si resta sulla notte, con l'er
   assert.equal(p.chiamati.includes("chiudi_sessione"), false);
 });
 
+test("un'attesa fallita senza motivo ferma lo stesso il comando", async () => {
+  const p = await apri();
+  p.finestra.avvenimenti.attese.avvia("altra", () => Promise.reject(new Error("prova")), () => {});
+  await p.premi("#chiudi");
+  assert.equal(p.chiamati.includes("chiudi_sessione"), false);
+  assert.equal(p.$("errore").textContent, "La nota non è stata eliminata.");
+});
+
 test("rimozione fallita premendo Esporta: l'errore si vede e la finestra non si apre", async () => {
   const p = await conRimozione();
   await p.premi("#esporta-apri");
