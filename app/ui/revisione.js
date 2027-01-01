@@ -326,7 +326,7 @@
     const nascosti = grafico && elenco
       ? grafico.segnaposti.fasce.length - inColonna.filter((v) => v.fascia && !v.cancellata).length
       : 0;
-    menu.altre(nascosti, "Un altro segnaposto", "segnaposti", "Altri");
+    menu.altre(nascosti);
     menu.conta(grafico && elenco ? inColonna.length : null);
     const vuota = !grafico || !elenco
       ? "In caricamento"

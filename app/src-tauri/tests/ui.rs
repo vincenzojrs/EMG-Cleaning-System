@@ -311,7 +311,7 @@ fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
 fn the_column_counts_what_the_filter_hides() {
     assert!(read("avvenimenti.js").contains("\"colonna-altre\""));
     let review = read("revisione.js");
-    assert!(review.contains("menu.altre(nascosti, "));
+    assert!(review.contains("menu.altre(nascosti);"));
     assert!(review.contains("let tipoColonna = \"lunga\";"));
     assert!(read("avvenimenti.js").contains("in export"));
 }
