@@ -147,12 +147,13 @@ fn the_typed_activity_markers_are_on_screen_and_the_pad_is_gone() {
     let page = read("index.html");
     for part in [
         "<dt>Segnaposti</dt>",
-        ">Segnaposti, note e marcatori<",
-        "data-filtro=\"segnaposto\"",
-        "data-filtro=\"punta\"",
-        "data-filtro=\"breve\"",
-        "data-filtro=\"lunga\"",
-        "data-filtro=\"cancellato\"",
+        ">Avvenimenti della notte<",
+        "data-filtro=\"tutto\"",
+        "data-filtro=\"rilevati\"",
+        "data-filtro=\"tuoi\"",
+        "data-filtro=\"sospetto\"",
+        "data-filtro=\"assente\"",
+        "data-filtro=\"eliminato\">Eliminati<",
     ] {
         assert!(page.contains(part), "{part}");
     }
@@ -279,8 +280,7 @@ fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
         "const MATITA = \"\\u270E\\uFE0E\";",
         "const CROCE = \"\\u2715\\uFE0E\";",
         "const RECUPERA = \"\\u21BA\";",
-        "azione(MATITA, \"annota\", `Annota ${nome}`",
-        "azione(CROCE, \"stato\", `Cancella ${nome}`",
+        "azione(CROCE, \"stato\", `Elimina ${nome}`",
         "azione(RECUPERA, \"stato\", `Recupera ${nome}`",
         "azione(MATITA, \"modifica\", `Modifica ${n}`",
         "azione(CROCE, \"rimuovi\", `Rimuovi ${n}`",
@@ -288,6 +288,8 @@ fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
     ] {
         assert!(review.contains(part), "{part}");
     }
+    // I rilevati non hanno la matita: si eliminano e al loro posto si crea una nota.
+    assert!(!review.contains("azione(MATITA, \"annota\""));
     // Niente dettaglio a comparsa; "Modifica" resta nella tabella in basso.
     for part in ["voce-scelta", "azione(\"Modifica\"", "\"tieni\""] {
         assert!(!review.contains(part), "{part}");
@@ -551,14 +553,18 @@ fn the_chart_has_the_shared_layout() {
         "BAR_TOP",
         "BAR_HIGH",
         "PLOT_TOP",
-        "window.etichette.countWidth(g)",
-        "window.etichette.draw(g, nomi",
+        "nomi = window.avvenimenti.sopra(",
         "window.etichette.at(nomi",
         "window.etichette.list(gruppo)",
         "grafico.interruzioni",
         "\"Marcatore\"",
     ] {
         assert!(script.contains(part), "{part}");
+    }
+    // La riga delle scritte la disegna il componente comune, con etichette.js.
+    let shared = read("avvenimenti.js");
+    for part in ["etichette.countWidth(g)", "etichette.draw(g, scritte"] {
+        assert!(shared.contains(part), "{part}");
     }
     for part in [
         "f.n, qui",
@@ -580,4 +586,29 @@ fn annotate_is_the_first_and_biggest_navigator_button() {
         let rule = css.split(".navigatore .navigatore-annota {").nth(1).unwrap();
         assert!(rule.split('}').next().unwrap().contains(part), "{part}");
     }
+}
+
+/// Le quattro famiglie: componente comune sui grafici, legenda in cima alla colonna e,
+/// quando la colonna non c'è, in una riga sopra il primo grafico.
+#[test]
+fn the_night_events_use_the_shared_component() {
+    let page = read("index.html");
+    let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(page.contains("href=\"avvenimenti.css\""));
+    assert!(at("etichette.js") < at("avvenimenti.js"));
+    assert!(at("avvenimenti.js") < at("consultazione.js"));
+    assert!(at("id=\"avv-legenda-riga\"") < at("id=\"cons-grafico\""));
+    assert!(at("class=\"ap-scheda colonna-voci\"") < at("id=\"avv-legenda\""));
+    assert!(at("id=\"avv-legenda\"") < at("id=\"colonna-titolo\""));
+    let charts = read("consultazione.js");
+    for part in [
+        "window.avvenimenti.sfondo(",
+        "window.avvenimenti.sopra(",
+        "window.avvenimenti.motivo(",
+        "zones: vistaGrafico.zone?.()",
+    ] {
+        assert!(charts.contains(part), "{part}");
+    }
+    // "<" e ">" non seguono il filtro della colonna, che vale solo lì.
+    assert!(!read("revisione.js").contains("tipoColonna === \"tutte\" || tipo"));
 }

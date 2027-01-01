@@ -17,7 +17,8 @@
   let trascinata = null; /* il tratto `[da, a]` scelto sul grafico per la nota aperta */
   let ancora = null; /* il tratto `{da, a}` accanto a cui sta la finestrella */
   const RIGHE = 500; /* le righe della tabella; Rust manda i primi 500 segnaposti di ogni tipo */
-  const TIPI = ["punta", "breve", "lunga"]; /* nell'ordine di `elenco.tipi` */
+  /* Le voci scritte a mano o dal pulsante dell'apparecchio. */
+  const annotata = (v) => v.genere === "nota" || v.genere === "marcatore";
   let tipoColonna = "lunga";
   let voceScelta = null; /* la chiave della riga scelta nella colonna */
   let inColonna = []; /* le voci della colonna, in ordine di ora */
@@ -80,12 +81,17 @@
     vistaGrafico.naviga?.();
   }
 
-  /* Gli istanti di "<" e ">" in tutta la notte: i segnaposti del filtro, non cancellati, le
-     note e i marcatori. */
+  /* Gli istanti di "<" e ">" in tutta la notte: i rilevati non eliminati, le note e i
+     marcatori. I filtri della colonna qui non valgono. */
   vistaGrafico.istanti = () => [
-    ...(elenco?.istanti ?? []).filter(([, tipo]) => tipoColonna === "tutte" || tipo === tipoColonna).map(([ms]) => ms),
-    ...(elenco?.voci ?? []).filter((v) => v.genere !== "segnaposto").map((v) => v.inizio_ms),
+    ...(elenco?.istanti ?? []).map(([ms]) => ms),
+    ...(elenco?.voci ?? []).filter(annotata).map((v) => v.inizio_ms),
   ];
+  /* Le zone grigie della miniatura, in tutta la notte. */
+  vistaGrafico.zone = () => (elenco?.voci ?? []).filter((v) => v.genere === "difetto")
+    .map((v) => ({ famiglia: v.famiglia, da_ms: v.inizio_ms, a_ms: v.fine_ms }));
+  vistaGrafico.testoNota = (n) => elenco?.voci.find((v) => v.genere === "nota" && v.n === n)?.dettaglio;
+  vistaGrafico.noteGuaste = () => Boolean(elenco?.guasto);
 
   /* La fascia sul grafico dice quale tratto è finito negli orari. */
   function segna(tratto) {
@@ -191,7 +197,7 @@
       azioni.append(modifica, rimuovi);
     }
     if (v.tratto && !elenco.attivita_guasto) {
-      const [testo, comando] = v.stato === "Cancellato" ? ["Ripristina", "ripristina"] : ["Cancella", "cancella"];
+      const [testo, comando] = v.stato === "Cancellato" ? ["Recupera", "ripristina"] : ["Elimina", "cancella"];
       const nome = v.stato === "Cancellato" ? `il segnaposto delle ${v.inizio}` : v.n;
       /* La riga sparisce e i numeri cambiano: il fuoco va al titolo della tabella. */
       const nodo = pulsante(testo, `${comando} ${v.tratto[0]}`, async () => {
@@ -200,21 +206,20 @@
       nodo.setAttribute("aria-label", `${testo} ${nome}`);
       azioni.append(nodo);
     }
-    return [vai, v.n, v.durata, el("span", v.dettaglio, "testo-nota"), v.stato, azioni];
+    return [vai, v.fine || "-", v.voce, el("span", v.dettaglio, "testo-nota"), azioni.childElementCount ? azioni : "-"];
   }
 
-  /* "Tutto" lascia fuori i cancellati, che hanno il loro filtro. */
+  /* "Tutto" lascia fuori gli eliminati, che hanno il loro filtro. */
   function nelFiltro(v, quale) {
-    const cancellato = v.stato === "Cancellato";
-    if (quale === "cancellato") return cancellato;
-    return !cancellato && (quale === "tutto" || v.genere === quale || v.tipo === quale);
+    const eliminato = v.stato === "Cancellato";
+    if (quale === "eliminato") return eliminato;
+    return !eliminato && (quale === "tutto" || v.famiglia === quale);
   }
 
   /* Quante sono le voci di un filtro: dei segnaposti Rust manda solo i primi, e i totali. */
   function totale(quale) {
-    if (quale === "segnaposto") return elenco.segnaposti;
-    if (quale === "cancellato") return elenco.cancellati;
-    if (TIPI.includes(quale)) return elenco.tipi[TIPI.indexOf(quale)];
+    if (quale === "rilevati") return elenco.segnaposti;
+    if (quale === "eliminato") return elenco.cancellati;
     const lette = elenco.voci.filter((v) => nelFiltro(v, quale) && v.genere !== "segnaposto").length;
     return quale === "tutto" ? lette + elenco.segnaposti : lette;
   }
@@ -225,20 +230,20 @@
       const quale = nodo.dataset.filtro;
       nodo.setAttribute("aria-pressed", String(quale === filtro));
       /* Note illeggibili: non si sa quante sono. */
-      const ignote = quale === "nota" && elenco?.guasto;
+      const ignote = quale === "tuoi" && elenco?.guasto;
       nodo.textContent = `${nodo.dataset.nome} ${ignote ? "-" : elenco ? totale(quale) : 0}`;
     }
     const viste = (elenco?.voci ?? []).filter((v) => nelFiltro(v, filtro)).slice(0, RIGHE);
     $("tabella-voci").replaceChildren(
       ...(viste.length
-        ? [tabella(["Inizio", "Voce", "Durata", "Dettaglio", "Stato", "Azioni"], viste.map(riga))]
+        ? [tabella(["Inizio", "Fine", "Voce", "Dettaglio", "Azioni"], viste.map(riga))]
         : []),
     );
     const altre = elenco ? totale(filtro) - viste.length : 0;
     $("voci-altre").hidden = altre <= 0;
     $("voci-altre").textContent = altre > 0 ? `La tabella si ferma alle prime ${viste.length} voci: ce ne sono altre ${altre}.` : "";
     $("voci-nessuna").hidden = !elenco || viste.length > 0;
-    const senzaNote = elenco?.guasto && (filtro === "tutto" || filtro === "nota");
+    const senzaNote = elenco?.guasto && (filtro === "tutto" || filtro === "tuoi");
     $("voci-nessuna").textContent = senzaNote ? "Le note non si possono leggere." : "Non ci sono voci.";
     const quante = elenco ? totale("tutto") : 0;
     $("voci-riassunto").textContent = elenco ? `${quante} ${quante === 1 ? "voce" : "voci"}` : "";
@@ -252,6 +257,8 @@
     $("note-guasto").hidden = !elenco?.guasto;
     comandi();
     colonna();
+    /* Sul grafico il testo delle note viene da qui. */
+    vistaGrafico.ridipingi?.();
   }
   vistaGrafico.voci = mostraVoci;
 
@@ -299,7 +306,7 @@
       const scegli = el("button", undefined, "voce-riga");
       scegli.type = "button";
       scegli.append(el("span", v.ora), el("span", maiuscola(v.tipo)));
-      if (v.cancellata) scegli.append(el("span", "cancellato", "solo-lettori"));
+      if (v.cancellata) scegli.append(el("span", "eliminato", "solo-lettori"));
       scegli.addEventListener("click", () => scegliVoce(v));
       nodo.append(scegli, ...tasti(v));
       return nodo;
@@ -374,9 +381,8 @@
     apri();
   }
 
-  /* La matita annota un segnaposto, che resta, o modifica una nota. La croce cancella un
-     segnaposto, che si recupera dalla riga barrata, o rimuove una nota, con la conferma.
-     I marcatori non hanno pulsanti. */
+  /* I rilevati hanno solo la croce, che li elimina: si recuperano dalla riga barrata. Le note
+     hanno la matita e la croce, con la conferma. I marcatori non hanno pulsanti. */
   function tasti(v) {
     if (v.fascia) {
       const { cancellabili } = vistaGrafico.disegnato().segnaposti;
@@ -388,12 +394,7 @@
         if (!cancellabili) return [];
         return [el("span", undefined, "voce-vuota"), azione(RECUPERA, "stato", `Recupera ${nome}`, cambia("ripristina"))];
       }
-      const annota = elenco.guasto ? el("span", undefined, "voce-vuota")
-        : azione(MATITA, "annota", `Annota ${nome}`, () => scriviNota(v, () => {
-          const { da_ms: da, a_ms: a } = v.fascia;
-          apriModulo(undefined, da, secondi(da, a, Math.max(a, vistaGrafico.disegnato().a_ms)));
-        }));
-      return cancellabili ? [annota, azione(CROCE, "stato", `Cancella ${nome}`, cambia("cancella"))] : [annota];
+      return cancellabili ? [el("span", undefined, "voce-vuota"), azione(CROCE, "stato", `Elimina ${nome}`, cambia("cancella"))] : [];
     }
     if (v.tipo !== "nota" || v.voce.id === null || elenco.guasto) return [];
     const { n } = v.voce;
@@ -432,7 +433,7 @@
     }
     puntoVisto = punto;
     if (scegliendo) return;
-    const voce = elenco?.voci.find((v) => v.genere !== "segnaposto" && v.inizio_ms === punto);
+    const voce = elenco?.voci.find((v) => annotata(v) && v.inizio_ms === punto);
     const fascia = punto === null
       ? null
       : vistaGrafico.disegnato()?.segnaposti.fasce.find((f) => punto >= f.da_ms && punto < f.a_ms);
@@ -460,8 +461,6 @@
       /* Il filtro vale anche per la voce scelta: con il nuovo può non comparire. */
       voceScelta = null;
       colonna();
-      /* "<" e ">" seguono lo stesso filtro. */
-      vistaGrafico.naviga();
     });
   }
 

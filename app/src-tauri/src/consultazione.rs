@@ -73,8 +73,8 @@ pub struct Grafico {
     pub notte_ms: i64,
     pub vedi: String,
     pub buchi: Option<String>,
-    /// Dove cominciano, in vista, i tratti senza campioni.
-    pub interruzioni: Vec<i64>,
+    /// Inizio e fine, in vista, dei tratti senza campioni.
+    pub interruzioni: Vec<(i64, i64)>,
     /// Il fuso in cui la pagina scrive l'ora del punto; assente vale quello del computer.
     pub fuso: Option<String>,
     pub tacche: Vec<Tacca>,
@@ -135,17 +135,33 @@ pub enum Genere {
     Segnaposto,
     Nota,
     Marcatore,
+    Difetto,
 }
 
-/// Una riga della tabella di segnaposti, note e marcatori.
+/// Le quattro famiglie degli avvenimenti, uguali in PolarPAP.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Famiglia {
+    Rilevati,
+    Tuoi,
+    Sospetto,
+    Assente,
+}
+
+/// Una riga della tabella degli avvenimenti.
 #[derive(Debug, Serialize)]
 pub struct Voce {
     pub genere: Genere,
-    /// "S1", "N1", "M1"...: ognuno in ordine di inizio; "-" i cancellati.
+    pub famiglia: Famiglia,
+    /// "Lunga", "Nota", "Marcatore", "Interruzione", "Saturazione"...
+    pub voce: String,
+    /// "S1", "N1", "M1", "D1"...: ognuno in ordine di inizio; "-" i cancellati.
     pub n: String,
     pub inizio: String,
     pub inizio_ms: i64,
-    /// Solo delle note su un intervallo; altrimenti vuota.
+    /// Solo dei difetti: la fine in ms, per le zone della miniatura.
+    pub fine_ms: Option<i64>,
+    /// Vuota per un istante.
     pub fine: String,
     pub durata: String,
     pub dettaglio: String,
@@ -160,7 +176,7 @@ pub struct Voce {
 
 #[derive(Debug, Serialize)]
 pub struct Voci {
-    /// In ordine di ora; alla stessa ora segnaposti, note, marcatori. Dei
+    /// In ordine di ora; alla stessa ora segnaposti, note, marcatori, difetti. Dei
     /// segnaposti ci sono solo i primi 500 di ogni tipo, dei cancellati i primi 500.
     pub voci: Vec<Voce>,
     /// Inizio e tipo di tutti i segnaposti non cancellati, senza il limite delle righe: per
@@ -243,8 +259,9 @@ pub struct Segno {
     pub n: String,
     pub da_ms: i64,
     pub a_ms: Option<i64>,
-    /// Ciò che si scrive sulla fascia: il nome degli elettrodi staccati e del Wi-Fi acceso.
+    /// Il nome del difetto; le note non ne hanno.
     pub nome: Option<&'static str>,
+    pub famiglia: Famiglia,
 }
 
 /// Lo shift della notte aperta e gli estremi che ne risultano.
@@ -510,10 +527,24 @@ fn breve(ms: i64) -> String {
     format!("{} s", decimale(ms as f64 / 1000.0))
 }
 
-/// "lunga, +38 mV, forza 60".
+/// "2,3 s, +38 mV, forza 60": il tipo sta nella colonna "Voce".
 fn dettaglio(v: &Attivita) -> String {
-    let tipo = attivita::tipo(v.a_ms - v.da_ms).nome();
-    format!("{tipo}, +{} mV, forza {}", v.picco_mv, decimale(v.forza))
+    let durata = breve(v.a_ms - v.da_ms);
+    format!("{durata}, +{} mV, forza {}", v.picco_mv, decimale(v.forza))
+}
+
+fn maiuscola(testo: &str) -> String {
+    let mut lettere = testo.chars();
+    let prima = lettere.next().map(char::to_uppercase);
+    prima.into_iter().flatten().chain(lettere).collect()
+}
+
+/// Sospetto se il segnale c'è ma non è affidabile, assente se non c'è.
+fn famiglia(tipo: Tipo) -> Famiglia {
+    match tipo {
+        Tipo::Saturazione | Tipo::Salto | Tipo::WiFi => Famiglia::Sospetto,
+        Tipo::Staccati | Tipo::Persi => Famiglia::Assente,
+    }
 }
 
 /// Un decimale, con la virgola; senza se è zero.
@@ -865,15 +896,18 @@ impl Notte {
         let tipo = attivita::tipo(v.a_ms - v.da_ms).nome();
         Voce {
             genere: Genere::Segnaposto,
+            famiglia: Famiglia::Rilevati,
+            voce: maiuscola(tipo),
             n,
             inizio: hms(&self.fuso, v.da_ms),
             inizio_ms: v.da_ms,
-            fine: String::new(),
+            fine: hms(&self.fuso, v.a_ms),
             durata: breve(v.a_ms - v.da_ms),
             dettaglio: dettaglio(v),
             stato,
             id: None,
             tratto: Some((v.da_ms, v.a_ms)),
+            fine_ms: None,
             tipo: Some(tipo),
         }
     }
@@ -899,6 +933,7 @@ impl Notte {
             da_ms: n.inizio_ms,
             a_ms: n.fine_ms,
             nome: None,
+            famiglia: Famiglia::Tuoi,
         })
         .collect()
     }
@@ -911,7 +946,8 @@ impl Notte {
                 n: format!("D{}", i + 1),
                 da_ms: d.da_ms,
                 a_ms: Some(d.a_ms),
-                nome: matches!(d.tipo, Tipo::Staccati | Tipo::WiFi).then(|| nome_difetto(d.tipo)),
+                nome: Some(nome_difetto(d.tipo)),
+                famiglia: famiglia(d.tipo),
             })
             .collect()
     }
@@ -920,6 +956,8 @@ impl Notte {
         let Note { note, guasto } = self.note();
         let note = note.into_iter().map(|n| Voce {
             genere: Genere::Nota,
+            famiglia: Famiglia::Tuoi,
+            voce: "Nota".into(),
             n: n.n,
             inizio: n.inizio,
             inizio_ms: n.inizio_ms,
@@ -931,11 +969,14 @@ impl Notte {
             stato: "A mano",
             id: Some(n.id),
             tratto: None,
+            fine_ms: None,
             tipo: None,
         });
         let marcatori = self.marcatori_dentro().enumerate();
         let marcatori = marcatori.map(|(i, ms)| Voce {
             genere: Genere::Marcatore,
+            famiglia: Famiglia::Tuoi,
+            voce: "Marcatore".into(),
             n: format!("M{}", i + 1),
             inizio: hms(&self.fuso, ms),
             inizio_ms: ms,
@@ -945,6 +986,7 @@ impl Notte {
             stato: "Marcatore",
             id: None,
             tratto: None,
+            fine_ms: None,
             tipo: None,
         });
         let mut voci = Vec::new();
@@ -966,7 +1008,32 @@ impl Notte {
         let prime = cancellate.iter().take(RIGHE);
         voci.extend(prime.map(|v| self.riga_segnaposto("-".into(), v, "Cancellato")));
         voci.extend(note.chain(marcatori));
-        // Alla stessa ora mostrata resta l'ordine S, N, M.
+        let difetti = self.difetti.iter().enumerate().map(|(i, d)| {
+            let lungo = lunga(d.a_ms - d.da_ms);
+            // I campioni persi sono le interruzioni del grafico.
+            let (voce, dettaglio) = match d.tipo {
+                Tipo::Persi => ("Interruzione", format!("{lungo} di campioni persi")),
+                tipo => (nome_difetto(tipo), lungo.clone()),
+            };
+            Voce {
+                genere: Genere::Difetto,
+                famiglia: famiglia(d.tipo),
+                voce: voce.into(),
+                n: format!("D{}", i + 1),
+                inizio: hms(&self.fuso, d.da_ms),
+                inizio_ms: d.da_ms,
+                fine: hms(&self.fuso, d.a_ms),
+                durata: lungo,
+                dettaglio,
+                stato: "Sistema",
+                id: None,
+                tratto: None,
+                fine_ms: Some(d.a_ms),
+                tipo: None,
+            }
+        });
+        voci.extend(difetti);
+        // Alla stessa ora mostrata resta l'ordine S, N, M, D.
         voci.sort_by_key(|v| v.inizio_ms.div_euclid(1000));
         let istanti = viste
             .iter()
@@ -1604,7 +1671,7 @@ impl Consultazione {
             vedi: format!("Stai vedendo: dalle {} alle {}.", ora(da), ora(a)),
             buchi: testo_buchi(&notte.buchi, da, a),
             interruzioni: buchi_in_vista(&notte.buchi, da, a)
-                .map(|&(inizio, _)| inizio.max(da))
+                .map(|&(inizio, fine)| (inizio.max(da), fine.max(inizio + PERIODO_MS).min(a)))
                 .collect(),
             fuso: notte.nome_fuso.clone(),
             tacche: tacche(fuso, da, a),

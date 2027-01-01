@@ -7,8 +7,10 @@
   <link rel="stylesheet" href="navigatore.css">
   <link rel="stylesheet" href="annota.css">
   <link rel="stylesheet" href="etichette.css">
+  <link rel="stylesheet" href="avvenimenti.css">
   <script src="importazione.js" defer></script>
   <script src="etichette.js" defer></script>
+  <script src="avvenimenti.js" defer></script>
   <script src="navigatore.js" defer></script>
   <script src="annota.js" defer></script>
   <script src="consultazione.js" defer></script>
@@ -183,6 +185,7 @@
         <p class="solo-lettori" id="cons-punto" role="status"></p>
         <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
 
+        <div id="avv-legenda-riga" class="avv-legenda--riga"></div>
         <div class="grafici-fianco">
           <div class="ap-scheda">
             <div class="segnale-testa">
@@ -211,6 +214,7 @@
             <p class="ap-nota" id="legenda"></p>
           </div>
           <section class="ap-scheda colonna-voci" aria-labelledby="colonna-titolo">
+            <div id="avv-legenda"></div>
             <h2 class="ap-sezione" id="colonna-titolo" tabindex="-1">Nel tratto visibile</h2>
             <p class="ap-nota" id="colonna-conta"></p>
             <div class="ap-selettore" role="group" aria-label="Segnaposti in colonna">
@@ -228,26 +232,24 @@
 
         <details class="ap-scheda richiudibile" id="voci">
           <summary id="titolo-voci">
-            <h2 class="ap-sezione">Segnaposti, note e marcatori</h2>
+            <h2 class="ap-sezione">Avvenimenti della notte</h2>
             <span class="riassunto" id="voci-riassunto"></span>
             <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
           </summary>
           <div class="gruppo">
             <div class="ap-selettore" role="group" aria-label="Voci mostrate">
               <button type="button" data-filtro="tutto">Tutto</button>
-              <button type="button" data-filtro="segnaposto">Segnaposti</button>
-              <button type="button" data-filtro="punta">Punte</button>
-              <button type="button" data-filtro="breve">Brevi</button>
-              <button type="button" data-filtro="lunga">Lunghe</button>
-              <button type="button" data-filtro="nota">Note</button>
-              <button type="button" data-filtro="marcatore">Marcatori</button>
-              <button type="button" data-filtro="cancellato">Cancellati</button>
+              <button type="button" data-filtro="rilevati">Rilevati</button>
+              <button type="button" data-filtro="tuoi">Tuoi</button>
+              <button type="button" data-filtro="sospetto">Sospetto</button>
+              <button type="button" data-filtro="assente">Assente</button>
+              <button type="button" data-filtro="eliminato">Eliminati</button>
             </div>
             <div class="ap-errore" id="voci-errore" role="alert" hidden></div>
             <p class="ap-nota" id="voci-nessuna" hidden>Non ci sono voci.</p>
             <div class="scorre" id="tabella-voci"></div>
             <p class="ap-nota" id="voci-altre" hidden></p>
-            <p class="ap-nota">Un clic sull'ora fissa lì il punto senza cambiare la durata. I segnaposti sono trovati in automatico, almeno 5 mV sopra il riposo per almeno 50 ms: punte sotto 0,25 s, brevi fino a 2 s, lunghe oltre. La forza è in mV per secondi. Quelli che non servono si cancellano. Non è una diagnosi.</p>
+            <p class="ap-nota">Un clic sull'ora fissa lì il punto senza cambiare la durata. I rilevati sono trovati in automatico, almeno 5 mV sopra il riposo per almeno 50 ms: punte sotto 0,25 s, brevi fino a 2 s, lunghe oltre. La forza è in mV per secondi. Quelli che non servono si eliminano; per correggerne uno, eliminalo e crea una nota. Non è una diagnosi.</p>
           </div>
         </details>
         <div id="finestrella"></div>
