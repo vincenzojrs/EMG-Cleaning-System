@@ -114,7 +114,7 @@ main p.media-legenda { display: flex; gap: var(--spazio-5); }
 .box-sintetici { margin: 0; }
 .grafici-fianco { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spazio-4); width: 100%; }
 @media (min-width: 1000px) {
-  .grafici-fianco { grid-template-columns: minmax(0, 1fr) 280px; }
+  .grafici-fianco { grid-template-columns: minmax(0, 1fr) 320px; }
   /* Il menu di destra è alto quanto il riquadro del segnale: `contain` lo toglie dal calcolo della riga, e scorre solo l'elenco. */
   main section.colonna-voci { contain: size; }
 }
