@@ -4,7 +4,15 @@
   <meta charset="utf-8">
   <title>EMGPAP</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="navigatore.css">
+  <link rel="stylesheet" href="annota.css">
+  <link rel="stylesheet" href="etichette.css">
+  <link rel="stylesheet" href="avvenimenti.css">
   <script src="importazione.js" defer></script>
+  <script src="etichette.js" defer></script>
+  <script src="avvenimenti.js" defer></script>
+  <script src="navigatore.js" defer></script>
+  <script src="annota.js" defer></script>
   <script src="consultazione.js" defer></script>
   <script src="gesti.js" defer></script>
   <script src="esportazione.js" defer></script>
@@ -123,7 +131,10 @@
         <div class="ap-scheda testata-notte">
           <div class="ap-comandi">
             <h1 class="ap-titolo" id="titolo-cons-grafico" tabindex="-1"></h1>
-            <button type="button" class="ap-btn ap-btn--principale" id="esporta-apri">Esporta</button>
+            <div class="ap-comandi">
+              <button type="button" class="ap-btn" id="sessione-mostra">Mostra nella cartella</button>
+              <button type="button" class="ap-btn ap-btn--principale" id="esporta-apri">Esporta</button>
+            </div>
           </div>
           <dl class="dati">
             <div><dt>Difetti</dt><dd id="notte-difetti"></dd></div>
@@ -143,8 +154,12 @@
           <div class="box"><dt>Segnale non usabile</dt><dd id="notte-non-usabile"></dd></div>
         </dl>
 
-        <details class="ap-scheda" id="shift">
-          <summary><h2 class="ap-sezione" id="shift-titolo">Shift</h2> <span class="ap-nota" id="shift-riassunto"></span></summary>
+        <details class="ap-scheda richiudibile" id="shift">
+          <summary>
+            <h2 class="ap-sezione" id="shift-titolo">Shift temporale</h2>
+            <span class="riassunto" id="shift-riassunto"></span>
+            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+          </summary>
           <div class="gruppo">
             <p class="ap-avviso" id="shift-guasto" role="status" hidden></p>
             <fieldset class="shift-campi" id="shift-campi" aria-labelledby="shift-titolo">
@@ -155,103 +170,81 @@
             </fieldset>
             <div class="ap-errore" id="shift-errore" role="alert" hidden></div>
             <p class="ap-nota">+ : l'orologio del PAP è avanti, gli orari esportati si spostano in avanti</p>
-            <dl class="dati">
-              <div><dt>Nuovo inizio</dt><dd id="shift-inizio"></dd></div>
-              <div><dt>Nuova fine</dt><dd id="shift-fine"></dd></div>
-            </dl>
+            <table class="ap-tabella" aria-labelledby="shift-titolo">
+              <thead><tr><td></td><th scope="col">Originale</th><th scope="col">Con lo scarto</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Inizio</th><td id="shift-inizio-originale"></td><td id="shift-inizio"></td></tr>
+                <tr><th scope="row">Fine</th><td id="shift-fine-originale"></td><td id="shift-fine"></td></tr>
+              </tbody>
+            </table>
             <p class="ap-nota">Lo scarto si applica a tutto ciò che esporti e resta ricordato per questa sessione. Al massimo 24 ore. Gli originali non cambiano.</p>
           </div>
         </details>
 
-        <div class="zoom-riga">
-          <div class="ap-comandi" id="cons-zoom" hidden>
-            <span id="cons-intervallo"></span>
-            <button type="button" class="ap-btn" id="cons-indietro" aria-label="Indietro nel tempo">Indietro</button>
-            <button type="button" class="ap-btn" id="cons-avanti" aria-label="Avanti nel tempo">Avanti</button>
-            <button type="button" class="ap-btn" id="cons-annulla-zoom">Annulla zoom</button>
-          </div>
-          <div class="ap-selettore" id="cons-durate" role="group" aria-label="Durata">
-            <button type="button" data-durata="notte">Notte intera</button>
-            <button type="button" data-durata="3600000">1 ora</button>
-            <button type="button" data-durata="600000">10 min</button>
-            <button type="button" data-durata="300000">5 min</button>
-            <button type="button" data-durata="120000">2 min</button>
-            <button type="button" data-durata="30000">30 s</button>
-            <button type="button" data-durata="10000">10 s</button>
-          </div>
-          <details class="comandi">
-            <summary class="ap-btn">Comandi</summary>
-            <p class="ap-nota">Trascina sul grafico per ingrandire, con Maiusc per spostarti. Un clic fissa il punto, il doppio clic apre una nota, e con il punto fissato anche "Annota alle": con la nota aperta, un clic o un trascinamento ne scelgono gli orari. Da tastiera: frecce per spostarti, Invio sul grafico fissa il punto, Maiusc e frecce lo spostano, Inizio e Fine lo portano ai bordi. Esc libera il punto, poi torna alla notte intera. Sui segnaposti il passaggio del mouse dice tipo e durata. Nella colonna a fianco un clic su una voce fissa il punto senza cambiare la durata, frecce su e giù scorrono le voci e la X cancella il segnaposto o rimuove la nota.</p>
-          </details>
-        </div>
         <p class="ap-errore" id="cons-errore-zoom" role="alert" hidden></p>
         <p class="solo-lettori" id="cons-punto" role="status"></p>
         <p class="ap-avviso" id="cons-buchi" role="status" hidden></p>
 
+        <div id="avv-legenda-riga" class="avv-legenda--riga"></div>
         <div class="grafici-fianco">
           <div class="ap-scheda">
-            <h2 class="ap-sezione">Segnale (mV, 100 Hz)</h2>
+            <div class="segnale-testa">
+              <div class="titolo-segnale" id="titolo-segnale-riga">
+                <h2 class="ap-sezione" id="titolo-segnale">Segnale (mV, 100 Hz)</h2>
+                <button type="button" class="ap-btn matita" id="sensore-rinomina" aria-label="Rinomina il sensore" title="Rinomina il sensore" hidden><span class="avv-icona avv-icona--modifica" aria-hidden="true"></span></button>
+              </div>
+              <form id="sensore-modulo" novalidate hidden>
+                <input type="text" id="sensore" maxlength="60" list="sensori-usati" autocomplete="off" aria-label="Nome del sensore" title="Invio salva, Esc annulla - Nome originale: Segnale">
+                <span class="unita">(mV, 100 Hz)</span>
+                <button type="submit" class="ap-btn sensore-salva" aria-label="Salva il nome del sensore" title="Salva"><span class="avv-icona avv-icona--spunta" aria-hidden="true"></span></button>
+                <button type="button" class="ap-btn sensore-tasto" id="sensore-annulla" aria-label="Annulla la rinomina" title="Annulla"><span class="avv-icona avv-icona--elimina" aria-hidden="true"></span></button>
+                <datalist id="sensori-usati"></datalist>
+              </form>
+              <div class="media-comandi" role="group" aria-label="Media mobile">
+                <label id="media-ampiezza-box" class="media-ampiezza"><span>Ampiezza</span><input id="media-ampiezza" type="range" min="1" max="60" step="1" value="10"><output id="media-ampiezza-testo"></output></label>
+                <label class="ap-casella"><input id="media-attiva" type="checkbox">Media mobile</label>
+              </div>
+            </div>
+            <div class="ap-errore" id="sensore-errore" role="alert" hidden></div>
             <div class="chart" id="cons-riquadro" tabindex="0" role="group" aria-label="Grafico del segnale: Invio fissa il punto, frecce per spostarti, Esc per la notte intera">
               <canvas id="cons-grafico" role="img"></canvas>
             </div>
             <p class="ap-nota" id="cons-nessuno" hidden>Nessun campione in questo tratto.</p>
+            <p class="ap-nota media-legenda" id="media-legenda"><span><span class="tratto originale" aria-hidden="true"></span>Originale</span><span><span class="tratto media" aria-hidden="true"></span>Media mobile</span></p>
             <p class="ap-nota" id="legenda"></p>
           </div>
           <section class="ap-scheda colonna-voci" aria-labelledby="colonna-titolo">
-            <h2 class="ap-sezione" id="colonna-titolo" tabindex="-1">Nel tratto visibile</h2>
-            <p class="ap-nota" id="colonna-conta"></p>
-            <div class="ap-selettore" role="group" aria-label="Segnaposti in colonna">
-              <button type="button" data-colonna="tutte">Tutte</button>
-              <button type="button" data-colonna="lunga">Lunghe</button>
-              <button type="button" data-colonna="breve">Brevi</button>
-              <button type="button" data-colonna="punta">Punte</button>
-            </div>
-            <div class="ap-errore" id="colonna-errore" role="alert" hidden></div>
-            <p class="ap-nota" id="colonna-vuota" hidden></p>
-            <ul id="colonna-righe" aria-labelledby="colonna-titolo"></ul>
           </section>
         </div>
 
-        <details class="ap-scheda" id="voci">
-          <summary id="titolo-voci"><h2 class="ap-sezione">Segnaposti, note e marcatori</h2> <span class="ap-nota" id="voci-riassunto"></span></summary>
+        <details class="ap-scheda richiudibile" id="voci">
+          <summary id="titolo-voci">
+            <h2 class="ap-sezione">Avvenimenti della notte</h2>
+            <span class="riassunto" id="voci-riassunto"></span>
+            <svg class="freccia" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7 9 11.5 13.5 7"></path></svg>
+          </summary>
           <div class="gruppo">
             <div class="ap-selettore" role="group" aria-label="Voci mostrate">
               <button type="button" data-filtro="tutto">Tutto</button>
-              <button type="button" data-filtro="segnaposto">Segnaposti</button>
-              <button type="button" data-filtro="punta">Punte</button>
-              <button type="button" data-filtro="breve">Brevi</button>
-              <button type="button" data-filtro="lunga">Lunghe</button>
-              <button type="button" data-filtro="nota">Note</button>
-              <button type="button" data-filtro="marcatore">Marcatori</button>
-              <button type="button" data-filtro="cancellato">Cancellati</button>
+              <button type="button" data-filtro="rilevati">Rilevati</button>
+              <button type="button" data-filtro="tuoi">Tuoi</button>
+              <button type="button" data-filtro="sospetto">Sospetto</button>
+              <button type="button" data-filtro="assente">Assente</button>
+              <button type="button" data-filtro="eliminato">Eliminati</button>
             </div>
             <div class="ap-errore" id="voci-errore" role="alert" hidden></div>
             <p class="ap-nota" id="voci-nessuna" hidden>Non ci sono voci.</p>
             <div class="scorre" id="tabella-voci"></div>
             <p class="ap-nota" id="voci-altre" hidden></p>
-            <p class="ap-nota">Un clic sull'ora fissa lì il punto senza cambiare la durata. I segnaposti sono trovati in automatico, almeno 5 mV sopra il riposo per almeno 50 ms: punte sotto 0,25 s, brevi fino a 2 s, lunghe oltre. La forza è in mV per secondi. Quelli che non servono si cancellano. Non è una diagnosi.</p>
+            <p class="ap-nota">Un clic sull'ora fissa lì il punto senza cambiare la durata. I rilevati sono trovati in automatico, almeno 5 mV sopra il riposo per almeno 50 ms: punte sotto 0,25 s, brevi fino a 2 s, lunghe oltre. La forza è in mV per secondi. Quelli che non servono si eliminano; per correggerne uno, eliminalo e crea una nota. Non è una diagnosi.</p>
           </div>
         </details>
+        <div id="finestrella"></div>
       </section>
 
       <section id="rev-note" aria-label="Note" hidden>
-        <button type="button" class="ap-btn ap-btn--contesto" id="nota-alle" hidden></button>
         <div class="ap-errore" id="nota-errore" role="alert" hidden></div>
-        <form class="ap-scheda" id="nota-modulo" aria-label="Nota" novalidate hidden>
-          <div class="ap-comandi">
-            <label class="ap-campo">Ora di inizio <input type="time" step="1" id="nota-inizio"></label>
-            <label class="ap-campo">Ora di fine (facoltativa) <input type="time" step="1" id="nota-fine"></label>
-            <label class="ap-campo" id="campo-testo">Nota <input type="text" id="nota-testo" maxlength="200"></label>
-          </div>
-          <div class="ap-comandi" id="nota-doppia" hidden>
-            <button type="button" class="ap-btn" data-volta="prima">La prima volta</button>
-            <button type="button" class="ap-btn" data-volta="seconda">La seconda volta</button>
-          </div>
-          <div class="ap-comandi">
-            <button type="submit" class="ap-btn ap-btn--principale">Salva nota</button>
-            <button type="button" class="ap-btn" id="nota-annulla">Annulla</button>
-          </div>
-        </form>
+        <div id="cons-navigatore"></div>
       </section>
     </div>
 
@@ -279,6 +272,10 @@
         <label class="scelta-esporta">
           <input type="checkbox" id="esporta-eventi" checked>
           <span><strong>Attività, marcatori, note e difetti</strong><span class="ap-nota" id="esporta-voci"></span></span>
+        </label>
+        <label class="scelta-esporta">
+          <input type="checkbox" id="esporta-media">
+          <span><strong>Medie mobili</strong><span class="ap-nota" id="esporta-media-testo"></span></span>
         </label>
       </div>
       <p class="ap-errore" id="esporta-senza-eventi" role="alert" hidden></p>
@@ -328,11 +325,11 @@
     </div>
   </dialog>
 
-  <dialog class="ap-conferma" id="nota-conferma" aria-labelledby="nota-domanda">
-    <p id="nota-domanda"></p>
+  <dialog class="ap-conferma" id="bozza-conferma" aria-labelledby="bozza-domanda">
+    <p id="bozza-domanda">Nota non salvata: ciò che hai scritto andrà perso.</p>
     <form method="dialog" class="ap-comandi">
-      <button class="ap-btn" autofocus>Annulla</button>
-      <button class="ap-btn ap-btn--elimina" value="rimuovi">Rimuovi</button>
+      <button class="ap-btn" autofocus>Continua a scrivere</button>
+      <button class="ap-btn" value="scarta">Scarta il testo</button>
     </form>
   </dialog>
 </body>

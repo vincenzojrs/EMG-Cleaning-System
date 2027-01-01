@@ -6,7 +6,7 @@ use crate::difetti::{self, Difetto, Punto, Tipo};
 use crate::esportazione::{self, Contenuto, Pacchetto, Scelte};
 use crate::importazione::{durata, titolo, Quale};
 use crate::logger::{self, scarto_ms, Campione, MARGINE_ORA};
-use crate::sessione::{self, Letta, Origine, Scarto, Sessione};
+use crate::sessione::{self, Letta, Origine, Scarto, SensoreLetto, Sessione};
 use jiff::civil::Time;
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, ZonedDateTime};
@@ -73,6 +73,8 @@ pub struct Grafico {
     pub notte_ms: i64,
     pub vedi: String,
     pub buchi: Option<String>,
+    /// Inizio e fine, in vista, dei tratti senza campioni.
+    pub interruzioni: Vec<(i64, i64)>,
     /// Il fuso in cui la pagina scrive l'ora del punto; assente vale quello del computer.
     pub fuso: Option<String>,
     pub tacche: Vec<Tacca>,
@@ -90,6 +92,8 @@ pub struct Grafico {
     pub riposo: Vec<Vec<[f64; 3]>>,
     /// Perché non c'è il riposo in tutta la notte.
     pub senza_riposo: Option<&'static str>,
+    /// La media mobile chiesta, come `tratti` con minimo e massimo per colonna.
+    pub media: Option<Vec<Vec<[f64; 3]>>>,
 }
 
 /// Una fascia di attività sul grafico.
@@ -111,6 +115,8 @@ pub struct Segnaposti {
     pub soglia_mv: i16,
     pub quanti: usize,
     pub fasce: Vec<Segnaposto>,
+    /// I cancellati in vista, senza numero: la colonna li barra, il grafico non li disegna.
+    pub cancellate: Vec<Segnaposto>,
     /// Falso se il campo `attivita` non si legge: non si può cancellare.
     pub cancellabili: bool,
 }
@@ -129,17 +135,33 @@ pub enum Genere {
     Segnaposto,
     Nota,
     Marcatore,
+    Difetto,
 }
 
-/// Una riga della tabella di segnaposti, note e marcatori.
+/// Le quattro famiglie degli avvenimenti, uguali in PolarPAP.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Famiglia {
+    Rilevati,
+    Tuoi,
+    Sospetto,
+    Assente,
+}
+
+/// Una riga della tabella degli avvenimenti.
 #[derive(Debug, Serialize)]
 pub struct Voce {
     pub genere: Genere,
-    /// "S1", "N1", "M1"...: ognuno in ordine di inizio; "-" i cancellati.
+    pub famiglia: Famiglia,
+    /// "Lunga", "Nota", "Marcatore", "Interruzione", "Saturazione"...
+    pub voce: String,
+    /// "S1", "N1", "M1", "D1"...: ognuno in ordine di inizio; "-" i cancellati.
     pub n: String,
     pub inizio: String,
     pub inizio_ms: i64,
-    /// Solo delle note su un intervallo; altrimenti vuota.
+    /// Solo dei difetti: la fine in ms, per le zone della miniatura.
+    pub fine_ms: Option<i64>,
+    /// Vuota per un istante.
     pub fine: String,
     pub durata: String,
     pub dettaglio: String,
@@ -154,9 +176,12 @@ pub struct Voce {
 
 #[derive(Debug, Serialize)]
 pub struct Voci {
-    /// In ordine di ora; alla stessa ora segnaposti, note, marcatori. Dei
+    /// In ordine di ora; alla stessa ora segnaposti, note, marcatori, difetti. Dei
     /// segnaposti ci sono solo i primi 500 di ogni tipo, dei cancellati i primi 500.
     pub voci: Vec<Voce>,
+    /// Inizio e tipo di tutti i segnaposti non cancellati, senza il limite delle righe: per
+    /// il navigatore.
+    pub istanti: Vec<(i64, &'static str)>,
     pub segnaposti: usize,
     /// Punte, brevi e lunghe tra i segnaposti.
     pub tipi: [usize; 3],
@@ -234,8 +259,9 @@ pub struct Segno {
     pub n: String,
     pub da_ms: i64,
     pub a_ms: Option<i64>,
-    /// Ciò che si scrive sulla fascia: il nome degli elettrodi staccati e del Wi-Fi acceso.
+    /// Il nome del difetto; le note non ne hanno.
     pub nome: Option<&'static str>,
+    pub famiglia: Famiglia,
 }
 
 /// Lo shift della notte aperta e gli estremi che ne risultano.
@@ -244,11 +270,33 @@ pub struct Shift {
     pub secondi: i64,
     /// "+2 min 30 s", "Nessuno".
     pub testo: String,
-    /// `hh:mm:ss` del primo campione e della fine dell'ultimo, spostati.
+    /// `hh:mm:ss` del primo campione e della fine dell'ultimo, spostati e com'erano.
     pub inizio: String,
     pub fine: String,
+    pub inizio_originale: String,
+    pub fine_originale: String,
     /// Perché quello salvato non si può leggere né modificare.
     pub guasto: Option<&'static str>,
+}
+
+/// Il sensore della notte aperta.
+#[derive(Debug, Serialize)]
+pub struct Sensore {
+    /// Vuoto se non è scritto.
+    pub nome: String,
+    /// I nomi delle altre notti e di questa, come suggerimento.
+    pub usati: Vec<String>,
+    /// Perché quello salvato non si può leggere né modificare.
+    pub guasto: Option<&'static str>,
+}
+
+/// La parte del nome del file presa dal sensore: lettere e cifre, il resto diventa "-".
+fn per_file(nome: &str) -> String {
+    let parti: Vec<&str> = nome
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|p| !p.is_empty())
+        .collect();
+    parti.join("-").chars().take(40).collect()
 }
 
 /// Ciò che la finestra "Esporta" mostra prima di scrivere.
@@ -302,6 +350,7 @@ struct Notte {
     sovrapposte: bool,
     annotazioni: Annotazioni,
     scarto: Scarto,
+    sensore: SensoreLetto,
     difetti: Vec<Difetto>,
     /// Quali punti stanno fuori dai difetti.
     buoni: Vec<bool>,
@@ -394,6 +443,42 @@ fn curva(
     tratti
 }
 
+/// Per ogni punto la media di quelli a non più di `mezza` ms. Conta solo i campioni buoni e
+/// non attraversa un buco né un difetto: un campione difettoso non ha media.
+fn medie(punti: &[Punto], buoni: &[bool], mezza: i64) -> Vec<Option<f64>> {
+    let mut medie = vec![None; punti.len()];
+    let mut i = 0;
+    while i < punti.len() {
+        if !buoni[i] {
+            i += 1;
+            continue;
+        }
+        // Il tratto di campioni buoni e senza buchi che comincia in `i`.
+        let fine = (i + 1..punti.len())
+            .find(|&j| !buoni[j] || punti[j].tratto != punti[i].tratto)
+            .unwrap_or(punti.len());
+        let (mut basso, mut alto, mut somma) = (i, i, 0_i64);
+        for j in i..fine {
+            while alto < fine && punti[alto].ms - punti[j].ms <= mezza {
+                somma += i64::from(punti[alto].mv);
+                alto += 1;
+            }
+            while punti[j].ms - punti[basso].ms > mezza {
+                somma -= i64::from(punti[basso].mv);
+                basso += 1;
+            }
+            medie[j] = Some(somma as f64 / (alto - basso) as f64);
+        }
+        i = fine;
+    }
+    medie
+}
+
+/// Metà della finestra della media, in ms: da 1 a 60 s.
+fn mezza(secondi: u32) -> i64 {
+    i64::from(secondi.clamp(1, 60)) * 500
+}
+
 /// Da tre a sei valori tondi attorno a ciò che si vede.
 fn scala(valori: impl Iterator<Item = i32> + Clone) -> Vec<i32> {
     let Some(minimo) = valori.clone().min() else {
@@ -442,10 +527,24 @@ fn breve(ms: i64) -> String {
     format!("{} s", decimale(ms as f64 / 1000.0))
 }
 
-/// "lunga, +38 mV, forza 60".
+/// "2,3 s, +38 mV, forza 60": il tipo sta nella colonna "Voce".
 fn dettaglio(v: &Attivita) -> String {
-    let tipo = attivita::tipo(v.a_ms - v.da_ms).nome();
-    format!("{tipo}, +{} mV, forza {}", v.picco_mv, decimale(v.forza))
+    let durata = breve(v.a_ms - v.da_ms);
+    format!("{durata}, +{} mV, forza {}", v.picco_mv, decimale(v.forza))
+}
+
+fn maiuscola(testo: &str) -> String {
+    let mut lettere = testo.chars();
+    let prima = lettere.next().map(char::to_uppercase);
+    prima.into_iter().flatten().chain(lettere).collect()
+}
+
+/// Sospetto se il segnale c'è ma non è affidabile, assente se non c'è.
+fn famiglia(tipo: Tipo) -> Famiglia {
+    match tipo {
+        Tipo::Saturazione | Tipo::Salto | Tipo::WiFi => Famiglia::Sospetto,
+        Tipo::Staccati | Tipo::Persi => Famiglia::Assente,
+    }
 }
 
 /// Un decimale, con la virgola; senza se è zero.
@@ -481,14 +580,19 @@ fn origine(sessione: &Sessione) -> String {
     origini.join(", ")
 }
 
+/// I tratti senza campioni che toccano la vista.
+fn buchi_in_vista(buchi: &[(i64, i64)], da: i64, a: i64) -> impl Iterator<Item = &(i64, i64)> {
+    // Anche un indice saltato senza tempo perso conta.
+    buchi
+        .iter()
+        .filter(move |&&(inizio, fine)| inizio < a && fine.max(inizio + 1) > da)
+}
+
 fn testo_buchi(buchi: &[(i64, i64)], da: i64, a: i64) -> Option<String> {
     let (mut quanti, mut totale) = (0, 0);
-    for &(inizio, fine) in buchi {
-        // Anche un indice saltato senza tempo perso conta.
-        if inizio < a && fine.max(inizio + 1) > da {
-            quanti += 1;
-            totale += fine.min(a) - inizio.max(da);
-        }
+    for &(inizio, fine) in buchi_in_vista(buchi, da, a) {
+        quanti += 1;
+        totale += fine.min(a) - inizio.max(da);
     }
     let tratti = match quanti {
         0 => return None,
@@ -606,12 +710,15 @@ impl Notte {
             })
     }
 
-    /// `AAAA-MM-GG_HHMMSS_EMG_export`, dall'ora locale dell'inizio con lo scarto.
+    /// `AAAA-MM-GG_HHMMSS_EMG_export`, dall'ora locale dell'inizio con lo scarto; con il nome
+    /// del sensore, `..._EMG_<sensore>_export`.
     fn nome_pacchetto(&self, scarto_ns: i64) -> String {
         let inizio = self.punti.first().map_or(0, |p| p.ms) + scarto_ns / 1_000_000;
-        locale(&self.fuso, inizio)
-            .strftime("%Y-%m-%d_%H%M%S_EMG_export")
-            .to_string()
+        let quando = locale(&self.fuso, inizio).strftime("%Y-%m-%d_%H%M%S");
+        match per_file(self.sensore.as_deref().unwrap_or_default()) {
+            sensore if sensore.is_empty() => format!("{quando}_EMG_export"),
+            sensore => format!("{quando}_EMG_{sensore}_export"),
+        }
     }
 
     /// Ciò che va in `events.csv`: difetti, segnaposti non cancellati, marcatori e note.
@@ -754,24 +861,33 @@ impl Notte {
     }
 
     fn segnaposti(&self, da: i64, a: i64) -> Segnaposti {
-        let (viste, _) = self.attivita();
-        let in_vista = viste.iter().enumerate();
-        let fasce = in_vista
-            .filter(|(_, v)| v.da_ms < a && v.a_ms > da)
-            .map(|(i, v)| Segnaposto {
-                n: format!("S{}", i + 1),
-                da_ms: v.da_ms,
-                a_ms: v.a_ms,
-                tipo: attivita::tipo(v.a_ms - v.da_ms).nome(),
-                inizio: hms(&self.fuso, v.da_ms),
-                durata: breve(v.a_ms - v.da_ms),
-                dettaglio: dettaglio(v),
-            })
+        let (viste, cancellate) = self.attivita();
+        let in_vista = |v: &Attivita| v.da_ms < a && v.a_ms > da;
+        let fascia = |n: String, v: &Attivita| Segnaposto {
+            n,
+            da_ms: v.da_ms,
+            a_ms: v.a_ms,
+            tipo: attivita::tipo(v.a_ms - v.da_ms).nome(),
+            inizio: hms(&self.fuso, v.da_ms),
+            durata: breve(v.a_ms - v.da_ms),
+            dettaglio: dettaglio(v),
+        };
+        let fasce = viste
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| in_vista(v))
+            .map(|(i, v)| fascia(format!("S{}", i + 1), v))
+            .collect();
+        let cancellate = cancellate
+            .iter()
+            .filter(|v| in_vista(v))
+            .map(|v| fascia("-".into(), v))
             .collect();
         Segnaposti {
             soglia_mv: attivita::SOGLIA_MV,
             quanti: viste.len(),
             fasce,
+            cancellate,
             cancellabili: self.attivita_guasto.is_none(),
         }
     }
@@ -780,15 +896,18 @@ impl Notte {
         let tipo = attivita::tipo(v.a_ms - v.da_ms).nome();
         Voce {
             genere: Genere::Segnaposto,
+            famiglia: Famiglia::Rilevati,
+            voce: maiuscola(tipo),
             n,
             inizio: hms(&self.fuso, v.da_ms),
             inizio_ms: v.da_ms,
-            fine: String::new(),
+            fine: hms(&self.fuso, v.a_ms),
             durata: breve(v.a_ms - v.da_ms),
             dettaglio: dettaglio(v),
             stato,
             id: None,
             tratto: Some((v.da_ms, v.a_ms)),
+            fine_ms: None,
             tipo: Some(tipo),
         }
     }
@@ -814,6 +933,7 @@ impl Notte {
             da_ms: n.inizio_ms,
             a_ms: n.fine_ms,
             nome: None,
+            famiglia: Famiglia::Tuoi,
         })
         .collect()
     }
@@ -826,7 +946,8 @@ impl Notte {
                 n: format!("D{}", i + 1),
                 da_ms: d.da_ms,
                 a_ms: Some(d.a_ms),
-                nome: matches!(d.tipo, Tipo::Staccati | Tipo::WiFi).then(|| nome_difetto(d.tipo)),
+                nome: Some(nome_difetto(d.tipo)),
+                famiglia: famiglia(d.tipo),
             })
             .collect()
     }
@@ -835,6 +956,8 @@ impl Notte {
         let Note { note, guasto } = self.note();
         let note = note.into_iter().map(|n| Voce {
             genere: Genere::Nota,
+            famiglia: Famiglia::Tuoi,
+            voce: "Nota".into(),
             n: n.n,
             inizio: n.inizio,
             inizio_ms: n.inizio_ms,
@@ -846,11 +969,14 @@ impl Notte {
             stato: "A mano",
             id: Some(n.id),
             tratto: None,
+            fine_ms: None,
             tipo: None,
         });
         let marcatori = self.marcatori_dentro().enumerate();
         let marcatori = marcatori.map(|(i, ms)| Voce {
             genere: Genere::Marcatore,
+            famiglia: Famiglia::Tuoi,
+            voce: "Marcatore".into(),
             n: format!("M{}", i + 1),
             inizio: hms(&self.fuso, ms),
             inizio_ms: ms,
@@ -860,6 +986,7 @@ impl Notte {
             stato: "Marcatore",
             id: None,
             tratto: None,
+            fine_ms: None,
             tipo: None,
         });
         let mut voci = Vec::new();
@@ -881,10 +1008,40 @@ impl Notte {
         let prime = cancellate.iter().take(RIGHE);
         voci.extend(prime.map(|v| self.riga_segnaposto("-".into(), v, "Cancellato")));
         voci.extend(note.chain(marcatori));
-        // Alla stessa ora mostrata resta l'ordine S, N, M.
+        let difetti = self.difetti.iter().enumerate().map(|(i, d)| {
+            let lungo = lunga(d.a_ms - d.da_ms);
+            // I campioni persi sono le interruzioni del grafico.
+            let (voce, dettaglio) = match d.tipo {
+                Tipo::Persi => ("Interruzione", format!("{lungo} di campioni persi")),
+                tipo => (nome_difetto(tipo), lungo.clone()),
+            };
+            Voce {
+                genere: Genere::Difetto,
+                famiglia: famiglia(d.tipo),
+                voce: voce.into(),
+                n: format!("D{}", i + 1),
+                inizio: hms(&self.fuso, d.da_ms),
+                inizio_ms: d.da_ms,
+                fine: hms(&self.fuso, d.a_ms),
+                durata: lungo,
+                dettaglio,
+                stato: "Sistema",
+                id: None,
+                tratto: None,
+                fine_ms: Some(d.a_ms),
+                tipo: None,
+            }
+        });
+        voci.extend(difetti);
+        // Alla stessa ora mostrata resta l'ordine S, N, M, D.
         voci.sort_by_key(|v| v.inizio_ms.div_euclid(1000));
+        let istanti = viste
+            .iter()
+            .map(|v| (v.da_ms, attivita::tipo(v.a_ms - v.da_ms).nome()))
+            .collect();
         Voci {
             voci,
+            istanti,
             segnaposti: viste.len(),
             tipi,
             riepilogo,
@@ -919,6 +1076,7 @@ impl Notte {
             unite,
             scarto,
             attivita,
+            sensore,
             testo,
         } = letta;
         let mut campioni: Vec<(i64, usize, Campione)> = Vec::new();
@@ -1035,6 +1193,7 @@ impl Notte {
             sovrapposte,
             annotazioni: Annotazioni::leggi(&cartella),
             scarto,
+            sensore,
             cartella,
             aperta,
             nome_fuso: riconosciuto(&sessione.fuso).and(Some(sessione.fuso)),
@@ -1199,6 +1358,14 @@ impl Consultazione {
         self.notte = None;
     }
 
+    /// La cartella della sessione aperta, da mostrare nel Finder.
+    pub fn cartella_sessione(&self) -> Result<PathBuf, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        Some(notte.cartella.clone())
+            .filter(|c| c.is_dir())
+            .ok_or_else(|| "La cartella della sessione non c'è più.".into())
+    }
+
     pub fn voci(&self) -> Result<Voci, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         Ok(notte.voci())
@@ -1326,6 +1493,7 @@ impl Consultazione {
             blocco: notte
                 .scarto
                 .err()
+                .or(notte.sensore.as_ref().err().copied())
                 .or(notte.sovrapposte.then_some(esportazione::SOVRAPPOSTI)),
         })
     }
@@ -1333,15 +1501,15 @@ impl Consultazione {
     pub fn scarto(&self) -> Result<Shift, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         let ns = notte.scarto.unwrap_or(0);
-        let ora = |i: Option<&Punto>, dopo| {
-            let ms = i.map_or(0, |p| p.ms) + dopo + ns / 1_000_000;
-            hms(&notte.fuso, ms)
-        };
+        let ora = |i: Option<&Punto>, dopo| hms(&notte.fuso, i.map_or(0, |p| p.ms) + dopo);
+        let spostato = ns / 1_000_000;
         Ok(Shift {
             secondi: ns / 1_000_000_000,
             testo: testo_scarto(ns / 1_000_000_000),
-            inizio: ora(notte.punti.first(), 0),
-            fine: ora(notte.punti.last(), PERIODO_MS),
+            inizio: ora(notte.punti.first(), spostato),
+            fine: ora(notte.punti.last(), PERIODO_MS + spostato),
+            inizio_originale: ora(notte.punti.first(), 0),
+            fine_originale: ora(notte.punti.last(), PERIODO_MS),
             guasto: notte.scarto.err(),
         })
     }
@@ -1354,10 +1522,31 @@ impl Consultazione {
         Ok(())
     }
 
+    pub fn sensore(&self) -> Result<Sensore, String> {
+        let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
+        Ok(Sensore {
+            nome: notte.sensore.clone().unwrap_or_default(),
+            usati: notte
+                .cartella
+                .parent()
+                .map_or(Vec::new(), sessione::sensori),
+            guasto: notte.sensore.as_ref().err().copied(),
+        })
+    }
+
+    /// Ricorda il nome del sensore di questa notte; vuoto lo toglie.
+    pub fn salva_sensore(&mut self, nome: &str) -> Result<(), String> {
+        let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
+        notte.scritto = sessione::scrivi_sensore(&notte.cartella, &notte.scritto, nome)?;
+        notte.sensore = Ok(nome.trim().into());
+        Ok(())
+    }
+
     /// Il pacchetto per Sleep Guardian, pronto da scrivere.
     pub fn pacchetto(&self, scelte: Scelte) -> Result<Pacchetto, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         let scarto_ns = notte.scarto?;
+        let sensore = notte.sensore.as_deref().map_err(|e| *e)?;
         if notte.sovrapposte {
             return Err(esportazione::SOVRAPPOSTI.into());
         }
@@ -1365,17 +1554,64 @@ impl Consultazione {
         let fuso = notte.fuso_esportato()?;
         let contenuto = Contenuto {
             eventi: scelte.eventi.then(|| notte.eventi()).transpose()?,
+            media: scelte
+                .media
+                .map(|s| (s, medie(&notte.punti, &notte.buoni, mezza(s)))),
             id: &id.to_string_lossy(),
             fuso: &fuso,
+            sensore,
             punti: &notte.punti,
             scarto_ns,
         };
         esportazione::pacchetto(contenuto, notte.nome_pacchetto(scarto_ns))
     }
 
+    /// La curva della media mobile dei punti `[primo, dopo)`, della finestra `da..a`.
+    #[allow(clippy::too_many_arguments)]
+    fn curva_media(
+        notte: &Notte,
+        primo: usize,
+        dopo: usize,
+        da: i64,
+        a: i64,
+        colonne: i64,
+        secondi: u32,
+    ) -> Vec<Vec<[f64; 3]>> {
+        let mezza = mezza(secondi);
+        // Contano anche i campioni appena fuori dalla vista.
+        let largo = notte.punti.partition_point(|p| p.ms < da - mezza);
+        let oltre = notte.punti.partition_point(|p| p.ms < a + mezza);
+        let medie = medie(
+            &notte.punti[largo..oltre],
+            &notte.buoni[largo..oltre],
+            mezza,
+        );
+        // Cresce a ogni campione senza media: sommato al tratto spezza la linea.
+        let mut vuoti = 0;
+        let valori = notte.punti[primo..dopo].iter().zip(&medie[primo - largo..]);
+        let valori = valori.filter_map(|(p, m)| match m {
+            Some(m) => Some((p.ms, p.tratto + vuoti, *m)),
+            None => {
+                vuoti += 1;
+                None
+            }
+        });
+        curva(valori, da, a, colonne)
+    }
+
     /// `finestra` sono gli estremi chiesti, in qualsiasi ordine (`None`: la notte intera).
     /// Ciò che si disegna resta dentro la notte e dura almeno 10 secondi.
     pub fn grafico(&self, finestra: Option<(i64, i64)>, colonne: usize) -> Result<Grafico, String> {
+        self.grafico_con_media(finestra, colonne, None)
+    }
+
+    /// Come [`Self::grafico`], con la media mobile di `media` secondi.
+    pub fn grafico_con_media(
+        &self,
+        finestra: Option<(i64, i64)>,
+        colonne: usize,
+        media: Option<u32>,
+    ) -> Result<Grafico, String> {
         let notte = self.notte.as_ref().ok_or("Nessuna sessione aperta.")?;
         let (inizio, fine) = (notte.da_ms, notte.a_ms);
         let tutta = fine - inizio;
@@ -1434,6 +1670,9 @@ impl Consultazione {
             notte_ms: tutta,
             vedi: format!("Stai vedendo: dalle {} alle {}.", ora(da), ora(a)),
             buchi: testo_buchi(&notte.buchi, da, a),
+            interruzioni: buchi_in_vista(&notte.buchi, da, a)
+                .map(|&(inizio, fine)| (inizio.max(da), fine.max(inizio + PERIODO_MS).min(a)))
+                .collect(),
             fuso: notte.nome_fuso.clone(),
             tacche: tacche(fuso, da, a),
             scala: scala(valori.chain(riposo.iter().flatten().map(|p| p[1] as i32))),
@@ -1449,6 +1688,7 @@ impl Consultazione {
             segnaposti: notte.segnaposti(da, a),
             riposo,
             senza_riposo: notte.senza_riposo.then_some(SENZA_RIPOSO),
+            media: media.map(|s| Self::curva_media(notte, primo, dopo, da, a, colonne, s)),
         })
     }
 }

@@ -1,7 +1,7 @@
 // La consultazione, su cartelle temporanee create come quelle vere e dati sintetici.
 mod sintetico;
 
-use emgpap::consultazione::{Campo, Consultazione, Genere, Grafico, Note, Rifiuto};
+use emgpap::consultazione::{Campo, Consultazione, Famiglia, Genere, Grafico, Note, Rifiuto};
 use emgpap::importazione::Quale;
 use emgpap::sessione::{crea, impronta, Accensione, Esito, Originale, Origine, Sessione};
 use jiff::tz::TimeZone;
@@ -300,8 +300,11 @@ fn i_buchi_separano_i_tratti_e_si_contano() {
         secondo.buchi.as_deref(),
         Some("1 tratto senza campioni in quello che vedi, 1 s in tutto.")
     );
+    // La riga delle scritte sopra il grafico le segna dove cominciano.
+    assert_eq!(secondo.interruzioni.len(), 1);
     let tutta = c.grafico(None, 4000).unwrap();
     assert_eq!(tutta.tratti.len(), 3);
+    assert_eq!(tutta.interruzioni.len(), 2);
     assert_eq!(
         tutta.buchi.as_deref(),
         Some("2 tratti senza campioni in quello che vedi, 3 min in tutto.")
@@ -311,11 +314,14 @@ fn i_buchi_separano_i_tratti_e_si_contano() {
         .grafico(attorno(INIZIO + 1_900_000, SECONDI), 1000)
         .unwrap();
     assert!(vuoto.tratti.is_empty() && vuoto.scala.is_empty());
+    // Con inizio e fine, dentro la vista.
+    assert_eq!(vuoto.interruzioni, [(vuoto.da_ms, vuoto.a_ms)]);
     assert_eq!(
         vuoto.buchi.as_deref(),
         Some("1 tratto senza campioni in quello che vedi, 10 s in tutto.")
     );
     let pieno = c.grafico(attorno(INIZIO + 500_000, SECONDI), 1000).unwrap();
+    assert!(pieno.interruzioni.is_empty());
     assert_eq!((pieno.tratti.len(), pieno.buchi), (1, None));
 }
 
@@ -894,9 +900,64 @@ fn con_difetti() -> Vec<Gruppo> {
 }
 
 #[test]
-fn in_tabella_non_ci_sono_difetti() {
+fn in_tabella_difetti_e_interruzioni_hanno_la_loro_famiglia() {
     let mut c = aperta("cons_difetti", &con_difetti());
-    assert!(c.voci().unwrap().voci.is_empty());
+    let elenco = c.voci().unwrap();
+    let righe: Vec<_> = elenco
+        .voci
+        .iter()
+        .map(|v| {
+            assert_eq!((v.genere, v.id), (Genere::Difetto, None));
+            (
+                v.famiglia,
+                v.voce.as_str(),
+                v.inizio.as_str(),
+                v.fine.as_str(),
+                v.dettaglio.as_str(),
+                (v.inizio_ms - INIZIO, v.fine_ms.map(|a| a - INIZIO)),
+            )
+        })
+        .collect();
+    assert_eq!(
+        righe,
+        [
+            (
+                Famiglia::Sospetto,
+                "Salto isolato",
+                "18:59:50",
+                "18:59:50",
+                "meno di 1 s",
+                (20_000, Some(20_010))
+            ),
+            (
+                Famiglia::Assente,
+                "Elettrodi staccati",
+                "19:00:29",
+                "19:01:01",
+                "32 s",
+                (59_000, Some(91_000))
+            ),
+            (
+                Famiglia::Assente,
+                "Interruzione",
+                "19:01:10",
+                "19:01:11",
+                "1 s di campioni persi",
+                (100_000, Some(101_000))
+            ),
+        ]
+    );
+    // Sul grafico ogni difetto ha nome e famiglia.
+    let g = c.grafico(None, 1000).unwrap();
+    let difetti: Vec<_> = g.difetti.iter().map(|d| (d.famiglia, d.nome)).collect();
+    assert_eq!(
+        difetti,
+        [
+            (Famiglia::Sospetto, Some("Salto isolato")),
+            (Famiglia::Assente, Some("Elettrodi staccati")),
+            (Famiglia::Assente, Some("Campioni persi")),
+        ]
+    );
     c.chiudi();
     assert!(c.voci().is_err());
 }
@@ -971,14 +1032,6 @@ fn saturazione_e_salto_isolato_restano_fuori_scala() {
     assert_eq!(g.scala, [1379, 1380, 1381]);
 }
 
-#[test]
-fn sul_grafico_il_distacco_ha_il_suo_nome() {
-    let c = aperta("cons_nome_distacco", &con_difetti());
-    let g = c.grafico(None, 1000).unwrap();
-    let nomi: Vec<_> = g.difetti.iter().map(|d| d.nome).collect();
-    assert_eq!(nomi, [None, Some("Elettrodi staccati"), None]);
-}
-
 /// Le voci come `(n, inizio, durata, dettaglio, stato)`.
 fn voci(c: &Consultazione) -> Vec<[String; 5]> {
     let voci = c.voci().unwrap().voci.into_iter();
@@ -1013,7 +1066,7 @@ fn segnaposti_note_e_marcatori_stanno_in_un_elenco_in_ordine_di_ora() {
                 "S1",
                 "18:59:40",
                 "0,5 s",
-                "breve, +50 mV, forza 25",
+                "0,5 s, +50 mV, forza 25",
                 "Automatico"
             ]),
             voce(["N1", "18:59:40", "-", "Acqua", "A mano"]),
@@ -1032,6 +1085,7 @@ fn segnaposti_note_e_marcatori_stanno_in_un_elenco_in_ordine_di_ora() {
                 "Pulsante dell'apparecchio",
                 "Marcatore"
             ]),
+            voce(["D1", "19:00:29", "32 s", "32 s", "Sistema"]),
             voce([
                 "M3",
                 "19:01:10",
@@ -1071,7 +1125,7 @@ fn una_notte_senza_voci_e_le_note_illeggibili() {
     let gruppi = [un_file("EMG000.CSV", valori([1380; 6000]), INIZIO)];
     let c = aperta("cons_voci_vuote", &gruppi);
     assert!(voci(&c).is_empty());
-    // Con le note illeggibili restano i marcatori.
+    // Con le note illeggibili restano i marcatori e ciò che viene dal sistema.
     let testo =
         valori((0..6000).map(|i| if i == 3000 { 3 } else { 1380 })) + &evento("marcatore", 1000, 0);
     let prova = cartella_di_prova("cons_voci_guaste");
@@ -1084,7 +1138,7 @@ fn una_notte_senza_voci_e_le_note_illeggibili() {
     let elenco = c.voci().unwrap();
     assert!(elenco.guasto.is_some());
     let n: Vec<_> = elenco.voci.iter().map(|v| v.n.as_str()).collect();
-    assert_eq!(n, ["M1"]);
+    assert_eq!(n, ["M1", "D1"]);
 }
 
 #[test]
@@ -1130,7 +1184,8 @@ fn una_sessione_tutta_staccata_si_apre() {
     );
     assert_eq!(c.dati().unwrap().non_usabile, "1 min");
     assert!(g.riposo.is_empty() && !g.tratti.is_empty() && !g.scala.is_empty());
-    assert!(c.voci().unwrap().voci.is_empty());
+    let righe: Vec<_> = c.voci().unwrap().voci.into_iter().map(|v| v.voce).collect();
+    assert_eq!(righe, ["Elettrodi staccati"]);
 }
 
 #[test]
@@ -1399,10 +1454,10 @@ fn le_fasce_portano_tipo_durata_e_dettaglio() {
     assert_eq!(
         lette,
         [
-            ("18:59:49", "lunga", "2,3 s", "lunga, +93 mV, forza 150,9"),
-            ("19:00:20", "breve", "0,3 s", "breve, +50 mV, forza 15"),
-            ("19:00:38", "lunga", "3 s", "lunga, +93 mV, forza 153"),
-            ("19:00:50", "breve", "2 s", "breve, +30 mV, forza 60"),
+            ("18:59:49", "lunga", "2,3 s", "2,3 s, +93 mV, forza 150,9"),
+            ("19:00:20", "breve", "0,3 s", "0,3 s, +50 mV, forza 15"),
+            ("19:00:38", "lunga", "3 s", "3 s, +93 mV, forza 153"),
+            ("19:00:50", "breve", "2 s", "2 s, +30 mV, forza 60"),
         ]
     );
 }
@@ -1417,28 +1472,28 @@ fn i_segnaposti_stanno_in_tabella_e_sul_grafico() {
                 "S1",
                 "18:59:49",
                 "2,3 s",
-                "lunga, +93 mV, forza 150,9",
+                "2,3 s, +93 mV, forza 150,9",
                 "Automatico"
             ]),
             voce([
                 "S2",
                 "19:00:20",
                 "0,3 s",
-                "breve, +50 mV, forza 15",
+                "0,3 s, +50 mV, forza 15",
                 "Automatico"
             ]),
             voce([
                 "S3",
                 "19:00:38",
                 "3 s",
-                "lunga, +93 mV, forza 153",
+                "3 s, +93 mV, forza 153",
                 "Automatico"
             ]),
             voce([
                 "S4",
                 "19:00:50",
                 "2 s",
-                "breve, +30 mV, forza 60",
+                "2 s, +30 mV, forza 60",
                 "Automatico"
             ]),
         ]
@@ -1446,6 +1501,12 @@ fn i_segnaposti_stanno_in_tabella_e_sul_grafico() {
     let voci = c.voci().unwrap();
     assert_eq!(voci.riepilogo, "4 (0 punte, 2 brevi, 2 lunghe)");
     assert_eq!(voci.tipi, [0, 2, 2]);
+    // La voce dice il tipo, l'intervallo ha inizio e fine.
+    let prima = &voci.voci[0];
+    assert_eq!(
+        (prima.famiglia, prima.voce.as_str(), prima.fine.as_str()),
+        (Famiglia::Rilevati, "Lunga", "18:59:51")
+    );
     let tipi: Vec<_> = voci.voci.iter().map(|v| v.tipo).collect();
     assert_eq!(
         tipi,
@@ -1647,6 +1708,40 @@ fn si_cancella_e_si_ripristina() {
     );
 }
 
+/// La colonna barra i cancellati al loro posto: il grafico li porta a parte, solo quelli in
+/// vista, e il disegno resta quello dei soli segnaposti.
+#[test]
+fn il_grafico_porta_anche_i_cancellati_in_vista() {
+    let (mut c, _) = con_attivita("att_cancellati_vista");
+    let prima = (INIZIO + 19_000, INIZIO + 21_300);
+    c.cancella(prima).unwrap();
+    let g = c.grafico(None, 1000).unwrap().segnaposti;
+    assert_eq!((g.fasce.len(), g.quanti), (3, 3));
+    let cancellate: Vec<_> = g
+        .cancellate
+        .iter()
+        .map(|f| (f.da_ms, f.a_ms, f.tipo, f.inizio.as_str()))
+        .collect();
+    assert_eq!(cancellate, [(prima.0, prima.1, "lunga", "18:59:49")]);
+    let dopo = c.grafico(attorno(INIZIO + 80_000, SECONDI), 1000).unwrap();
+    assert!(dopo.segnaposti.cancellate.is_empty());
+}
+
+#[test]
+fn gli_istanti_saltano_i_cancellati() {
+    let (mut c, _) = con_attivita("att_istanti");
+    let voci = c.cancella((INIZIO + 19_000, INIZIO + 21_300)).unwrap();
+    let istanti: Vec<_> = voci
+        .istanti
+        .iter()
+        .map(|&(ms, tipo)| (ms - INIZIO, tipo))
+        .collect();
+    assert_eq!(
+        istanti,
+        [(50_000, "breve"), (68_000, "lunga"), (80_000, "breve")]
+    );
+}
+
 #[test]
 fn i_cancellati_di_ep_18_valgono_se_coprono_almeno_meta() {
     let (mut c, dir) = con_attivita("att_ep_18");
@@ -1715,6 +1810,9 @@ fn in_tabella_al_massimo_500_segnaposti() {
     assert_eq!((voci.segnaposti, voci.voci.len()), (520, 500));
     assert_eq!(voci.voci[499].n, "S500");
     assert_eq!(c.grafico(None, 100).unwrap().segnaposti.quanti, 520);
+    // Il navigatore arriva anche oltre le 500 righe: gli istanti ci sono tutti, con il tipo.
+    assert_eq!(voci.istanti.len(), 520);
+    assert_eq!(voci.istanti[519], (INIZIO + 778_500, "breve"));
 }
 
 #[test]
@@ -1757,4 +1855,79 @@ fn otto_ore_con_tanti_segnaposti() {
     );
     assert!(tempo.as_millis() < 100, "{tempo:?}");
     fs::remove_dir_all(prova).unwrap();
+}
+
+// Media mobile.
+
+/// Trenta secondi: 1300 mV, da 5 s 1500, saturo (0 mV) da 7 s a 7,1 s, un buco da 9 s a
+/// 9,5 s e dopo 1700.
+fn per_la_media() -> String {
+    let riga_di = |i: u32| {
+        let mv = match i {
+            0..500 => 1300,
+            700..710 => 0,
+            500..900 => 1500,
+            _ => 1700,
+        };
+        riga(i, mv)
+    };
+    intestazione(0, 1) + &(0..900).chain(950..3000).map(riga_di).collect::<String>()
+}
+
+#[test]
+fn la_media_mobile_non_usa_i_difetti_e_non_attraversa_i_buchi() {
+    let gruppi = [un_file("EMG000.CSV", per_la_media(), INIZIO)];
+    let c = aperta("media_mobile", &gruppi);
+    let vista = attorno(INIZIO + 5_000, SECONDI);
+    assert!(c.grafico(vista, 1000).unwrap().media.is_none());
+
+    let media = c.grafico_con_media(vista, 1000, Some(1)).unwrap().media;
+    let media = media.unwrap();
+    // Tre tratti: si ferma nel difetto e nel buco.
+    let estremi: Vec<(i64, i64)> = media
+        .iter()
+        .map(|t| {
+            (
+                t[0][0] as i64 - INIZIO,
+                t.last().unwrap()[0] as i64 - INIZIO,
+            )
+        })
+        .collect();
+    assert_eq!(estremi, [(0, 6990), (7100, 8990), (9500, 9990)]);
+    let alle = |ms: i64| {
+        let p = media.iter().flatten().find(|p| p[0] as i64 == INIZIO + ms);
+        p.unwrap()[1]
+    };
+    // Mezzo secondo per lato: 51 campioni a 1300 e 50 a 1500.
+    assert_eq!(alle(4990), (51.0 * 1300.0 + 50.0 * 1500.0) / 101.0);
+    // Accanto al difetto e al buco contano solo i campioni buoni del proprio tratto.
+    assert_eq!(alle(6990), 1500.0);
+    assert_eq!(alle(7100), 1500.0);
+    assert_eq!(alle(8990), 1500.0);
+    assert_eq!(alle(9500), 1700.0);
+
+    // Al bordo della vista entrano anche i campioni appena fuori.
+    let dopo = c
+        .grafico_con_media(attorno(INIZIO + 10_000, SECONDI), 1000, Some(1))
+        .unwrap();
+    let prima = dopo.media.unwrap()[0][0];
+    assert_eq!(prima[0] as i64, INIZIO + 5_000);
+    assert_eq!(prima[1], (50.0 * 1300.0 + 51.0 * 1500.0) / 101.0);
+}
+
+/// "Mostra nella cartella": il percorso è quello della sessione aperta, deciso in Rust.
+#[test]
+fn la_cartella_da_mostrare_e_quella_della_sessione_aperta() {
+    assert!(roma().cartella_sessione().is_err());
+    let prova = cartella_di_prova("cons_mostra");
+    let sessione = salva(&prova, "Europe/Rome", Origine::Mac, &la_notte());
+    let mut c = roma();
+    c.apri(&prova.join("sessioni"), &sessione).unwrap();
+    let cartella = prova.join("sessioni").join(&sessione);
+    assert_eq!(c.cartella_sessione().unwrap(), cartella);
+    std::fs::rename(&cartella, prova.join("spostata")).unwrap();
+    assert_eq!(
+        c.cartella_sessione().unwrap_err(),
+        "La cartella della sessione non c'è più."
+    );
 }

@@ -3,13 +3,13 @@
 
 use emgpap::cartella;
 use emgpap::consultazione::{
-    Consultazione, Dati, Elenco, FinestraEsporta, Grafico, Rifiuto, Shift, Valore, Voci,
+    Consultazione, Dati, Elenco, FinestraEsporta, Grafico, Rifiuto, Sensore, Shift, Valore, Voci,
 };
 use emgpap::esportazione::{Annullamenti, Scelte};
 use emgpap::importazione::{Destinazione, Importazione, Quale, Stato};
 use jiff::{tz::TimeZone, Timestamp};
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard};
 use tauri::ipc::Channel;
@@ -170,8 +170,9 @@ fn grafico(
     handle: AppHandle,
     finestra: Option<(i64, i64)>,
     colonne: usize,
+    media: Option<u32>,
 ) -> Result<Grafico, String> {
-    consultazione(&handle).grafico(finestra, colonne)
+    consultazione(&handle).grafico_con_media(finestra, colonne, media)
 }
 
 #[tauri::command(async)]
@@ -282,11 +283,12 @@ fn scegli_cartella_esportazione(handle: AppHandle) -> Result<Finestra, String> {
 fn esporta(
     handle: AppHandle,
     eventi: bool,
+    media: Option<u32>,
     numero: u64,
     avanzamento: Channel<u8>,
 ) -> Result<Option<String>, String> {
     let (cartella, _) = destinazione(&handle)?;
-    let scelte = Scelte { eventi };
+    let scelte = Scelte { eventi, media };
     // La notte si libera subito: scrivendo non si tiene ferma.
     let pacchetto = consultazione(&handle).pacchetto(scelte)?;
     let mut mostrato = None;
@@ -318,17 +320,29 @@ fn mostra_esportato(handle: AppHandle) -> Result<(), String> {
     let file = file
         .filter(|f| f.exists())
         .ok_or("Il file non c'è più nella cartella.")?;
+    mostra(&file)
+}
+
+/// Apre la cartella della sessione aperta: quale sia lo decide Rust.
+#[tauri::command(async)]
+fn mostra_sessione(handle: AppHandle) -> Result<(), String> {
+    let cartella = consultazione(&handle).cartella_sessione()?;
+    mostra(&cartella)
+}
+
+/// Nel gestore dei file, selezionato dove il sistema lo permette.
+fn mostra(percorso: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    let esito = Command::new("open").arg("-R").arg(&file).status();
+    let esito = Command::new("open").arg("-R").arg(percorso).status();
     #[cfg(windows)]
     let esito = {
         let mut scelto = std::ffi::OsString::from("/select,");
-        scelto.push(&file);
+        scelto.push(percorso);
         Command::new("explorer").arg(scelto).status()
     };
     #[cfg(not(any(target_os = "macos", windows)))]
     let esito = Command::new("xdg-open")
-        .arg(file.parent().unwrap_or(&file))
+        .arg(percorso.parent().unwrap_or(percorso))
         .status();
     esito
         .map(drop)
@@ -343,6 +357,16 @@ fn shift(handle: AppHandle) -> Result<Shift, String> {
 #[tauri::command(async)]
 fn salva_scarto(handle: AppHandle, secondi: i64) -> Result<(), String> {
     consultazione(&handle).salva_scarto(secondi)
+}
+
+#[tauri::command(async)]
+fn sensore(handle: AppHandle) -> Result<Sensore, String> {
+    consultazione(&handle).sensore()
+}
+
+#[tauri::command(async)]
+fn salva_sensore(handle: AppHandle, nome: String) -> Result<(), String> {
+    consultazione(&handle).salva_sensore(&nome)
 }
 
 fn main() {
@@ -374,11 +398,14 @@ fn main() {
             rimuovi_nota,
             shift,
             salva_scarto,
+            sensore,
+            salva_sensore,
             finestra_esporta,
             scegli_cartella_esportazione,
             esporta,
             annulla_esportazione,
             mostra_esportato,
+            mostra_sessione,
             cancella,
             ripristina
         ]);

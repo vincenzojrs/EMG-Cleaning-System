@@ -16,8 +16,14 @@ use std::path::{Path, PathBuf};
 /// 15 gennaio 2026 alle 18:59:30 a Roma.
 const INIZIO: i64 = 1_768_499_970_000;
 
-const TUTTO: Scelte = Scelte { eventi: true };
-const SOLO: Scelte = Scelte { eventi: false };
+const TUTTO: Scelte = Scelte {
+    eventi: true,
+    media: None,
+};
+const SOLO: Scelte = Scelte {
+    eventi: false,
+    media: None,
+};
 
 /// Crea la sessione (un'accensione per file) e la apre.
 fn aperta(nome: &str, fuso: &str, gruppi: &[(String, i64)]) -> (Consultazione, PathBuf) {
@@ -546,6 +552,15 @@ fn lo_scarto_dice_il_nuovo_inizio_e_la_nuova_fine() {
         ("Nessuno", "18:59:30", "19:00:30")
     );
     c.salva_scarto(150).unwrap();
+    // Con lo scarto si vedono anche gli orari originali, che non cambiano.
+    let spostato = c.scarto().unwrap();
+    assert_eq!(
+        (
+            spostato.inizio_originale.as_str(),
+            spostato.fine_originale.as_str()
+        ),
+        ("18:59:30", "19:00:30")
+    );
     let scarto = c.scarto().unwrap();
     assert_eq!(
         (scarto.inizio.as_str(), scarto.fine.as_str()),
@@ -553,11 +568,11 @@ fn lo_scarto_dice_il_nuovo_inizio_e_la_nuova_fine() {
     );
     assert_eq!(
         c.salva_scarto(86_401).unwrap_err(),
-        "Lo shift è al massimo di 24 ore."
+        "Lo shift temporale è al massimo di 24 ore."
     );
     assert_eq!(
         c.salva_scarto(-86_401).unwrap_err(),
-        "Lo shift è al massimo di 24 ore."
+        "Lo shift temporale è al massimo di 24 ore."
     );
     c.salva_scarto(-86_400).unwrap();
 }
@@ -732,4 +747,129 @@ fn si_annulla_solo_l_esportazione_con_quel_numero_anche_prima_che_cominci() {
     // L'annullamento di un'altra non la tocca, neppure se arriva dopo.
     annullamenti.annulla(6);
     assert!(scrivi(8).is_some());
+}
+
+#[test]
+fn la_media_mobile_e_un_secondo_canale_float32() {
+    // Saturo da 2 s a 2,1 s e un buco da 4 s a 4,5 s.
+    let righe = (0..400).chain(450..600).map(|i| {
+        let mv = if (200..210).contains(&i) { 0 } else { 1380 };
+        (i, tempo(i), mv)
+    });
+    let (c, dir) = aperta("esp_media", "Europe/Rome", &[(campioni(righe), INIZIO)]);
+    let scelte = Scelte {
+        eventi: false,
+        media: Some(10),
+    };
+    let (_, zip) = esporta(&c, &dir, scelte);
+    let m = manifest(&zip);
+    let canali = m["channels"].as_array().unwrap();
+    assert_eq!(canali.len(), 2);
+    assert_eq!(canali[1]["id"], "media");
+    assert_eq!(canali[1]["name"], "EMG massetere - media 10 s");
+    assert_eq!(canali[1]["unit"], "mV");
+    assert_eq!(canali[1]["dtype"], "float32");
+    assert_eq!(canali[1]["rate"], serde_json::json!({"num": 100, "den": 1}));
+    // Niente nel difetto e nel buco; l'originale resta intero.
+    let ns = |ms: i64| ((INIZIO + ms) * 1_000_000).to_string();
+    assert_eq!(tratti(&m, 0), [(ns(0), 400), (ns(4500), 150)]);
+    assert_eq!(
+        tratti(&m, 1),
+        [(ns(0), 200), (ns(2100), 190), (ns(4500), 150)]
+    );
+    let primo = &zip["media_001.bin"];
+    assert_eq!(primo.len(), 200 * 4);
+    assert!(primo.chunks(4).all(|b| b == 1380.0_f32.to_le_bytes()));
+    assert_eq!(
+        canali[1]["files"][0]["sha256"],
+        impronta(&zip["media_001.bin"])
+    );
+    // Senza la scelta il canale non c'è.
+    let (_, zip) = esporta(&c, &dir, SOLO);
+    assert_eq!(manifest(&zip)["channels"].as_array().unwrap().len(), 1);
+}
+
+/// Il nome del sensore si salva in `sessione.json`, diventa il nome dei canali e parte del nome
+/// dello ZIP; vuoto resta "EMG massetere".
+#[test]
+fn il_nome_del_sensore_va_nel_manifest_e_nel_nome_del_pacchetto() {
+    let (mut c, dir) = aperta(
+        "esp_sensore",
+        "Europe/Rome",
+        &[(valori([1380; 100]), INIZIO)],
+    );
+    let prima = c.sensore().unwrap();
+    assert_eq!((prima.nome.as_str(), prima.guasto), ("", None));
+    assert!(prima.usati.is_empty());
+    c.salva_sensore("  Massetere destro / n. 2 ").unwrap();
+    assert_eq!(sessione_json(&dir)["sensore"], "Massetere destro / n. 2");
+    assert_eq!(sessione_json(&dir)["versione"], 1);
+    riapri(&mut c, &dir);
+    let letto = c.sensore().unwrap();
+    assert_eq!(letto.nome, "Massetere destro / n. 2");
+    assert_eq!(letto.usati, ["Massetere destro / n. 2"]);
+    let scelte = Scelte {
+        eventi: false,
+        media: Some(10),
+    };
+    let (percorso, zip) = esporta(&c, &dir, scelte);
+    assert_eq!(
+        percorso.file_name().unwrap(),
+        "2026-01-15_185930_EMG_Massetere-destro-n-2_export.zip"
+    );
+    let m = manifest(&zip);
+    assert_eq!(m["channels"][0]["name"], "Massetere destro / n. 2");
+    assert_eq!(
+        m["channels"][1]["name"],
+        "Massetere destro / n. 2 - media 10 s"
+    );
+    let finestra = c.finestra_esporta(dir.parent().unwrap()).unwrap();
+    assert_eq!(
+        finestra.nome,
+        "2026-01-15_185930_EMG_Massetere-destro-n-2_export.zip"
+    );
+
+    // Vuoto: il campo sparisce e tornano il nome e il file di prima.
+    c.salva_sensore("   ").unwrap();
+    assert!(sessione_json(&dir).get("sensore").is_none());
+    let (percorso, zip) = esporta(&c, &dir, SOLO);
+    assert_eq!(
+        percorso.file_name().unwrap(),
+        "2026-01-15_185930_EMG_export.zip"
+    );
+    assert_eq!(manifest(&zip)["channels"][0]["name"], "EMG massetere");
+    // Un nome su più righe o troppo lungo non si salva.
+    assert!(c.salva_sensore("a\nb").is_err());
+    assert!(c.salva_sensore(&"x".repeat(61)).is_err());
+    assert!(sessione_json(&dir).get("sensore").is_none());
+}
+
+#[test]
+fn un_sensore_illeggibile_non_si_sovrascrive_e_ferma_l_esportazione() {
+    let (mut c, dir) = aperta(
+        "esp_sensore_rotto",
+        "Europe/Rome",
+        &[(valori([1380; 100]), INIZIO)],
+    );
+    let file = dir.join("sessione.json");
+    let mut json = sessione_json(&dir);
+    json["sensore"] = 7.into();
+    fs::write(&file, json.to_string()).unwrap();
+    riapri(&mut c, &dir);
+    assert!(c.sensore().unwrap().guasto.is_some());
+    assert!(c.salva_sensore("destro").is_err());
+    assert_eq!(sessione_json(&dir)["sensore"], 7);
+    assert!(c.pacchetto(SOLO).is_err());
+    let finestra = c.finestra_esporta(dir.parent().unwrap()).unwrap();
+    assert!(finestra.blocco.is_some());
+}
+
+/// Due sensori della stessa notte, stesso orario e segnali diversi: due sessioni.
+#[test]
+fn due_sensori_con_lo_stesso_orario_danno_due_sessioni() {
+    let cartella = |nome: &str, mv: i16| {
+        let (_, dir) = aperta(nome, "Europe/Rome", &[(valori([mv; 100]), INIZIO)]);
+        dir.file_name().unwrap().to_owned()
+    };
+    assert_ne!(cartella("esp_destro", 1380), cartella("esp_sinistro", 1381));
 }

@@ -5,6 +5,15 @@ fn read(name: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
+/// Il testo senza i commenti di riga, che iniziano con `// ` (un indirizzo no).
+fn without_comments(text: &str) -> String {
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with("// "))
+        .map(|line| line.split(" // ").next().unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Il primo colore scritto a mano o indirizzo di rete trovato.
 fn forbidden(text: &str) -> Option<String> {
     let text = text.to_lowercase();
@@ -36,6 +45,9 @@ fn forbidden(text: &str) -> Option<String> {
     })
 }
 
+/// Il verde della spunta che salva il nome: in tokens.css (copiato, non si tocca) non c'è.
+const CONFERMA: &str = "--conferma: #2E7D4F;";
+
 #[test]
 fn no_hand_written_colours_and_no_network() {
     for name in [
@@ -47,7 +59,23 @@ fn no_hand_written_colours_and_no_network() {
         "revisione.js",
         "esportazione.js",
     ] {
-        assert_eq!(forbidden(&read(name)), None, "{name}");
+        let text = read(name).replace(CONFERMA, "");
+        assert_eq!(forbidden(&text), None, "{name}");
+    }
+    assert_eq!(read("style.css").matches(CONFERMA).count(), 1);
+    for name in [
+        "navigatore.js",
+        "navigatore.css",
+        "annota.js",
+        "annota.css",
+        "etichette.js",
+        "etichette.css",
+        "avvenimenti.js",
+        "avvenimenti.css",
+    ] {
+        // `color("--...")` è la sua funzione che legge un token, non il colore CSS `color()`.
+        let text = without_comments(&read(name)).replace("color(\"--", "token(\"--");
+        assert_eq!(forbidden(&text), None, "{name}");
     }
 }
 
@@ -60,6 +88,10 @@ fn no_html_built_from_text() {
         "gesti.js",
         "revisione.js",
         "esportazione.js",
+        "navigatore.js",
+        "annota.js",
+        "etichette.js",
+        "avvenimenti.js",
     ] {
         let script = read(name);
         for part in [
@@ -115,18 +147,20 @@ fn the_typed_activity_markers_are_on_screen_and_the_pad_is_gone() {
     let page = read("index.html");
     for part in [
         "<dt>Segnaposti</dt>",
-        ">Segnaposti, note e marcatori<",
-        "data-filtro=\"segnaposto\"",
-        "data-filtro=\"punta\"",
-        "data-filtro=\"breve\"",
-        "data-filtro=\"lunga\"",
-        "data-filtro=\"cancellato\"",
+        ">Avvenimenti della notte<",
+        "data-filtro=\"tutto\"",
+        "data-filtro=\"rilevati\"",
+        "data-filtro=\"tuoi\"",
+        "data-filtro=\"sospetto\"",
+        "data-filtro=\"assente\"",
+        "data-filtro=\"eliminato\">Eliminati<",
     ] {
         assert!(page.contains(part), "{part}");
     }
-    for part in ["pad.js", "id=\"pad", "type=\"range\""] {
+    for part in ["pad.js", "id=\"pad"] {
         assert!(!page.contains(part), "{part}");
     }
+    assert_eq!(page.matches("type=\"range\"").count(), 1);
     let pad = format!("{}/../ui/pad.js", env!("CARGO_MANIFEST_DIR"));
     assert!(!std::path::Path::new(&pad).exists());
     assert!(read("revisione.js").contains("elenco?.riepilogo"));
@@ -184,7 +218,7 @@ fn the_original_signal_cannot_be_unticked() {
 }
 
 /// La stessa famiglia di PolarPAP: riquadro del titolo, box sintetici, Shift in alto,
-/// "Comandi" al posto del testo di istruzioni, colonna delle voci e barra di annotazione.
+/// colonna delle voci e barra di annotazione.
 #[test]
 fn the_night_screen_has_the_family_layout() {
     let page = read("index.html");
@@ -193,8 +227,6 @@ fn the_night_screen_has_the_family_layout() {
         "class=\"ap-scheda testata-notte\"",
         "class=\"box-sintetici\"",
         "id=\"shift\"",
-        "class=\"zoom-riga\"",
-        "<details class=\"comandi\"",
         "class=\"grafici-fianco\"",
         "id=\"cons-grafico\"",
         "class=\"ap-scheda colonna-voci\"",
@@ -220,19 +252,25 @@ fn the_night_screen_has_the_family_layout() {
     ] {
         assert!(title.contains(id), "{id}");
     }
-    // Le istruzioni si leggono solo aprendo "Comandi".
-    let help = part("<details class=\"comandi\"", "</details>");
-    assert!(help.contains("Trascina sul grafico"), "{help}");
-    assert_eq!(page.matches("Trascina sul grafico").count(), 1);
-    let column = part("class=\"ap-scheda colonna-voci\"", "</section>");
-    for filtro in [">Tutte<", ">Lunghe<", ">Brevi<", ">Punte<"] {
-        assert!(column.contains(filtro), "{filtro}");
+    // Niente "Comandi" né testo di istruzioni.
+    for part in ["class=\"comandi\"", ">Comandi<", "Trascina sul grafico"] {
+        assert!(!page.contains(part), "{part}");
     }
-    assert!(read("index.html").contains("id=\"nota-alle\""));
+    let column = part("class=\"ap-scheda colonna-voci\"", "</section>");
+    // Il contenuto è il menu comune: l'app gli dà i filtri.
+    assert!(
+        column.contains("aria-labelledby=\"colonna-titolo\""),
+        "{column}"
+    );
+    let review = read("revisione.js");
+    assert!(review.contains("window.avvenimenti.menu(document.querySelector(\".colonna-voci\")"));
+    for filtro in ["\"Tutte\"", "\"Lunghe\"", "\"Brevi\"", "\"Punte\""] {
+        assert!(review.contains(filtro), "{filtro}");
+    }
 }
 
-/// Niente "Altro", "Annota" né "Cancella" accanto al grafico; in colonna la "X" ha un nome
-/// per esteso, e un clic su una voce o su un'ora non cambia la durata.
+/// Niente "Altro", "Annota" né "Cancella" accanto al grafico; in colonna ogni riga ha i suoi
+/// pulsanti con un nome per esteso, e un clic su una voce o su un'ora non cambia la durata.
 #[test]
 fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
     let page = read("index.html");
@@ -240,22 +278,42 @@ fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
         "menu-altro",
         ">Altro<",
         "nota-aggiungi",
-        ">Annota<",
         "segnaposto-cancella",
     ] {
         assert!(!page.contains(part), "{part}");
     }
     let review = read("revisione.js");
     for part in [
-        "azione(\"X\", \"cancella\", `Cancella ${v.fascia.n}`",
-        "azione(\"X\", \"rimuovi\", `Rimuovi ${n}`",
-        "nodo.title = etichetta;",
+        "tasto(\"elimina\", \"stato\", `Elimina ${nome}`",
+        "tasto(\"recupera\", \"stato\", `Recupera ${nome}`",
+        "tasto(\"modifica\", \"modifica\", `Modifica ${n}`",
+        "tasto(\"elimina\", \"rimuovi\", `Rimuovi ${n}`",
     ] {
         assert!(review.contains(part), "{part}");
     }
+    // I rilevati non hanno la matita: si eliminano e al loro posto si crea una nota.
+    assert!(!review.contains("\"annota\","));
+    assert!(read("avvenimenti.js").contains("nodo.title = etichetta;"));
+    // Niente dettaglio a comparsa; "Modifica" resta nella tabella in basso.
+    for part in ["voce-scelta", "azione(\"Modifica\"", "\"tieni\""] {
+        assert!(!review.contains(part), "{part}");
+    }
+    assert!(review.contains("pulsante(\"Modifica\""));
+    assert!(read("avvenimenti.css")
+        .contains(".avv-riga--eliminata .voce-riga { text-decoration: line-through;"));
     assert!(!review.contains("vistaGrafico.vai(v.ms)"));
     // La vista a 10 minuti a cui portava un'ora non c'è più.
     assert!(!read("consultazione.js").contains("RIGA"));
+}
+
+/// Con un filtro la colonna dice quanti altri segnaposti del tratto andranno comunque in export.
+#[test]
+fn the_column_counts_what_the_filter_hides() {
+    assert!(read("avvenimenti.js").contains("\"colonna-altre\""));
+    let review = read("revisione.js");
+    assert!(review.contains("menu.altre(nascosti);"));
+    assert!(review.contains("let tipoColonna = \"lunga\";"));
+    assert!(read("avvenimenti.js").contains("in export"));
 }
 
 /// Un punto non ancora disegnato non è visto, o la sua riga non si sceglie; e un comando che
@@ -265,11 +323,354 @@ fn a_point_out_of_view_is_still_picked_and_focus_is_not_lost() {
     let review = read("revisione.js");
     for part in [
         "punto < disegnato.da_ms || punto >= disegnato.a_ms",
-        // Visto nulla: un Esc che torna a `null` deve comunque togliere "Annota alle".
+        // Visto nulla: un Esc che torna a `null` deve comunque spegnere "Annota".
         "puntoVisto = undefined;",
-        "if (dettaglio.contains(document.activeElement)) prima.querySelector(\".voce-riga\").focus",
-        "if (nascosto && document.activeElement === $(\"nota-alle\")) $(\"cons-riquadro\").focus",
+        "if (nascosto && document.activeElement === $(\"annota\")) $(\"cons-riquadro\").focus",
     ] {
         assert!(review.contains(part), "{part}");
+    }
+}
+
+/// I testi di riepilogo sono da 13 px; lo Shift ha riassunto e freccia a destra e, aperto,
+/// gli orari originali accanto a quelli con lo scarto.
+#[test]
+fn summary_texts_and_the_shift_box_are_like_polarpap() {
+    let style = read("style.css");
+    for part in [
+        ".dati dt { font-size: 13px;",
+        ".testata-notte .dati { font-size: 13px; }",
+        ".richiudibile .riassunto { margin-left: auto; font-size: 13px;",
+    ] {
+        assert!(style.contains(part), "{part}");
+    }
+    let shared = read("avvenimenti.css");
+    for part in [
+        ".box-sintetici dt { margin: 0; font-size: 13px;",
+        ".box-sintetici small, .box-sintetici dd .soft, .box-sintetici dd.soft { font-size: 13px;",
+        ".avv-quante { font-size: 13px;",
+    ] {
+        assert!(shared.contains(part), "{part}");
+    }
+    let page = read("index.html");
+    let shift = page.split("id=\"shift\"").nth(1).unwrap();
+    let shift = shift.split("</details>").next().unwrap();
+    for part in [
+        "class=\"freccia\"",
+        ">Originale</th>",
+        ">Con lo scarto</th>",
+        "id=\"shift-inizio-originale\"",
+        "id=\"shift-fine-originale\"",
+    ] {
+        assert!(shift.contains(part), "{part}");
+    }
+}
+
+/// Media mobile come in PolarPAP, da 1 a 60 s con partenza a 10: curva blu dei segnaposti,
+/// originale grigio sotto, e la casella nella finestra "Esporta".
+#[test]
+fn the_moving_average_controls_are_on_screen() {
+    let page = read("index.html");
+    for part in [
+        "id=\"media-attiva\" type=\"checkbox\"",
+        "id=\"media-ampiezza\" type=\"range\" min=\"1\" max=\"60\" step=\"1\" value=\"10\"",
+        "id=\"esporta-media\"",
+        ">Medie mobili<",
+    ] {
+        assert!(page.contains(part), "{part}");
+    }
+    let script = read("consultazione.js");
+    assert!(script.contains("colore(\"--accento-medio\")"));
+    assert!(script.contains("curve(grafico.media, colore(\"--accento\"), 2.5)"));
+    assert!(read("style.css").contains(".tratto.media { border-top: 3px solid var(--accento); }"));
+}
+
+/// Il navigatore comune a PolarPAP, in basso: la notte in piccolo al posto delle durate e
+/// della riga dello zoom, senza "Annota alle". Il modulo della nota sta sopra.
+#[test]
+fn the_navigator_replaces_the_zoom_row() {
+    let page = read("index.html");
+    let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(page.contains("href=\"navigatore.css\""));
+    assert!(at("navigatore.js") < at("consultazione.js"));
+    assert!(at("id=\"rev-note\"") < at("id=\"cons-navigatore\""));
+    for part in [
+        "data-durata",
+        "cons-zoom",
+        "cons-intervallo",
+        "cons-indietro",
+        "cons-avanti",
+        "Annulla zoom",
+    ] {
+        assert!(!page.contains(part), "{part}");
+    }
+    let charts = read("consultazione.js");
+    for part in [
+        "window.navigatore($(\"cons-navigatore\")",
+        "nav.watch([riquadro]);",
+    ] {
+        assert!(charts.contains(part), "{part}");
+    }
+    assert!(!charts.contains("storia"));
+    assert!(!charts.contains("nota-alle"));
+    // "<" e ">" hanno tutti gli istanti, anche oltre le righe della tabella.
+    assert!(read("revisione.js").contains("elenco?.istanti"));
+}
+
+/// Sotto il grafico i box richiudibili sono come quello dello Shift temporale: titolo,
+/// riassunto a destra e freccia, senza il triangolino del sistema.
+#[test]
+fn collapsible_boxes_look_like_the_time_shift_one() {
+    let page = read("index.html");
+    let boxes: Vec<&str> = page.split("<details ").skip(1).collect();
+    assert_eq!(boxes.len(), 2);
+    for part in boxes {
+        let head = part.split("</summary>").next().unwrap();
+        for wanted in [
+            "class=\"ap-scheda richiudibile\"",
+            "class=\"ap-sezione\"",
+            "class=\"riassunto\"",
+            "class=\"freccia\"",
+        ] {
+            assert!(head.contains(wanted), "{wanted}: {head}");
+        }
+    }
+    assert!(page.contains(">Shift temporale</h2>"));
+    assert!(!page.contains(">Shift</h2>"));
+    let export = read("esportazione.js");
+    for old in ["Shift di ", "Nessuno shift.", "`Shift: "] {
+        assert!(!export.contains(old), "{old}");
+    }
+}
+
+/// Il navigatore sta dove stava "Annota alle", e la pagina gli lascia il posto in fondo.
+/// I tondi della colonna sono piccoli e le righe staccate.
+#[test]
+fn the_navigator_height_and_the_small_round_buttons() {
+    let style = read("style.css");
+    for part in [
+        "main section#rev-note { position: sticky; bottom: 96px;",
+        "main:has(> #area-consultazione > #rev-note:not([hidden])) { padding-bottom: 96px; }",
+    ] {
+        assert!(style.contains(part), "{part}");
+    }
+    let shared = read("avvenimenti.css");
+    for part in [
+        "button.avv-tasto { display: grid; place-items: center;",
+        "width: 24px; min-width: 24px; height: 24px;",
+        ".avv-riga + .avv-riga { margin-top: var(--spazio-1); }",
+    ] {
+        assert!(shared.contains(part), "{part}");
+    }
+}
+
+/// Il sensore si rinomina accanto al titolo del grafico: una matita, il campo, le unità
+/// fuori dal campo, salva e annulla.
+#[test]
+fn the_sensor_is_renamed_next_to_the_chart_title() {
+    let page = read("index.html");
+    let card = page.split("class=\"segnale-testa\"").nth(1).unwrap();
+    let card = card.split("id=\"cons-riquadro\"").next().unwrap();
+    for part in [
+        "id=\"titolo-segnale\">Segnale (mV, 100 Hz)</h2>",
+        "id=\"sensore-rinomina\" aria-label=\"Rinomina il sensore\"",
+        "<span class=\"avv-icona avv-icona--modifica\" aria-hidden=\"true\"></span></button>",
+        "id=\"sensore-modulo\"",
+        "list=\"sensori-usati\"",
+        "<span class=\"unita\">(mV, 100 Hz)</span>",
+        "id=\"sensore-annulla\"",
+        "title=\"Invio salva, Esc annulla - Nome originale: Segnale\"",
+    ] {
+        assert!(card.contains(part), "{part}");
+    }
+    assert!(!page.contains("campo-sensore"));
+    // Niente riga sotto il campo: entrando e uscendo dalla modifica nulla si sposta.
+    assert!(!page.contains("sensore-aiuto"));
+    let style = read("style.css");
+    for part in [
+        ".titolo-segnale, #sensore-modulo { display: flex; flex-basis: 100%; align-items: center; gap: var(--spazio-2); height: var(--spazio-8); min-width: 0; margin: 0; }",
+        ".media-comandi { display: flex; flex-basis: 100%;",
+    ] {
+        assert!(style.contains(part), "{part}");
+    }
+    let script = read("esportazione.js");
+    for part in [
+        "evento.key !== \"Escape\"",
+        "$(\"sensore-rinomina\").focus()",
+    ] {
+        assert!(script.contains(part), "{part}");
+    }
+}
+
+/// La nota si scrive nella finestrella accanto al cursore, comune a PolarPAP: niente più
+/// modulo in fondo alla pagina.
+#[test]
+fn notes_are_written_in_the_window_next_to_the_cursor() {
+    let page = read("index.html");
+    assert!(page.contains("href=\"annota.css\""));
+    let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(at("annota.js") < at("revisione.js"));
+    assert!(page.contains("id=\"finestrella\""));
+    assert!(page.contains("id=\"bozza-conferma\""));
+    assert!(!page.contains("nota-modulo"));
+    let review = read("revisione.js");
+    for part in [
+        "window.annota($(\"finestrella\")",
+        "[\"Artefatto\", \"Picco\", \"Nota\", \"Sveglia\"]",
+        "testo.maxLength = 200;",
+        "finestra.twice(",
+        "finestra.dirty()",
+    ] {
+        assert!(review.contains(part), "{part}");
+    }
+    assert!(read("consultazione.js").contains("vistaGrafico.dove ="));
+}
+
+/// "Mostra nella cartella" sta nella testata, a destra accanto a "Esporta"; la pagina non
+/// passa nessun percorso.
+#[test]
+fn the_session_folder_button_sits_next_to_export() {
+    let page = read("index.html");
+    let head = page.split("testata-notte").nth(1).unwrap();
+    let head = head.split("<dl").next().unwrap();
+    let at = |part: &str| head.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(at(">Mostra nella cartella</button>") < at(">Esporta</button>"));
+    assert!(read("esportazione.js").contains("invoke(\"mostra_sessione\")"));
+}
+
+/// "Annota" sta nel navigatore, col tasto A in silenzio: sul grafico non c'è un secondo
+/// pulsante e nessun tasto è scritto. La media ha la sua riga: il titolo non la sposta.
+#[test]
+fn annotate_lives_in_the_navigator_without_written_keys() {
+    let page = read("index.html");
+    for part in ["id=\"annota\"", "<kbd", "segnale-comandi"] {
+        assert!(!page.contains(part), "{part}");
+    }
+    let charts = read("consultazione.js");
+    for part in [
+        "annotate: () => vistaGrafico.apriNota(scelto)",
+        "nav.annotate.id = \"annota\";",
+    ] {
+        assert!(charts.contains(part), "{part}");
+    }
+    assert!(read("gesti.js").contains("$(\"annota\").click()"));
+    assert!(read("style.css").contains(".media-comandi { display: flex; flex-basis: 100%;"));
+}
+
+/// Lo schema comune a PolarPAP: trattini senza nomi, sotto una riga sola di scritte, poi il
+/// riquadro con il solo segnale e l'asse senza triangoli.
+#[test]
+fn the_chart_has_the_shared_layout() {
+    let page = read("index.html");
+    let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(page.contains("href=\"etichette.css\""));
+    assert!(at("etichette.js") < at("consultazione.js"));
+    let script = read("consultazione.js");
+    for part in [
+        "BAR_TOP",
+        "BAR_HIGH",
+        "PLOT_TOP",
+        "nomi = window.avvenimenti.sopra(",
+        "window.etichette.at(nomi",
+        "window.etichette.list(gruppo)",
+        "grafico.interruzioni",
+        "\"Marcatore\"",
+    ] {
+        assert!(script.contains(part), "{part}");
+    }
+    // La riga delle scritte la disegna il componente comune, con etichette.js.
+    let shared = read("avvenimenti.js");
+    for part in ["etichette.countWidth(g)", "etichette.draw(g, scritte"] {
+        assert!(shared.contains(part), "{part}");
+    }
+    for part in [
+        "f.n, qui",
+        "g.fillText(n.n",
+        "g.fillText(d.nome",
+        "g.closePath()",
+        "FASCIA_NOMI",
+    ] {
+        assert!(!script.contains(part), "{part}");
+    }
+    assert!(!script.contains("i triangoli"));
+}
+
+/// Annota è il primo comando del navigatore e il più grande.
+#[test]
+fn annotate_is_the_first_and_biggest_navigator_button() {
+    let css = read("navigatore.css");
+    for part in ["font-size: 15px;", "min-width: 120px;", "min-height: 40px;"] {
+        let rule = css
+            .split(".navigatore .navigatore-annota {")
+            .nth(1)
+            .unwrap();
+        assert!(rule.split('}').next().unwrap().contains(part), "{part}");
+    }
+}
+
+/// Le quattro famiglie: componente comune sui grafici, legenda in cima alla colonna e,
+/// quando la colonna non c'è, in una riga sopra il primo grafico.
+#[test]
+fn the_night_events_use_the_shared_component() {
+    let page = read("index.html");
+    let at = |part: &str| page.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(page.contains("href=\"avvenimenti.css\""));
+    assert!(at("etichette.js") < at("avvenimenti.js"));
+    assert!(at("avvenimenti.js") < at("consultazione.js"));
+    assert!(at("id=\"avv-legenda-riga\"") < at("id=\"cons-grafico\""));
+    // La legenda in cima alla colonna la mette il menu comune, prima del titolo.
+    let menu = read("avvenimenti.js");
+    let within = |part: &str| menu.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(within("conId(\"avv-legenda\"") < within("conId(\"colonna-titolo\""));
+    let charts = read("consultazione.js");
+    for part in [
+        "window.avvenimenti.sfondo(",
+        "window.avvenimenti.sopra(",
+        "window.avvenimenti.motivo(",
+        "zones: vistaGrafico.zone?.()",
+    ] {
+        assert!(charts.contains(part), "{part}");
+    }
+    // Il filtro della colonna vale anche per "<" e ">", mai per il grafico.
+    assert!(read("revisione.js").contains("tipoColonna === \"tutte\" || tipo === tipoColonna"));
+    assert!(!charts.contains("tipoColonna"));
+}
+
+/// La rimozione di una nota non chiede conferma: aspetta 5 secondi, e chi cambia sessione o
+/// esporta la fa partire prima e la aspetta.
+#[test]
+fn removals_are_flushed_before_the_session_changes_or_is_exported() {
+    assert!(!read("index.html").contains("nota-conferma"));
+    let chiama = read("importazione.js");
+    assert!(chiama.contains("await window.avvenimenti.attese.subito()"));
+    let flush = chiama.find("errore = await rimozioniInAttesa();").unwrap();
+    assert!(
+        flush
+            < chiama
+                .find("stato = await invoke(comando, argomenti);")
+                .unwrap()
+    );
+    let export = read("esportazione.js");
+    let open = export.split("$(\"esporta-apri\")").nth(1).unwrap();
+    let flush = open.find("await rimozioniInAttesa();").unwrap();
+    assert!(flush < open.find("leggi(\"finestra_esporta\")").unwrap());
+    let note = read("revisione.js");
+    assert_eq!(note.matches("\"rimuovi_nota\"").count(), 1);
+    assert!(note.contains("inFila(\"rimuovi_nota\""));
+    assert!(note.contains("attese.avvia(chiaveDi(id)"));
+    assert!(note.contains("attese.ripristina(chiaveDi(inModifica))"));
+}
+
+/// I pulsanti con un solo simbolo lo disegnano: un carattere non sta al centro.
+#[test]
+fn single_symbol_buttons_are_drawn_not_typed() {
+    let page = read("index.html");
+    for symbol in ['\u{270E}', '\u{2713}', '\u{2715}'] {
+        assert!(!page.contains(symbol), "{symbol}");
+    }
+    for icon in ["modifica", "spunta", "elimina"] {
+        assert!(
+            page.contains(&format!("avv-icona avv-icona--{icon}")),
+            "{icon}"
+        );
     }
 }

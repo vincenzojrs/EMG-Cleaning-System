@@ -1,6 +1,6 @@
 "use strict";
 
-/* La finestra "Esporta" e il box "Shift". Conteggi, nomi, ore e limiti li dà Rust. */
+/* La finestra "Esporta", il box "Shift temporale" e il nome del sensore. Conteggi, nomi, ore e limiti li dà Rust. */
 
 (() => {
   const finestra = $("esporta");
@@ -15,7 +15,7 @@
   let sessione = 0; /* le risposte per una sessione di prima si scartano */
   /* Ogni esportazione ha il suo numero; partendo dall'ora non si ripete ricaricando la pagina. */
   let numero = Date.now();
-  /* Le scritture dello shift vanno una dopo l'altra, così vale l'ultima. */
+  /* Le scritture di shift e sensore vanno una dopo l'altra, così vale l'ultima. */
   let scrittura = Promise.resolve();
 
   function passa(nome) {
@@ -49,7 +49,7 @@
     avviso("esporta-blocco", letto.blocco);
     $("esporta-voci").textContent = letto.voci;
     $("esporta-orari").textContent =
-      letto.scarto === "Nessuno" ? "Nessuno shift." : `Shift di ${letto.scarto}: si applica a tutto il pacchetto.`;
+      letto.scarto === "Nessuno" ? "Nessuno shift temporale." : `Shift temporale di ${letto.scarto}: si applica a tutto il pacchetto.`;
     $("esporta-nome").textContent = letto.nome;
     $("esporta-cartella").textContent = letto.cartella;
     comandi();
@@ -71,10 +71,12 @@
   async function esporta() {
     const mia = sessione;
     const eventi = $("esporta-eventi").checked;
+    const media = $("esporta-media").checked ? vistaGrafico.media() : null;
     const contenuto = [
       "Segnale originale, EMG in mV",
+      media && `Media mobile di ${media} s, secondo canale`,
       eventi && letto.voci,
-      `Shift: ${letto.scarto}`,
+      `Shift temporale: ${letto.scarto}`,
     ].filter(Boolean);
     const avanza = (percento) => {
       $("esporta-barra").value = percento;
@@ -87,7 +89,7 @@
     let nome;
     numero += 1;
     try {
-      nome = await invoke("esporta", { eventi, numero, avanzamento });
+      nome = await invoke("esporta", { eventi, media, numero, avanzamento });
     } catch (e) {
       if (mia === sessione) fallita(String(e));
       return;
@@ -107,9 +109,20 @@
 
   const ferma = () => invoke("annulla_esportazione", { numero });
 
-  $("esporta-apri").addEventListener("click", () => {
+  $("esporta-apri").addEventListener("click", async () => {
+    /* Le rimozioni in attesa finiscono prima: riassunto ed export le devono già contare. */
+    const errore = await rimozioniInAttesa();
+    mostraErrore(errore);
+    if (errore) return;
     letto = null;
     comandi();
+    /* La media si esporta con l'ampiezza che si vede sul grafico: spenta, non si può. */
+    const media = vistaGrafico.media();
+    $("esporta-media").checked = media !== null;
+    $("esporta-media").disabled = media === null;
+    $("esporta-media-testo").textContent = media === null
+      ? "Per includerla accendi \"Media mobile\" sopra il grafico."
+      : `EMG, ${media} s: un secondo canale, senza i tratti difettosi.`;
     passa("scelta");
     finestra.showModal();
     leggi("finestra_esporta");
@@ -121,6 +134,14 @@
   $("esporta-riprova").addEventListener("click", () => {
     passa("scelta");
     leggi("finestra_esporta");
+  });
+  $("sessione-mostra").addEventListener("click", async () => {
+    mostraErrore(null);
+    try {
+      await invoke("mostra_sessione");
+    } catch (e) {
+      mostraErrore(String(e));
+    }
   });
   $("esporta-mostra").addEventListener("click", async () => {
     try {
@@ -154,8 +175,10 @@
       $(id).value = shift ? parti[i] : "";
     });
     $("shift-riassunto").textContent = shift?.testo ?? "";
-    $("shift-inizio").textContent = shift?.inizio ?? "";
-    $("shift-fine").textContent = shift?.fine ?? "";
+    for (const campo of ["inizio", "fine"]) {
+      $(`shift-${campo}`).textContent = shift?.[campo] ?? "";
+      $(`shift-${campo}-originale`).textContent = shift?.[`${campo}_originale`] ?? "";
+    }
     avviso("shift-guasto", shift?.guasto);
     $("shift-campi").disabled = !shift || Boolean(shift.guasto);
   }
@@ -194,6 +217,82 @@
     });
   }
 
+  /* Il nome del sensore sta nel titolo del grafico; la matita lo trasforma in un campo. */
+  let nomeSensore = "";
+
+  function chiudiRinomina() {
+    $("sensore-modulo").hidden = true;
+    $("titolo-segnale-riga").hidden = false;
+  }
+
+  function mostraSensore(sensore) {
+    nomeSensore = sensore?.nome ?? "";
+    $("titolo-segnale").textContent = $("titolo-segnale").title = `${nomeSensore || "Segnale"} (mV, 100 Hz)`;
+    $("sensori-usati").replaceChildren(...(sensore?.usati ?? []).map((nome) => {
+      const scelta = el("option");
+      scelta.value = nome;
+      return scelta;
+    }));
+    avviso("sensore-errore", sensore?.guasto);
+    /* Nascosta, non spenta: `chiama()` riaccende i pulsanti. */
+    $("sensore-rinomina").hidden = !sensore || Boolean(sensore.guasto);
+  }
+
+  async function leggiSensore() {
+    const mia = sessione;
+    try {
+      const sensore = await invoke("sensore");
+      if (mia === sessione) mostraSensore(sensore);
+    } catch (e) {
+      if (mia === sessione) mostraErrore(String(e));
+    }
+  }
+
+  function annullaRinomina() {
+    chiudiRinomina();
+    avviso("sensore-errore", null);
+    $("sensore-rinomina").focus();
+  }
+
+  function salvaSensore() {
+    const nome = $("sensore").value;
+    const mia = sessione;
+    scrittura = scrittura.then(async () => {
+      if (mia !== sessione) return;
+      try {
+        await invoke("salva_sensore", { nome });
+      } catch (e) {
+        /* Il campo resta com'era scritto, con il motivo. */
+        if (mia === sessione) avviso("sensore-errore", String(e));
+        return;
+      }
+      if (mia !== sessione) return;
+      await leggiSensore();
+      chiudiRinomina();
+      $("sensore-rinomina").focus();
+    });
+  }
+
+  $("sensore-rinomina").addEventListener("click", () => {
+    $("sensore").value = nomeSensore;
+    $("titolo-segnale-riga").hidden = true;
+    $("sensore-modulo").hidden = false;
+    $("sensore").select();
+  });
+  $("sensore-modulo").addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    salvaSensore();
+  });
+  $("sensore-annulla").addEventListener("click", annullaRinomina);
+  /* Sulla finestra, in cattura: viene prima dell'Esc della finestrella della nota. */
+  window.addEventListener("keydown", (evento) => {
+    if (evento.key !== "Escape" || !$("sensore-modulo").contains(evento.target)) return;
+    /* Fermato qui: per il grafico Esc libererebbe il punto. */
+    evento.preventDefault();
+    annullaRinomina();
+  }, true);
+  document.addEventListener("notte", leggiSensore);
+
   for (const id of ["shift-verso", ...CAMPI]) $(id).addEventListener("change", salvaShift);
 
   document.addEventListener("notte", leggiShift);
@@ -202,5 +301,7 @@
     if (finestra.open) finestra.close();
     mostraShift(null);
     avviso("shift-errore", null);
+    chiudiRinomina();
+    mostraSensore(null);
   });
 })();

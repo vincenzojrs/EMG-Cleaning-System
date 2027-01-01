@@ -2,7 +2,7 @@
 
 EMGPAP prende i file che il logger scrive sulla microSD, ti fa controllare la notte e prepara un file ZIP da collegare in Sleep Guardian, accanto ai dati del PAP. Non è per diagnosi.
 
-Per avere l'app vedi [Compilare e provare](../app/README.md#compilare-e-provare). Le regole complete (difetti, normalizzazione, contrazioni, formati) sono in [app/README.md](../app/README.md).
+Per avere l'app vedi [Compilare e provare](../app/README.md#compilare-e-provare). Le regole complete (difetti, segnaposti, formati) sono in [app/README.md](../app/README.md).
 
 ## 1. Importare
 
@@ -15,48 +15,35 @@ Per avere l'app vedi [Compilare e provare](../app/README.md#compilare-e-provare)
 
 ## 2. Guardare
 
-- In alto ci sono durata, contrazioni, difetti e segnale non usabile. Sotto, il segnale originale e quello normalizzato.
-- Scegli la durata con i pulsanti da "Notte intera" a "10 secondi", oppure trascina su un grafico. Con Maiusc e trascinando ti sposti; "Indietro", "Avanti" e "Annulla zoom" muovono la vista.
+- In alto ci sono durata, segnaposti, difetti e segnale non usabile. Sotto, il grafico del segnale in mV.
+- Nel navigatore in basso "+" e "-" cambiano il tratto, il riquadro blu si trascina, "<" e ">" vanno alla voce prima e dopo, "Notte intera" torna a tutto. Puoi anche trascinare sul grafico per ingrandire, con Maiusc per spostarti.
 - Un clic fissa il punto e mostra ora e valore; Esc lo libera e poi torna alla notte intera.
-- Le fasce grigie D1, D2... sono i difetti trovati in automatico. I triangoli sono le pressioni del pulsante del logger.
+- Le zone rigate (sospetto) e grigie (assente) sono i difetti trovati in automatico. "Marcatore", sopra il grafico, è una pressione del pulsante del logger.
 
-## 3. Prova di massima stretta
+## 3. Segnaposti
 
-Serve per leggere il segnale in "% del massimo volontario". Senza, è in "volte il riposo".
+L'app segna da sola i tratti di attività: punte, brevi e lunghe. Quelli che non servono si eliminano, dal menu di destra o dal box "Avvenimenti della notte", e si possono recuperare. Gli altri vengono esportati.
 
-1. Prima di dormire stringi forte qualche volta, premendo il pulsante del logger per ritrovare il punto.
-2. Apri la box "Normalizzazione" e premi "Indica la prova".
-3. Su un grafico trascina sul tratto in cui hai stretto (puoi sceglierne più di uno).
-4. Premi "Usa questi tratti".
+## 4. Note
 
-## 4. Contrazioni
+1. Fai doppio clic sul grafico, oppure fissa un punto e premi "Annota", in basso, o il tasto A.
+2. Scrivi l'ora di inizio, l'ora di fine se serve e il testo, poi "Salva" o Invio.
+3. Dalla tabella le correggi con "Modifica" o le togli con "Rimuovi"; nel menu di destra ci sono la matita e la croce. Per 5 secondi puoi ripensarci con "Ripristina".
 
-L'app propone, tu decidi. Solo le confermate vengono esportate.
+## 5. Shift temporale
 
-- "Rivedi le N contrazioni" le mostra una alla volta: "Conferma" o "Scarta", con "Precedente" e "Successiva" per muoverti.
-- Nella box "Contrazioni, difetti, note e marcatori" puoi decidere anche dalla tabella, una per volta o con "Conferma selezionate" e "Scarta selezionate". "Annulla" toglie una decisione.
-- Nella box "Regola delle contrazioni" puoi cambiare i valori e premere "Ricalcola le proposte".
-
-## 5. Note
-
-1. Premi "Annota" oppure fai doppio clic sul grafico.
-2. Scrivi l'ora di inizio, l'ora di fine se serve e il testo, poi "Salva nota".
-3. Dalla tabella le correggi con "Modifica" o le togli con "Rimuovi".
-
-## 6. Shift
-
-Se l'orologio del PAP è avanti o indietro, apri la box "Shift" e scrivi verso, ore, minuti e secondi. "+" vuol dire PAP avanti: gli orari esportati si spostano in avanti. I grafici di EMGPAP restano com'erano.
+Se l'orologio del PAP è avanti o indietro, apri la box "Shift temporale" e scrivi verso, ore, minuti e secondi. "+" vuol dire PAP avanti: gli orari esportati si spostano in avanti. I grafici di EMGPAP restano com'erano.
 
 Correggi l'orario in un posto solo: se lo fai qui, in Sleep Guardian lascia lo scarto a 0.
 
-## 7. Esportare
+## 6. Esportare
 
 1. Premi "Esporta".
-2. Scegli se aggiungere "Segnale normalizzato" e "Contrazioni, difetti e note" (questa comprende anche i marcatori). Il segnale originale c'è sempre.
+2. Scegli se aggiungere "Attività, marcatori, note e difetti" e "Medie mobili" (solo se la media è accesa sul grafico). Il segnale originale c'è sempre.
 3. Controlla shift, nome del file e cartella (`Documenti/SleepGuardian`, oppure "Cambia...").
 4. Premi "Esporta", poi "Mostra nella cartella".
 
-## 8. Collegare in Sleep Guardian
+## 7. Collegare in Sleep Guardian
 
 1. Importa prima i dati del PAP di quella notte ("Importa dati PAP"): senza, il sensore non si può collegare.
 2. Premi "Aggiungi altri dati", poi "Dati di un sensore (CSV, ZIP o file)", e scegli lo ZIP senza aprirlo.
@@ -64,19 +51,19 @@ Correggi l'orario in un posto solo: se lo fai qui, in Sleep Guardian lascia lo s
 4. Premi "Collega 2 canali" (o "Collega 1 canale").
 5. In "Notti" apri la notte. I grafici sono nel gruppo "Sensori"; l'elenco di eventi e pause è nella scheda "Regolazioni", sotto "Sensori". Premendo una voce i grafici vanno lì.
 
-Se cambi note, contrazioni o shift, esporta di nuovo e collega il nuovo file: la registrazione si aggiorna, senza doppioni. Ciò che non includi nel nuovo file sparisce anche da Sleep Guardian.
+Se cambi note, segnaposti o shift, esporta di nuovo e collega il nuovo file: la registrazione si aggiorna, senza doppioni. Ciò che non includi nel nuovo file sparisce anche da Sleep Guardian.
 
-L'ora di inizio è diversa. Si corregge solo importando di nuovo i file: nasce un'altra sessione, senza le note e le decisioni della precedente, e Sleep Guardian la tiene come seconda registrazione. Togli la vecchia con "Nascondi", nella scheda "Regolazioni" sotto "Sensori". Se basta spostare tutti gli orari della stessa quantità, usa invece lo "Shift".
+L'ora di inizio è diversa. Si corregge solo importando di nuovo i file: nasce un'altra sessione, senza le note e i segnaposti eliminati della precedente, e Sleep Guardian la tiene come seconda registrazione. Togli la vecchia con "Nascondi", nella scheda "Regolazioni" sotto "Sensori". Se basta spostare tutti gli orari della stessa quantità, usa invece lo "Shift temporale".
 
 ### Che cosa si vede là
 
 | Cosa | In Sleep Guardian |
 |---|---|
-| Nomi degli eventi | `contrazione`, `difetto`, `nota` (in minuscolo) e "Marcatore" |
-| Testo | Non si vede: né il testo delle note, né il tipo di difetto, né il dettaglio della contrazione |
+| Nomi degli eventi | `punta`, `breve`, `lunga`, `difetto`, `nota` (in minuscolo) e "Marcatore" |
+| Testo | Non si vede: né il testo delle note, né il tipo di difetto, né il dettaglio del segnaposto |
 | Durata | Nell'elenco e passando sul grafico, per esempio "nota · 20 s" |
 | Sui grafici | Una linea tratteggiata all'inizio, con lo stesso simbolo per tutti; l'intervallo non è colorato |
-| Buchi | Righe oblique ("Nessun dato") e, in elenco, "pausa di ...". Nel normalizzato le righe oblique coprono anche i difetti |
+| Buchi | Righe oblique ("Nessun dato") e, in elenco, "pausa di ..." |
 
 Per leggere il testo delle note riapri la sessione in EMGPAP.
 
@@ -87,14 +74,13 @@ Per leggere il testo delle note riapri la sessione in EMGPAP.
 | "Crea sessioni" è spento | Sopra il pulsante c'è il motivo: di solito manca un'ora o due accensioni si sovrappongono |
 | Un file è in "File non letti" | Accanto c'è il motivo; gli altri proseguono |
 | La sessione non si apre | Un file in `originali/` manca o è cambiato: ricopia in `originali/` quel file dalla microSD. Importarlo di nuovo non ripara la sessione |
-| "Esporta" è fermo per gli eventi | Note o decisioni non si leggono: togli la spunta a "Contrazioni, difetti e note" |
-| Il normalizzato è "Non disponibile" | Non c'è un minuto con almeno 30 s di segnale buono: controlla gli elettrodi |
+| "Esporta" è fermo per gli eventi | Note o segnaposti eliminati non si leggono: togli la spunta a "Attività, marcatori, note e difetti" |
 | In Sleep Guardian "Nessuna notte si sovrappone" | Manca la notte PAP, oppure l'ora della sessione o lo shift sono sbagliati. Se correggi l'ora reimportando e la vecchia registrazione era già collegata, toglila con "Nascondi" |
 
 ## Limiti
 
 - Provato solo con dati sintetici.
 - Il collegamento è stato provato con la versione in sviluppo di Sleep Guardian (commit `4b4e23e`), in Chromium; non con la v1.
-- Le contrazioni sono proposte, non misure.
+- I segnaposti non sono misure.
 - Windows è solo compilato, non provato.
 - Gli altri limiti sono in [app/README.md](../app/README.md#limiti).

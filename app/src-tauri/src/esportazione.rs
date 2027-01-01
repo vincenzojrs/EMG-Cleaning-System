@@ -30,16 +30,22 @@ const FITTI: &str = "I campioni sono più fitti di 100 al secondo: nel file l'or
 #[derive(Debug, Clone, Copy)]
 pub struct Scelte {
     pub eventi: bool,
+    /// La media mobile come secondo canale, con la sua ampiezza in secondi.
+    pub media: Option<u32>,
 }
 
 /// Ciò che della notte aperta finisce nel pacchetto.
 pub(crate) struct Contenuto<'a> {
     pub id: &'a str,
     pub fuso: &'a str,
+    /// Vuoto se il sensore non ha un nome.
+    pub sensore: &'a str,
     pub punti: &'a [Punto],
     /// Sommato a tutti i tempi.
     pub scarto_ns: i64,
     pub eventi: Option<Vec<Evento>>,
+    /// Secondi e, per ogni punto, la media: assente nei difetti.
+    pub media: Option<(u32, Vec<Option<f64>>)>,
 }
 
 /// Una riga di `events.csv`, con i tempi della registrazione; senza `fine_ns` è un istante.
@@ -110,6 +116,26 @@ fn tratti(punti: &[Punto]) -> Result<Vec<Tratto>, &'static str> {
     Ok(tratti)
 }
 
+/// I tratti dell'originale spezzati dove la media non c'è, con gli stessi orari.
+fn con_media(tratti: &[Tratto], medie: &[Option<f64>]) -> Vec<Tratto> {
+    let mut spezzati = Vec::new();
+    for t in tratti {
+        let mut primo = t.primo;
+        for corsa in medie[t.primo..t.dopo].split(Option::is_none) {
+            if !corsa.is_empty() {
+                spezzati.push(Tratto {
+                    primo,
+                    dopo: primo + corsa.len(),
+                    inizio_ms: t.inizio_ms + (primo - t.primo) as i64 * PERIODO_MS,
+                });
+            }
+            // Dopo ogni corsa c'è il campione senza media che l'ha chiusa.
+            primo += corsa.len() + 1;
+        }
+    }
+    spezzati
+}
+
 fn ns(ms: i64, scarto_ns: i64) -> String {
     (i128::from(ms) * 1_000_000 + i128::from(scarto_ns)).to_string()
 }
@@ -178,13 +204,36 @@ fn csv(eventi: &[Evento], scarto_ns: i64) -> String {
 pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String> {
     let tratti = tratti(c.punti)?;
     let mut file = Vec::new();
+    let nome_canale = match c.sensore {
+        "" => "EMG massetere",
+        sensore => sensore,
+    };
     let originale = canale(
         &mut file,
-        ["originale", "EMG massetere", "mV", "int16"],
+        ["originale", nome_canale, "mV", "int16"],
         c.scarto_ns,
         &tratti,
         |i| c.punti[i].mv.to_le_bytes().into(),
     );
+    let mut canali = vec![originale];
+    if let Some((secondi, medie)) = &c.media {
+        let spezzati = con_media(&tratti, medie);
+        // Un canale senza file non è ammesso: con tutta la notte difettosa non c'è.
+        if !spezzati.is_empty() {
+            canali.push(canale(
+                &mut file,
+                [
+                    "media",
+                    &format!("{nome_canale} - media {secondi} s"),
+                    "mV",
+                    "float32",
+                ],
+                c.scarto_ns,
+                &spezzati,
+                |i| (medie[i].unwrap_or(f64::NAN) as f32).to_le_bytes().into(),
+            ));
+        }
+    }
     let mut manifest = json!({
         "format": "sleep-guardian-sensor",
         "version": 1,
@@ -192,7 +241,7 @@ pub(crate) fn pacchetto(c: Contenuto, nome: String) -> Result<Pacchetto, String>
         "source": {"name": "EMGPAP", "version": env!("CARGO_PKG_VERSION")},
         "time_zone": c.fuso,
         "applied_shift_ns": c.scarto_ns.to_string(),
-        "channels": [originale],
+        "channels": canali,
     });
     if let Some(eventi) = &c.eventi {
         let dati = csv(eventi, c.scarto_ns).into_bytes();

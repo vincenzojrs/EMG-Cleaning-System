@@ -25,7 +25,7 @@
         trascino.mosso = true;
         if (trascino.sposta) {
           const [da, a] = trascino.finestra;
-          g.zoom(da - ((evento.clientX - trascino.x) / g.largo(tela)) * (a - da), a - da, false);
+          g.zoom(da - ((evento.clientX - trascino.x) / g.largo(tela)) * (a - da), a - da);
         } else {
           trascino.a = g.istante(tela, evento, trascino.disegnato);
           g.seleziona([Math.min(trascino.da, trascino.a), Math.max(trascino.da, trascino.a)]);
@@ -67,6 +67,9 @@
     if (evento.key === "Escape") {
       if (g.punto() !== null) g.libera();
       else g.notteIntera();
+    } else if (evento.key === "a" || evento.key === "A") {
+      /* Spento senza un punto fissato: allora non fa niente. */
+      $("annota").click();
     } else if (evento.key === "Enter" && sulGrafico) {
       if (!evento.repeat) g.invio();
     } else if (verso && evento.shiftKey) {
