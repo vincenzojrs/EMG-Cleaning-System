@@ -169,8 +169,7 @@ function disegna() {
   $("aperta").hidden = !aperta;
   if (aperta) {
     $("aperta-titolo").textContent = aperta.titolo;
-    $("aperta-inizio").textContent = `Inizio: ${aperta.inizio}`;
-    $("aperta-durata").textContent = `Durata: ${aperta.durata}`;
+    $("aperta-inizio").textContent = `Dalle ${aperta.inizio.slice(0, 5)}, ${aperta.durata}`;
   }
 
   /* Cambiando schermata il fuoco va al titolo. */

@@ -4,15 +4,15 @@
    I conti li fa Rust: qui si disegna.
    paint, timeAt e il ridisegno per larghezza e tema vengono da PolarPAP. */
 
-/* Ciò che gli strumenti della notte e i gesti chiedono al grafico. Gli strumenti vi
+/* Ciò che gli strumenti della notte chiedono al grafico. Gli strumenti vi
    mettono `apriNota`, `trascinato`, che si prende un clic o un trascinamento per la nota,
    `trascinata`, ciò che è finito nella nota, e `voci`. */
 const vistaGrafico = {};
 
 (() => {
   /* Margini del disegno attorno alla parte coi dati. */
-  const SINISTRA = 56;
-  const DESTRA = 28;
+  const SINISTRA = 48;
+  const DESTRA = 8;
   const ALTEZZA = 240;
   const ASSE = 24; /* le ore sotto il riquadro */
   /* Sopra il riquadro lo schema di etichette.js, uguale in PolarPAP: trattini, poi scritte. */
@@ -175,14 +175,11 @@ const vistaGrafico = {};
   const media = () => ($("media-attiva").checked ? Number($("media-ampiezza").value) : null);
   vistaGrafico.media = media;
 
-  /* Cursore e legenda tengono il loro posto anche a media spenta: nulla si sposta. */
+  /* L'ampiezza accanto al cursore; a media spenta cursore e legenda li nasconde componenti.css. */
   function disegnaMedia() {
     const testo = `${$("media-ampiezza").value} s`;
     $("media-ampiezza").setAttribute("aria-valuetext", testo);
     $("media-ampiezza-testo").textContent = testo;
-    for (const id of ["media-ampiezza-box", "media-legenda"]) {
-      $(id).style.visibility = $("media-attiva").checked ? "visible" : "hidden";
-    }
   }
 
   function colonne() {
@@ -318,13 +315,12 @@ const vistaGrafico = {};
 
   /* `hh:mm:ss`, come si scrive in una nota. */
   vistaGrafico.orario = (ms) => (grafico ? ora(ms ?? scelto ?? mezzo(), false) : "");
-  /* Un'ora della tabella: si fissa lì il punto. La durata resta; la vista scorre solo se non si vede. */
+  /* Una riga della tabella: si fissa lì il punto. La durata resta; la vista scorre solo se non si vede. */
   vistaGrafico.vai = (ms) => {
     if (!finestra) return;
     fissa(ms, false);
     const [da, a] = finestra;
     if (ms < da || ms >= a) vai(ms - (a - da) / 2, a - da);
-    tela.scrollIntoView({ block: "nearest" });
   };
   vistaGrafico.ricarica = () => {
     ricalcoli++;
@@ -349,10 +345,10 @@ const vistaGrafico = {};
     $("senza-riposo").hidden = !grafico.senza_riposo;
     $("senza-riposo").textContent = grafico.senza_riposo ?? "";
     const { soglia_mv: soglia } = grafico.segnaposti;
+    /* Per chi non vede le due linee. */
     const linee = grafico.riposo.length
       ? ` La linea tratteggiata è il riposo stimato, quella continua sopra è la soglia: riposo più ${soglia} mV.`
       : "";
-    $("legenda").textContent = `${linee.trim()} I campioni difettosi possono uscire dal bordo.`.trim();
     /* La fascia sotto il mouse può non esserci più. */
     vicino = gruppo = motivo = null;
     /* Calcola anche `disegnati`, da cui vengono i conteggi. */
@@ -424,10 +420,8 @@ const vistaGrafico = {};
       g.stroke();
     };
 
-    g.fillStyle = colore("--superficie-quieta");
-    g.fillRect(SINISTRA, ALTO, largo, ALTEZZA);
     window.avvenimenti.sfondo(g, disegnati, geometria(), colore);
-    g.strokeStyle = colore("--bordo-comando");
+    g.strokeStyle = colore("--filetto");
     g.fillStyle = colore("--testo-secondario");
     g.lineWidth = 1;
     g.textAlign = "right";
@@ -439,9 +433,9 @@ const vistaGrafico = {};
     g.textAlign = "center";
     let libero = 0;
     for (const tacca of grafico.tacche) {
-      const qui = x(tacca.ms);
-      linea(qui, ALTO, qui, ALTO + ALTEZZA);
       const meta = g.measureText(tacca.testo).width / 2;
+      /* La prima e l'ultima restano dentro il disegno. */
+      const qui = Math.max(meta, Math.min(larghezza - meta, x(tacca.ms)));
       if (qui - meta < libero) continue;
       g.fillText(tacca.testo, qui, ALTO + ALTEZZA + 13);
       libero = qui + meta + 6;
@@ -475,10 +469,13 @@ const vistaGrafico = {};
     curve(tratti, grafico.media ? colore("--accento-medio") : css.color, grafico.media ? 1 : 1.2);
     if (grafico.media) curve(grafico.media, colore("--accento"), 2.5);
 
-    /* Il riposo, tratteggiato, e sopra la soglia dei segnaposti. Si interrompono dove il riposo manca. */
-    for (const [piu, nome, tratteggio] of [[0, "--testo", [6, 4]], [soglia, "--accento", []]]) {
+    /* La soglia, continua, con un alone che la stacca dalla curva; il riposo, tratteggiato.
+       Si interrompono dove il riposo manca. */
+    for (const [piu, nome, spessore, tratteggio] of [
+      [soglia, "--superficie", 4, []], [soglia, "--testo", 1.5, []], [0, "--testo", 1, [5, 4]],
+    ]) {
       g.strokeStyle = colore(nome);
-      g.lineWidth = 1.5;
+      g.lineWidth = spessore;
       g.setLineDash(tratteggio);
       for (const tratto of grafico.riposo) {
         g.beginPath();
@@ -667,51 +664,68 @@ const vistaGrafico = {};
     disegnaSopra();
   }
 
-  Object.assign(vistaGrafico, {
+  Object.assign(vistaGrafico, { disegnato: () => grafico, punto: () => scelto, fissa });
+
+  function libera() {
+    scelto = null;
+    disegnaSopra();
+  }
+
+  /* Ciò che sta sotto il mouse: l'istante, il numero di un gruppo, la fascia o il motivo. */
+  function passa(evento) {
+    const box = tela.getBoundingClientRect();
+    const qui = evento ? evento.clientX - box.left : null;
+    const dentro = grafico && qui !== null && qui >= SINISTRA && qui <= SINISTRA + largo(tela);
+    sopra = dentro ? timeAt(tela, evento, grafico) : null;
+    gruppo = dentro ? window.etichette.at(nomi, qui, evento.clientY - box.top) : null;
+    vicino = !dentro || gruppo ? null : segnetto(evento);
+    const testo = dentro && !gruppo
+      ? window.avvenimenti.motivo(disegnati, geometria(), qui, evento.clientY - box.top)
+      : null;
+    motivo = testo && { testo, x: qui };
+    disegnaSopra();
+  }
+
+  /* Mouse e tastiera: le regole sono di gesti.js, uguali in tutte le app; qui le operazioni. */
+  const gesti = window.gesti({
+    grafici: [tela],
     disegnato: () => grafico,
-    finestra: () => finestra,
-    punto: () => scelto,
+    /* La vista chiesta, non quella disegnata: premendo in fretta nessun passo si perde. */
+    vista: () => finestra && { da: finestra[0], a: finestra[1] },
+    mostra: (da, a) => vai(da, a - da),
     istante: timeAt,
     largo,
-    dentro: (tela, evento) => {
-      const x = evento.clientX - tela.getBoundingClientRect().left - SINISTRA;
-      return x >= 0 && x <= largo(tela);
-    },
-    zoom: vai,
-    sposta,
-    fissa,
-    libera: () => {
-      scelto = null;
-      disegnaSopra();
-    },
-    passa: (ms, evento) => {
-      sopra = ms;
-      const box = tela.getBoundingClientRect();
-      gruppo = ms === null ? null : window.etichette.at(nomi, evento.clientX - box.left, evento.clientY - box.top);
-      vicino = ms === null || gruppo ? null : segnetto(evento);
-      const qui = evento && ms !== null && !gruppo
-        ? window.avvenimenti.motivo(disegnati, geometria(), evento.clientX - box.left, evento.clientY - box.top)
-        : null;
-      motivo = qui && { testo: qui, x: evento.clientX - box.left };
-      disegnaSopra();
-    },
-    seleziona: (tratto) => {
-      selezione = tratto;
-      disegnaSopra();
-    },
-    /* Il clic: con la nota aperta ne scrive l'ora, senza fissare il punto; altrimenti lo fissa. */
-    scegli: (ms, evento) => {
-      if (!grafico || vistaGrafico.trascinato?.(ms, null, grafico.a_ms)) return;
-      /* Un clic accanto a una fascia sottile la prende: il punto va al suo istante più vicino. */
+    /* Con la nota aperta il clic, Invio e il tratto sono suoi. */
+    perLaNota: (da, a, disegnato) => Boolean(vistaGrafico.trascinato?.(da, a, disegnato.a_ms)),
+    /* Un clic accanto a una fascia sottile la prende: il punto va al suo istante più vicino. */
+    clic: (ms, evento) => {
       const f = evento ? segnetto(evento) : null;
       fissa(f ? Math.max(f.da_ms, Math.min(f.a_ms - 1, ms)) : ms);
     },
-    /* Invio: come il clic sul punto fissato, o al centro se non c'è. */
-    invio: () => vistaGrafico.scegli(punto()),
+    apriNota: (ms) => vistaGrafico.apriNota(ms),
+    punto: () => scelto,
+    libera,
+    intera: () => notte && vai(notte[0], Infinity),
+    /* Spento senza un punto fissato: allora A resta al browser. */
+    annota: () => !$("annota").disabled && ($("annota").click(), true),
+    sposta: (verso) => sposta(verso < 0 ? "indietro" : "avanti"),
     /* Maiusc e frecce: 1/100 della vista, almeno 1 s, senza uscirne. */
     passo: (verso) => fissa(punto() + verso * Math.max(1000, Math.round(durata() / 100))),
-    notteIntera: () => notte && vai(notte[0], Infinity),
+    fissa,
+    selezione: (tratto) => {
+      selezione = tratto;
+      disegnaSopra();
+    },
+    passa,
+    attivo: () => !$("cons-grafico-vista").closest("[hidden]"),
   });
+  document.addEventListener("sessione", () => gesti.annulla());
+
+  /* Da 1000 px i dati della sessione si vedono sempre; sotto si chiudono in "Dettagli". */
+  const ampia = matchMedia("(min-width: 1000px)");
+  const dettagli = () => { $("dettagli").open = ampia.matches; };
+  ampia.addEventListener("change", dettagli);
+  dettagli();
 
   for (const id of ["cons-torna", "imp-torna", "menu-consultazione"]) {
     $(id).addEventListener("click", tornaAllElenco);

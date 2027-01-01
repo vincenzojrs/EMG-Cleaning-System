@@ -46,7 +46,7 @@ function pagina() {
     const mappa = new Map();
     nodo.addEventListener = (tipo, fai) => mappa.set(tipo, [...(mappa.get(tipo) ?? []), fai]);
     nodo.emetti = (tipo, dati = {}) => {
-      const evento = { target: nodo, preventDefault() {}, ...dati };
+      const evento = { target: nodo, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...dati };
       for (const fai of mappa.get(tipo) ?? []) fai(evento);
     };
   };
@@ -163,6 +163,7 @@ function pagina() {
       queueMicrotask(() => this.emetti("close"));
     }
     select() {}
+    setPointerCapture() {}
     requestSubmit() { this.emetti("submit"); }
     setSelectionRange() {}
     scrollIntoView() {}
@@ -236,11 +237,11 @@ function rust() {
     }));
     const segnaposto = (stato) => (t) => ({
       genere: "segnaposto", famiglia: "rilevati", voce: "Lunga", n: "S1", id: null, dettaglio: "lunga",
-      inizio: ore(t[0] / 1000), inizio_ms: t[0], fine: ore(t[1] / 1000), stato, tratto: t,
+      inizio: ore(t[0] / 1000), inizio_ms: t[0], fine: ore(t[1] / 1000), stato, tratto: t, tipo: "lunga",
     });
     return {
-      voci: [...dati.segnaposti.map(segnaposto("Automatico")), ...dati.cancellati.map(segnaposto("Cancellato")), ...note],
-      istanti: [], segnaposti: dati.segnaposti.length, cancellati: dati.cancellati.length,
+      voci: [...dati.segnaposti.map(segnaposto("Automatico")), ...dati.cancellati.map(segnaposto("Cancellato")), ...note, ...(dati.difetti ?? [])],
+      istanti: dati.segnaposti.map(([ms]) => [ms, "lunga"]), segnaposti: dati.totale ?? dati.segnaposti.length, cancellati: dati.cancellati.length,
       riepilogo: `${dati.segnaposti.length} (0 punte, 0 brevi, ${dati.segnaposti.length} lunghe)`,
       guasto: null, attivita_guasto: null,
     };
@@ -255,14 +256,15 @@ function rust() {
     apri: stato,
     chiudi_sessione: () => ({ ...stato(), aperta: null }),
     elenco: () => ({ errore: null, sessioni: ["prova", "altra"].map((nome) => ({ nome, titolo: `Sessione ${nome}`, inizio: ore(0), durata: "1 min", aperta: nome === "prova", motivo: null })) }),
-    grafico: () => ({
-      da_ms: 0, a_ms: 60_000, fuso: "UTC", vedi: "", buchi: null, senza_riposo: null, riposo: [], tratti: [], scala: [0, 100], tacche: [],
+    grafico: ({ finestra }) => ({
+      da_ms: finestra?.[0] ?? 0, a_ms: finestra?.[1] ?? 60_000, fuso: "UTC", vedi: "", buchi: null, senza_riposo: null, riposo: [], tratti: [], scala: [0, 100], tacche: [],
       difetti: [], interruzioni: [], marcatori: [], media: [],
       note: dati.note.map((n, i) => ({ n: `N${i + 1}`, famiglia: "tuoi", da_ms: n.s * 1000, a_ms: null })),
       segnaposti: { fasce: dati.segnaposti.map(fascia), cancellate: dati.cancellati.map(fascia), cancellabili: true, soglia_mv: 5 },
     }),
     voci,
     dati: () => ({ difetti: "0", non_usabile: "0 s", inizio: ore(0), origine: "a mano", fuso: "UTC", originali: [], cartella: "prova" }),
+    valore: () => ({ mv: 1, sopra: 0 }),
     shift: () => null,
     sensore: () => null,
     rimuovi_nota: ({ id }) => { dati.note = dati.note.filter((n) => n.id !== id); return voci(); },
@@ -271,11 +273,13 @@ function rust() {
   return { dati, comandi };
 }
 
-// La pagina con la notte di prova aperta e a video.
-async function apri() {
+// La pagina con la notte di prova aperta e a video. `largo`: la finestra è da 1000 px in su.
+// `prepara(dati)` cambia la notte finta prima che la si apra.
+async function apri({ largo = true, prepara } = {}) {
   const document = pagina();
   const tempo = orologio();
   const { dati, comandi } = rust();
+  prepara?.(dati);
   const chiamati = [];
   /* `guasti[comando]`: il motivo con cui fallisce. `fermi[comando]`: risponde quando lo si chiama. */
   const guasti = {};
@@ -298,7 +302,7 @@ async function apri() {
     Option: class {},
     ResizeObserver: class { observe() {} },
     IntersectionObserver: class { observe() {} },
-    matchMedia: () => ({ addEventListener() {} }),
+    matchMedia: () => ({ matches: largo, addEventListener() {} }),
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
     addEventListener() {}, scrollTo() {}, innerHeight: 800, devicePixelRatio: 1,
   };

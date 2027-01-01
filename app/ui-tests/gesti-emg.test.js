@@ -1,0 +1,148 @@
+"use strict";
+// Mouse e tastiera sul grafico di EMGPAP, con gli script veri: node --test app/ui-tests/*.test.js
+// La notte finta dura 60 s e il grafico è largo 900 px: 844 coi dati, dopo 48 di margine.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { apri } = require("./schermate.js");
+
+const SINISTRA = 48;
+const LARGO = 844;
+const x = (quota) => SINISTRA + quota * LARGO;
+
+async function notte() {
+  const p = await apri();
+  const tela = p.$("cons-grafico");
+  const manda = async (tipo, quota, dati = {}) => {
+    tela.emetti(tipo, { button: 0, pointerId: 1, clientX: x(quota), clientY: 150, ...dati });
+    await p.calma();
+  };
+  const clic = async (quota) => {
+    await manda("pointerdown", quota);
+    await manda("pointerup", quota);
+  };
+  const trascina = async (da, a, dati) => {
+    await manda("pointerdown", da, dati);
+    await manda("pointermove", a, dati);
+    await manda("pointerup", a, dati);
+  };
+  // Il tasto arriva dal grafico, se non si dice da dove.
+  const tasto = async (key, altro = {}, target = p.$("cons-riquadro")) => {
+    p.document.emetti("keydown", { key, target, ...altro });
+    await p.calma();
+  };
+  // La vista chiesta al navigatore, in secondi, e il punto fissato come lo legge chi non lo vede.
+  const vista = () => {
+    const [da, a] = p.uno(".navigatore-finestra").getAttribute("aria-valuetext").match(/\d\d:\d\d:\d\d/g)
+      .map((ora) => Number(ora.slice(-2)) + 60 * Number(ora.slice(3, 5)));
+    return [da, a];
+  };
+  const punto = () => /alle (\d\d:\d\d:\d\d)/.exec(p.$("cons-punto").textContent)?.[1] ?? null;
+  const nota = () => p.uno("#finestrella form");
+  const campo = (i) => p.document.querySelectorAll("#finestrella input")[i].value;
+  return { ...p, manda, clic, trascina, tasto, vista, punto, nota, campo };
+}
+
+test("clic: fissa il punto, senza cambiare la vista", async () => {
+  const p = await notte();
+  await p.clic(0.25);
+  assert.equal(p.punto(), "00:00:15");
+  assert.deepEqual(p.vista(), [0, 60]);
+});
+
+test("trascinare: ingrandisce il tratto, anche all'indietro", async () => {
+  const p = await notte();
+  await p.trascina(0.75, 0.25);
+  assert.deepEqual(p.vista(), [15, 45]);
+});
+
+test("Maiusc e trascinare: sposta la vista e non fissa niente", async () => {
+  const p = await notte();
+  await p.trascina(0.25, 0.75);
+  await p.trascina(0.75, 0.5, { shiftKey: true });
+  assert.deepEqual(p.vista(), [22, 52]);
+  assert.equal(p.punto(), null);
+});
+
+test("doppio clic: apre la nota su quell'istante", async () => {
+  const p = await notte();
+  await p.clic(0.25);
+  await p.clic(0.25);
+  await p.manda("dblclick", 0.25);
+  assert.equal(p.nota().hidden, false);
+  assert.equal(p.campo(0), "00:00:15");
+});
+
+test("con la nota aperta il clic sceglie l'istante e il trascinamento l'intervallo", async () => {
+  const p = await notte();
+  await p.manda("dblclick", 0.25);
+  await p.clic(0.5);
+  assert.deepEqual([p.campo(0), p.campo(1)], ["00:00:30", ""]);
+  await p.trascina(0.25, 0.75);
+  assert.deepEqual([p.campo(0), p.campo(1)], ["00:00:15", "00:00:45"]);
+  assert.deepEqual(p.vista(), [0, 60]);
+});
+
+test("Esc: toglie il punto, e senza punto torna alla notte intera", async () => {
+  const p = await notte();
+  await p.trascina(0.25, 0.75);
+  await p.clic(0.5);
+  await p.tasto("Escape");
+  assert.equal(p.punto(), null);
+  assert.deepEqual(p.vista(), [15, 45]);
+  await p.tasto("Escape");
+  assert.deepEqual(p.vista(), [0, 60]);
+});
+
+test("A: apre la nota sul punto fissato; senza punto non fa niente", async () => {
+  const p = await notte();
+  await p.tasto("a");
+  assert.equal(p.nota().hidden, true);
+  await p.clic(0.25);
+  await p.tasto("a");
+  assert.equal(p.nota().hidden, false);
+  assert.equal(p.campo(0), "00:00:15");
+});
+
+test("Invio sul grafico: il punto al centro della vista; fuori dal grafico niente", async () => {
+  const p = await notte();
+  await p.tasto("Enter", {}, p.$("cons-torna"));
+  assert.equal(p.punto(), null);
+  await p.tasto("Enter");
+  assert.equal(p.punto(), "00:00:30");
+});
+
+test("frecce: spostano la vista dell'80 per cento", async () => {
+  const p = await notte();
+  await p.trascina(0, 0.25);
+  await p.tasto("ArrowRight");
+  assert.deepEqual(p.vista(), [12, 27]);
+  await p.tasto("ArrowLeft");
+  assert.deepEqual(p.vista(), [0, 15]);
+});
+
+test("Maiusc e frecce: spostano il punto, non la vista", async () => {
+  const p = await notte();
+  await p.clic(0.5);
+  await p.tasto("ArrowRight", { shiftKey: true });
+  assert.equal(p.punto(), "00:00:31");
+  await p.tasto("ArrowLeft", { shiftKey: true });
+  await p.tasto("ArrowLeft", { shiftKey: true });
+  assert.equal(p.punto(), "00:00:29");
+  assert.deepEqual(p.vista(), [0, 60]);
+});
+
+test("Inizio e Fine sul grafico: il punto ai bordi della vista", async () => {
+  const p = await notte();
+  await p.trascina(0.25, 0.75);
+  await p.tasto("Home");
+  assert.equal(p.punto(), "00:00:15");
+  await p.tasto("End");
+  assert.equal(p.punto(), "00:00:44");
+});
+
+test("nei campi i tasti restano al campo", async () => {
+  const p = await notte();
+  await p.clic(0.5);
+  await p.tasto("Escape", {}, p.$("sensore"));
+  assert.equal(p.punto(), "00:00:30");
+});
