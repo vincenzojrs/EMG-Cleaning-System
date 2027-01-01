@@ -281,6 +281,9 @@ function rust() {
     voci,
     dati: () => ({ difetti: "0", non_usabile: "0 s", inizio: ore(0), origine: "a mano", fuso: "UTC", originali: [], cartella: "prova" }),
     valore: () => ({ mv: 1, sopra: 0 }),
+    finestra_esporta: () => ({ voci: "2 note, 1 rilevato.", scarto: "Nessuno", nome: "prova.zip", cartella: dati.cartella ?? "Documenti/SleepGuardian", fuso: null, blocco: null, senza_eventi: null }),
+    scegli_cartella_esportazione: () => { dati.cartella = "/esempio/altra"; return comandi.finestra_esporta(); },
+    esporta: () => "prova.zip",
     shift: () => null,
     sensore: () => null,
     rimuovi_nota: ({ id }) => { dati.note = dati.note.filter((n) => n.id !== id); return voci(); },
@@ -294,22 +297,25 @@ function rust() {
 }
 
 // La pagina con la notte di prova aperta e a video. `largo`: la finestra è da 1000 px in su.
-// `prepara(dati)` cambia la notte finta prima che la si apra.
-async function apri({ largo = true, prepara } = {}) {
+// `prepara(dati)` cambia la notte finta prima che la si apra; `sistema` è il browser.
+async function apri({ largo = true, prepara, sistema = "Macintosh" } = {}) {
   const document = pagina();
   const tempo = orologio();
   const { dati, comandi } = rust();
   prepara?.(dati);
   const chiamati = [];
+  /* Gli argomenti di ogni chiamata, per comando. */
+  const argomenti = {};
   /* `guasti[comando]`: il motivo con cui fallisce. `fermi[comando]`: risponde quando lo si chiama. */
   const guasti = {};
   const fermi = {};
-  const invoke = (comando, argomenti) => {
+  const invoke = (comando, dato) => {
     chiamati.push(comando);
+    (argomenti[comando] ??= []).push(dato);
     return new Promise((ok, no) => {
       if (guasti[comando]) return no(guasti[comando]);
       /* La risposta è lo stato di quando il comando è eseguito, anche se arriva dopo. */
-      const risposta = structuredClone(comandi[comando]?.(argomenti) ?? null);
+      const risposta = structuredClone(comandi[comando]?.(dato) ?? null);
       if (comando in fermi) fermi[comando] = () => ok(risposta);
       else ok(risposta);
     });
@@ -321,7 +327,7 @@ async function apri({ largo = true, prepara } = {}) {
     for (const fai of larghezza.ascolta) fai();
   };
   const contesto = {
-    document, setTimeout: tempo.setTimeout, clearTimeout: tempo.clearTimeout, structuredClone,
+    document, navigator: { userAgent: sistema }, setTimeout: tempo.setTimeout, clearTimeout: tempo.clearTimeout, structuredClone,
     __TAURI__: { core: { invoke, Channel: class {} } },
     CSS: { escape: (s) => s },
     CustomEvent: class { constructor(type, opzioni) { this.type = type; this.detail = opzioni?.detail; } },
@@ -351,7 +357,7 @@ async function apri({ largo = true, prepara } = {}) {
   };
   await calma();
   await premi('[data-fuoco="apri prova"]');
-  return { $, uno, premi, calma, allarga, document, tempo, dati, chiamati, guasti, fermi, finestra: contesto };
+  return { $, uno, premi, calma, allarga, document, tempo, dati, chiamati, argomenti, guasti, fermi, finestra: contesto };
 }
 
 module.exports = { apri };

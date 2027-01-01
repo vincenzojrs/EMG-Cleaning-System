@@ -623,10 +623,7 @@ fn la_finestra_ha_conteggi_nome_e_avvisi() {
     let dove = dir.parent().unwrap().parent().unwrap().join("pacchetti");
     c.salva_scarto(150).unwrap();
     let f = c.finestra_esporta(&dove).unwrap();
-    assert_eq!(
-        f.voci,
-        "1 segnaposto di attività, 1 difetto, 1 marcatore, 2 note."
-    );
+    assert_eq!(f.voci, "2 note, 1 rilevato, 1 marcatore, 1 difetto.");
     assert_eq!(f.scarto, "+2 min 30 s");
     assert_eq!(f.nome, "2026-01-15_190200_EMG_export.zip");
     assert_eq!((f.fuso, f.senza_eventi, f.blocco), (None, None, None));
@@ -649,10 +646,7 @@ fn con_un_fuso_sconosciuto_vale_quello_del_computer_e_si_dice() {
     let (_, zip) = esporta(&c, &dir, SOLO);
     assert_eq!(manifest(&zip)["time_zone"], "Europe/Rome");
     let f = c.finestra_esporta(&dir).unwrap();
-    assert_eq!(
-        f.voci,
-        "0 segnaposti di attività, 0 difetti, 0 marcatori, 0 note."
-    );
+    assert_eq!(f.voci, "0 note, 0 rilevati, 0 marcatori, 0 difetti.");
     assert_eq!(
         f.fuso.as_deref(),
         Some("Il fuso orario della sessione non è riconosciuto: esporto con quello del computer, Europe/Rome.")

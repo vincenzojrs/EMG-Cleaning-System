@@ -236,7 +236,7 @@ async function chiama(comando, argomenti) {
       }
     }
   } catch (e) {
-    errore = `Qualcosa non ha funzionato: ${e}`;
+    errore = String(e);
   }
   for (const controllo of controlli) controllo.disabled = false;
   $("attesa").hidden = true;
@@ -260,6 +260,8 @@ function conferma(quale) {
   });
 }
 
+/* Su Windows l'app è solo compilata: lo si dice lì. */
+$("windows").hidden = !/Windows/.test(navigator.userAgent);
 for (const nodo of document.querySelectorAll("[data-scegli]")) {
   nodo.addEventListener("click", () => chiama("scegli"));
 }

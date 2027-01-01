@@ -24,7 +24,7 @@ const PERIODO_MS: i64 = 10;
 const BUCO_MS: i64 = 15;
 const CARATTERI: usize = 200;
 const PULSANTE: &str = "Pulsante dell'apparecchio";
-const SENZA_RIPOSO: &str = "Non ci sono segnaposti perché manca il riposo stimato: in nessun minuto ci sono almeno 5 s di segnale buono.";
+const SENZA_RIPOSO: &str = "Non ci sono rilevati perché manca il riposo stimato: in nessun minuto ci sono almeno 5 s di segnale buono.";
 /// Le righe dei segnaposti mostrate in tabella; degli altri si dice quanti sono.
 const RIGHE: usize = 500;
 
@@ -185,8 +185,6 @@ pub struct Voci {
     pub segnaposti: usize,
     /// Punte, brevi e lunghe tra i segnaposti.
     pub tipi: [usize; 3],
-    /// "12 (3 punte, 5 brevi, 4 lunghe)".
-    pub riepilogo: String,
     pub cancellati: usize,
     /// Perché i cancellati non si possono leggere né salvare.
     pub attivita_guasto: Option<&'static str>,
@@ -302,7 +300,7 @@ fn per_file(nome: &str) -> String {
 /// Ciò che la finestra "Esporta" mostra prima di scrivere.
 #[derive(Debug, Serialize)]
 pub struct FinestraEsporta {
-    /// "11 segnaposti di attività, 4 difetti, 3 marcatori, 2 note."
+    /// "2 note, 11 rilevati, 3 marcatori, 4 difetti."
     pub voci: String,
     pub scarto: String,
     pub nome: String,
@@ -725,7 +723,7 @@ impl Notte {
     fn eventi(&self) -> Result<Vec<esportazione::Evento>, String> {
         if let Some(motivo) = self.annotazioni.guasto().or(self.attivita_guasto) {
             return Err(format!(
-                "{motivo} Per esportare togli la spunta ad attività, difetti e note."
+                "{motivo} Per esportare togli la spunta a \"Note e avvenimenti\"."
             ));
         }
         let ns = |ms: i64| ms.saturating_mul(1_000_000);
@@ -998,15 +996,8 @@ impl Notte {
             *quanti += 1;
             (*quanti <= RIGHE).then(|| self.riga_segnaposto(format!("S{}", i + 1), v, "Automatico"))
         }));
-        let riepilogo = format!(
-            "{} ({}, {}, {})",
-            viste.len(),
-            quanti(tipi[0], "punta", "punte"),
-            quanti(tipi[1], "breve", "brevi"),
-            quanti(tipi[2], "lunga", "lunghe"),
-        );
         let prime = cancellate.iter().take(RIGHE);
-        voci.extend(prime.map(|v| self.riga_segnaposto("-".into(), v, "Cancellato")));
+        voci.extend(prime.map(|v| self.riga_segnaposto("-".into(), v, "Eliminato")));
         voci.extend(note.chain(marcatori));
         let difetti = self.difetti.iter().enumerate().map(|(i, d)| {
             let lungo = lunga(d.a_ms - d.da_ms);
@@ -1044,7 +1035,6 @@ impl Notte {
             istanti,
             segnaposti: viste.len(),
             tipi,
-            riepilogo,
             cancellati: cancellate.len(),
             attivita_guasto: self.attivita_guasto,
             guasto,
@@ -1415,7 +1405,7 @@ impl Consultazione {
         let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
         let viste = notte.attivita().0;
         if !viste.iter().any(|v| (v.da_ms, v.a_ms) == tratto) {
-            return Err("Questo segnaposto non c'è più.".into());
+            return Err("Questo avvenimento non c'è più.".into());
         }
         let mut cancellati = notte.cancellati.clone();
         cancellati.push(tratto);
@@ -1428,7 +1418,7 @@ impl Consultazione {
         let notte = self.notte.as_mut().ok_or("Nessuna sessione aperta.")?;
         let cancellate = notte.attivita().1;
         if !cancellate.iter().any(|v| (v.da_ms, v.a_ms) == tratto) {
-            return Err("Questo segnaposto non è tra i cancellati.".into());
+            return Err("Questo avvenimento non è tra gli eliminati.".into());
         }
         let cancellati = notte.cancellati.iter();
         // Di ogni tratto resta ciò che sta prima e ciò che sta dopo, se non è vuoto.
@@ -1466,14 +1456,10 @@ impl Consultazione {
         let voci = notte.voci();
         let numero = |genere| voci.voci.iter().filter(|v| v.genere == genere).count();
         let conteggi = [
-            quanti(
-                voci.segnaposti,
-                "segnaposto di attività",
-                "segnaposti di attività",
-            ),
-            quanti(notte.difetti.len(), "difetto", "difetti"),
-            quanti(numero(Genere::Marcatore), "marcatore", "marcatori"),
             quanti(numero(Genere::Nota), "nota", "note"),
+            quanti(voci.segnaposti, "rilevato", "rilevati"),
+            quanti(numero(Genere::Marcatore), "marcatore", "marcatori"),
+            quanti(notte.difetti.len(), "difetto", "difetti"),
         ];
         let scarto_ns = notte.scarto.unwrap_or(0);
         let nome = esportazione::nome_libero(cartella, &notte.nome_pacchetto(scarto_ns));

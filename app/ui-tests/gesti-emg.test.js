@@ -240,3 +240,15 @@ test("un clic accanto a una fascia sottile la prende", async () => {
   for (const tipo of ["pointerdown", "pointerup"]) await p.manda(tipo, 0.5, { clientX: x(0.5) - 5, clientY });
   assert.equal(p.punto(), "00:00:30");
 });
+
+test("vista che sta cambiando: un clic su una riga che sta uscendo la sceglie e ci mette il punto", async () => {
+  const p = await notte();
+  await p.premi('[data-colonna="tutte"]');
+  p.fermi.grafico = null;
+  await p.tasto("ArrowRight");
+  await p.trascina(0.5, 0.75);
+  const riga = () => p.uno('#colonna-righe [data-chiave="n1"] .voce-riga');
+  await p.premi(riga());
+  assert.equal(riga().getAttribute("aria-current"), "true");
+  assert.equal(p.punto(), "00:00:10");
+});

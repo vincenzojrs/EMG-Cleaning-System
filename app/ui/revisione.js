@@ -38,7 +38,8 @@
 
   /* La finestrella accanto al cursore è comune a PolarPAP: qui ciò che si salva. */
   const finestra = window.annota($("finestrella"), {
-    choices: ["Artefatto", "Picco", "Nota", "Sveglia"].map((label) => ({ label })),
+    choices: ["Artefatto", "Picco", "Nota", "Risveglio"].map((label) => ({ label })),
+    etichettaScelte: "Testo rapido",
     placeholder: "Movimento del massetere, artefatto...",
     submit: () => salva(),
     /* "Annulla" lascia la bozza; Esc, che si preme di riflesso, prima chiede. */
@@ -201,7 +202,7 @@
 
   /* "Tutto" lascia fuori gli eliminati, che hanno il loro filtro. */
   function nelFiltro(v, quale) {
-    const eliminato = v.stato === "Cancellato";
+    const eliminato = v.stato === "Eliminato";
     if (quale === "eliminato") return eliminato;
     return !eliminato && (quale === "tutto" || v.famiglia === quale);
   }
@@ -238,7 +239,7 @@
   function inRiga(v) {
     if (v.tratto) {
       return {
-        chiave: `s${v.tratto[0]}`, ms: v.inizio_ms, ora: v.inizio, cancellata: v.stato === "Cancellato",
+        chiave: `s${v.tratto[0]}`, ms: v.inizio_ms, ora: v.inizio, cancellata: v.stato === "Eliminato",
         fascia: { da_ms: v.tratto[0], a_ms: v.tratto[1], n: v.n },
       };
     }
@@ -286,7 +287,7 @@
     /* Un tipo senza voci, con rilevati di altri tipi: si dice come trovarli. */
     const senzaTipo = tipo !== "tutte" && elenco?.segnaposti > 0;
     $("voci-nessuna").textContent = senzaNote ? "Le note non si possono leggere."
-      : senzaTipo ? `Nessuna ${tipo} in elenco: scegli un altro tipo.` : "Non ci sono voci.";
+      : senzaTipo ? `Nessuna ${tipo} in elenco: scegli un altro tipo.` : "Non ci sono avvenimenti.";
     /* Nei suoi 5 secondi una nota conta già tra gli eliminati, come in colonna; i filtri no:
        hanno il numero delle righe che mostrano. */
     const attesa = (elenco?.voci ?? []).filter(inAttesa).length;
@@ -294,9 +295,9 @@
     const via = eliminati ? `, ${eliminati} ${eliminati === 1 ? "eliminato" : "eliminati"}` : "";
     $("voci-riassunto").textContent = elenco ? `${totale("tutto") - attesa} in elenco${via}` : "";
     /* "12 (3 punte, 5 brevi, 4 lunghe)": il totale in grande, i tipi accanto. */
-    const [quanti, tipi] = (elenco?.riepilogo ?? "").split(" (");
-    $("notte-segnaposti").textContent = quanti;
-    $("notte-tipi").textContent = tipi?.slice(0, -1) ?? "";
+    /* Tutti quelli in elenco, e quanti li ha trovati l'app. Con le note illeggibili non si sa. */
+    $("notte-avvenimenti").textContent = !elenco ? "" : elenco.guasto ? "-" : String(totale("tutto") - attesa);
+    $("notte-rilevati").textContent = elenco ? `${elenco.segnaposti} ${elenco.segnaposti === 1 ? "rilevato" : "rilevati"}` : "";
     $("attivita-guasto").textContent = elenco?.attivita_guasto ?? "";
     $("attivita-guasto").hidden = !elenco?.attivita_guasto;
     $("note-guasto").textContent = elenco?.guasto ?? "";
@@ -377,7 +378,7 @@
     menu.altre(nascosti);
     const vuota = !grafico || !elenco
       ? "In caricamento"
-      : [inColonna.length ? "" : "Nessuna voce in questo tratto.", elenco.guasto ? "Le note non si possono leggere." : ""].join(" ").trim();
+      : [inColonna.length ? "" : "Nessun avvenimento in questo tratto.", elenco.guasto ? "Le note non si possono leggere." : ""].join(" ").trim();
     $("colonna-vuota").textContent = vuota;
     $("colonna-vuota").hidden = !vuota;
     marca();
@@ -417,7 +418,7 @@
      `dove`: l'errore accanto a colonna o tabella. */
   function tasti(v, dove, { riga, cancellabili, modifica }) {
     if (v.fascia) {
-      const nome = v.cancellata ? `il segnaposto delle ${v.ora}` : v.fascia.n;
+      const nome = v.cancellata ? `l'avvenimento delle ${v.ora}` : v.fascia.n;
       const cambia = (comando) => () => segnaposto(comando, [v.fascia.da_ms, v.fascia.a_ms], dove);
       if (!cancellabili) return [];
       if (v.cancellata) return [window.avvenimenti.tasto("recupera", "stato", `Recupera ${nome}`, cambia("ripristina"))];
@@ -428,7 +429,7 @@
     if (inAttesa(v.voce)) return [ripristina(v.voce, () => riga()?.querySelector(".voce-riga").focus())];
     return [
       window.avvenimenti.tasto("modifica", "modifica", `Modifica ${n}`, modifica),
-      window.avvenimenti.tasto("elimina", "rimuovi", `Rimuovi ${n}`, () => {
+      window.avvenimenti.tasto("elimina", "rimuovi", `Elimina ${n}`, () => {
         rimuovi(v.voce, dove, () => riga()?.querySelector('[data-azione="ripristina"]')?.focus());
       }),
     ];
@@ -437,7 +438,7 @@
   /* Fissa il punto sulla voce. Dalla colonna la vista non cambia, l'elenco non si muove mentre lo
      si scorre: di una voce iniziata prima del tratto visibile il punto va al bordo. Dalla tabella,
      con `vistaGrafico.vai`, la vista scorre fin lì se la voce non si vede. */
-  function scegliVoce(v, vai = vistaGrafico.fissa) {
+  function scegliVoce(v, vai = vistaGrafico.suRiga) {
     voceScelta = v.chiave;
     msScelta = v.ms;
     scegliendo = true;
@@ -614,7 +615,12 @@
       lascia();
       dopo?.();
     } else {
-      if (finestra.isOpen()) finestra.focus();
+      /* Dall'elenco o dall'importazione si torna alla nota, che lì è nascosta. */
+      if (finestra.isOpen()) {
+        vistaGrafico.tornaAllaNota();
+        colloca();
+        finestra.focus();
+      }
       invece?.();
     }
   });
