@@ -133,3 +133,16 @@ test("chi nel frattempo è altrove non perde il fuoco", async () => {
   await p.tempo.avanti(5000);
   assert.equal(fuoco(p), "cons-torna");
 });
+
+test("una risposta in ritardo non rimette in tabella la nota appena rimossa", async () => {
+  const p = await apri();
+  p.fermi.cancella = null;
+  await p.premi(inTabella(p, "rimuovi 1"));
+  /* "Elimina" parte prima, ma la sua risposta arriva dopo la scadenza dei 5 secondi. */
+  await p.premi(inTabella(p, "cancella 30000"));
+  await p.tempo.avanti(5000);
+  p.fermi.cancella();
+  await p.calma();
+  assert.deepEqual(p.dati.note.map((n) => n.id), [2]);
+  assert.equal(inTabella(p, "modifica 1"), null);
+});

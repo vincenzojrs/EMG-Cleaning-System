@@ -353,16 +353,16 @@ const vistaGrafico = {};
       ? ` La linea tratteggiata è il riposo stimato, quella continua sopra è la soglia: riposo più ${soglia} mV.`
       : "";
     $("legenda").textContent = `${linee.trim()} I campioni difettosi possono uscire dal bordo.`.trim();
-    disegnati = avvenimenti();
+    /* La fascia sotto il mouse può non esserci più. */
+    vicino = gruppo = motivo = null;
+    /* Calcola anche `disegnati`, da cui vengono i conteggi. */
+    dipingi();
     const conteggi = window.avvenimenti.conta(disegnati, grafico.da_ms, grafico.a_ms);
     /* Con le note illeggibili non si sa quanti sono i tuoi. */
     if (vistaGrafico.noteGuaste?.()) conteggi.tuoi = null;
     for (const id of ["avv-legenda", "avv-legenda-riga"]) window.avvenimenti.legenda($(id), conteggi);
     const inVista = window.avvenimenti.FAMIGLIE.map(([famiglia, nome]) => `${nome} ${conteggi[famiglia] ?? "non disponibile"}`).join(", ");
     tela.setAttribute("aria-label", `Segnale in mV. ${grafico.vedi} Avvenimenti in vista: ${inVista}.${linee}`);
-    /* La fascia sotto il mouse può non esserci più. */
-    vicino = gruppo = motivo = null;
-    dipingi();
     vistaGrafico.disegnata?.();
     vistaGrafico.colloca?.();
     /* Un pulsante appena spento perde il fuoco: passa al grafico. */

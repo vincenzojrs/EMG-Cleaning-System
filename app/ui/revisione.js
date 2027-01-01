@@ -26,6 +26,15 @@
 
   let dopoScarto = null; /* ciò che aspetta la risposta a "Nota non salvata" */
 
+  /* Le scritture vanno una alla volta: ognuna torna tutto l'elenco, e una risposta in ritardo
+     rimetterebbe ciò che un'altra ha appena tolto. */
+  let coda = Promise.resolve();
+  function inFila(comando, argomenti) {
+    const risposta = coda.then(() => invoke(comando, argomenti));
+    coda = risposta.catch(() => {});
+    return risposta;
+  }
+
   /* La finestrella accanto al cursore è comune a PolarPAP: qui ciò che si salva. */
   const finestra = window.annota($("finestrella"), {
     choices: ["Artefatto", "Picco", "Nota", "Sveglia"].map((label) => ({ label })),
@@ -180,7 +189,7 @@
     erroreSegnaposto(null, dove);
     let letto = null;
     try {
-      letto = await invoke(comando, { tratto });
+      letto = await inFila(comando, { tratto });
     } catch (e) {
       if (mia === sessione) erroreSegnaposto(String(e), dove);
     }
@@ -507,7 +516,7 @@
     let letto = null;
     let rifiuto = null;
     try {
-      letto = await invoke(comando, argomenti);
+      letto = await inFila(comando, argomenti);
     } catch (e) {
       rifiuto = e;
     }
@@ -572,7 +581,7 @@
     erroreSegnaposto(null, dove);
     if (inModifica === id) chiudiModulo();
     attese.avvia(chiaveDi(id), async () => {
-      const letto = await invoke("rimuovi_nota", { id });
+      const letto = await inFila("rimuovi_nota", { id });
       if (mia !== sessione) return;
       mostraVoci(letto);
       vistaGrafico.ricarica();
