@@ -257,8 +257,12 @@ fn the_night_screen_has_the_family_layout() {
         assert!(!page.contains(part), "{part}");
     }
     let column = part("class=\"ap-scheda colonna-voci\"", "</section>");
-    for filtro in [">Tutte<", ">Lunghe<", ">Brevi<", ">Punte<"] {
-        assert!(column.contains(filtro), "{filtro}");
+    // Il contenuto è il menu comune: l'app gli dà i filtri.
+    assert!(column.contains("aria-labelledby=\"colonna-titolo\""), "{column}");
+    let review = read("revisione.js");
+    assert!(review.contains("window.avvenimenti.menu(document.querySelector(\".colonna-voci\")"));
+    for filtro in ["\"Tutte\"", "\"Lunghe\"", "\"Brevi\"", "\"Punte\""] {
+        assert!(review.contains(filtro), "{filtro}");
     }
 }
 
@@ -277,27 +281,23 @@ fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
     }
     let review = read("revisione.js");
     for part in [
-        "const MATITA = \"\\u270E\\uFE0E\";",
-        "const CROCE = \"\\u2715\\uFE0E\";",
-        "const RECUPERA = \"\\u21BA\";",
-        "azione(CROCE, \"stato\", `Elimina ${nome}`",
-        "azione(RECUPERA, \"stato\", `Recupera ${nome}`",
-        "azione(MATITA, \"modifica\", `Modifica ${n}`",
-        "azione(CROCE, \"rimuovi\", `Rimuovi ${n}`",
-        "nodo.title = etichetta;",
+        "tasto(\"elimina\", \"stato\", `Elimina ${nome}`",
+        "tasto(\"recupera\", \"stato\", `Recupera ${nome}`",
+        "tasto(\"modifica\", \"modifica\", `Modifica ${n}`",
+        "tasto(\"elimina\", \"rimuovi\", `Rimuovi ${n}`",
     ] {
         assert!(review.contains(part), "{part}");
     }
     // I rilevati non hanno la matita: si eliminano e al loro posto si crea una nota.
-    assert!(!review.contains("azione(MATITA, \"annota\""));
+    assert!(!review.contains("\"annota\","));
+    assert!(read("avvenimenti.js").contains("nodo.title = etichetta;"));
     // Niente dettaglio a comparsa; "Modifica" resta nella tabella in basso.
     for part in ["voce-scelta", "azione(\"Modifica\"", "\"tieni\""] {
         assert!(!review.contains(part), "{part}");
     }
     assert!(review.contains("pulsante(\"Modifica\""));
-    assert!(
-        read("style.css").contains(".voce-cancellata .voce-riga { text-decoration: line-through;")
-    );
+    assert!(read("avvenimenti.css")
+        .contains(".avv-riga--eliminata .voce-riga { text-decoration: line-through;"));
     assert!(!review.contains("vistaGrafico.vai(v.ms)"));
     // La vista a 10 minuti a cui portava un'ora non c'è più.
     assert!(!read("consultazione.js").contains("RIGA"));
@@ -306,10 +306,11 @@ fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
 /// Con un filtro la colonna dice quanti altri segnaposti del tratto andranno comunque in export.
 #[test]
 fn the_column_counts_what_the_filter_hides() {
-    assert!(read("index.html").contains("id=\"colonna-altre\""));
+    assert!(read("avvenimenti.js").contains("\"colonna-altre\""));
     let review = read("revisione.js");
+    assert!(review.contains("menu.altre(nascosti, "));
     assert!(review.contains("let tipoColonna = \"lunga\";"));
-    assert!(review.contains("in export"));
+    assert!(read("avvenimenti.js").contains("in export"));
 }
 
 /// Un punto non ancora disegnato non è visto, o la sua riga non si sceglie; e un comando che
@@ -333,13 +334,19 @@ fn a_point_out_of_view_is_still_picked_and_focus_is_not_lost() {
 fn summary_texts_and_the_shift_box_are_like_polarpap() {
     let style = read("style.css");
     for part in [
-        ".box dt { font-size: 13px;",
-        ".box small { font-size: 13px;",
         ".dati dt { font-size: 13px;",
-        ".testata-notte .dati, #colonna-conta { font-size: 13px; }",
+        ".testata-notte .dati { font-size: 13px; }",
         ".richiudibile .riassunto { margin-left: auto; font-size: 13px;",
     ] {
         assert!(style.contains(part), "{part}");
+    }
+    let shared = read("avvenimenti.css");
+    for part in [
+        ".box-sintetici dt { margin: 0; font-size: 13px;",
+        ".box-sintetici small, .box-sintetici dd .soft, .box-sintetici dd.soft { font-size: 13px;",
+        ".avv-quante { font-size: 13px;",
+    ] {
+        assert!(shared.contains(part), "{part}");
     }
     let page = read("index.html");
     let shift = page.split("id=\"shift\"").nth(1).unwrap();
@@ -440,10 +447,16 @@ fn the_navigator_height_and_the_small_round_buttons() {
     for part in [
         "main section#rev-note { position: sticky; bottom: 96px;",
         "main:has(> #area-consultazione > #rev-note:not([hidden])) { padding-bottom: 96px; }",
-        ".voce-tasto { flex: none; width: 24px; height: 24px; min-height: 24px;",
-        "#colonna-righe li + li { margin-top: 4px; }",
     ] {
         assert!(style.contains(part), "{part}");
+    }
+    let shared = read("avvenimenti.css");
+    for part in [
+        "button.avv-tasto { display: grid; place-items: center;",
+        "width: 24px; min-width: 24px; height: 24px;",
+        ".avv-riga + .avv-riga { margin-top: var(--spazio-1); }",
+    ] {
+        assert!(shared.contains(part), "{part}");
     }
 }
 
@@ -601,8 +614,10 @@ fn the_night_events_use_the_shared_component() {
     assert!(at("etichette.js") < at("avvenimenti.js"));
     assert!(at("avvenimenti.js") < at("consultazione.js"));
     assert!(at("id=\"avv-legenda-riga\"") < at("id=\"cons-grafico\""));
-    assert!(at("class=\"ap-scheda colonna-voci\"") < at("id=\"avv-legenda\""));
-    assert!(at("id=\"avv-legenda\"") < at("id=\"colonna-titolo\""));
+    // La legenda in cima alla colonna la mette il menu comune, prima del titolo.
+    let menu = read("avvenimenti.js");
+    let within = |part: &str| menu.find(part).unwrap_or_else(|| panic!("{part}"));
+    assert!(within("conId(\"avv-legenda\"") < within("conId(\"colonna-titolo\""));
     let charts = read("consultazione.js");
     for part in [
         "window.avvenimenti.sfondo(",
@@ -612,6 +627,7 @@ fn the_night_events_use_the_shared_component() {
     ] {
         assert!(charts.contains(part), "{part}");
     }
-    // "<" e ">" non seguono il filtro della colonna, che vale solo lì.
-    assert!(!read("revisione.js").contains("tipoColonna === \"tutte\" || tipo"));
+    // Il filtro della colonna vale anche per "<" e ">", mai per il grafico.
+    assert!(read("revisione.js").contains("tipoColonna === \"tutte\" || tipo === tipoColonna"));
+    assert!(!charts.contains("tipoColonna"));
 }

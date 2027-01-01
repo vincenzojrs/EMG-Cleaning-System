@@ -82,9 +82,9 @@
   }
 
   /* Gli istanti di "<" e ">" in tutta la notte: i rilevati non eliminati, le note e i
-     marcatori. I filtri della colonna qui non valgono. */
+     marcatori. Il filtro della colonna vale anche qui, mai sul grafico. */
   vistaGrafico.istanti = () => [
-    ...(elenco?.istanti ?? []).map(([ms]) => ms),
+    ...(elenco?.istanti ?? []).filter(([, tipo]) => tipoColonna === "tutte" || tipo === tipoColonna).map(([ms]) => ms),
     ...(elenco?.voci ?? []).filter(annotata).map((v) => v.inizio_ms),
   ];
   /* Le zone grigie della miniatura, in tutta la notte. */
@@ -279,6 +279,20 @@
   }
 
   const maiuscola = (testo) => testo[0].toUpperCase() + testo.slice(1);
+  /* Il menu di destra, uguale in PolarPAP. */
+  const menu = window.avvenimenti.menu(document.querySelector(".colonna-voci"), {
+    filtri: [["tutte", "Tutte"], ["lunga", "Lunghe"], ["breve", "Brevi"], ["punta", "Punte"]],
+    classeErrore: "ap-errore",
+    scegli(valore) {
+      tipoColonna = valore;
+      /* Il filtro vale anche per la voce scelta: con il nuovo può non comparire. */
+      voceScelta = null;
+      colonna();
+      /* "<" e ">" seguono lo stesso filtro. */
+      vistaGrafico.naviga?.();
+    },
+  });
+
   const rigaDi = (chiave) => $("colonna-righe").querySelector(`[data-chiave="${chiave}"]`);
 
   /* Si rifà solo se cambiano il tratto, le voci o il filtro. */
@@ -292,34 +306,22 @@
       return;
     }
     disegnata = { grafico, elenco, tipo: tipoColonna };
-    for (const nodo of document.querySelectorAll("[data-colonna]")) {
-      nodo.setAttribute("aria-pressed", String(nodo.dataset.colonna === tipoColonna));
-    }
+    menu.filtro(tipoColonna);
     const righe = $("colonna-righe");
     /* Le righe si ricreano: il fuoco resta sulla stessa voce e sullo stesso pulsante. */
     const attivo = righe.contains(document.activeElement) ? document.activeElement : null;
     const chiave = attivo?.closest("li").dataset.chiave;
     inColonna = grafico && elenco ? vociInColonna(grafico) : [];
-    righe.replaceChildren(...inColonna.map((v) => {
-      const nodo = el("li", undefined, v.cancellata ? "voce-cancellata" : undefined);
-      nodo.dataset.chiave = v.chiave;
-      const scegli = el("button", undefined, "voce-riga");
-      scegli.type = "button";
-      scegli.append(el("span", v.ora), el("span", maiuscola(v.tipo)));
-      if (v.cancellata) scegli.append(el("span", "eliminato", "solo-lettori"));
-      scegli.addEventListener("click", () => scegliVoce(v));
-      nodo.append(scegli, ...tasti(v));
-      return nodo;
-    }));
+    righe.replaceChildren(...inColonna.map((v) => window.avvenimenti.riga({
+      chiave: v.chiave, ora: v.ora, tipo: maiuscola(v.tipo), sbarrata: v.cancellata,
+      comandi: tasti(v), scegli: () => scegliVoce(v),
+    })));
     /* I segnaposti che il filtro nasconde vanno in export lo stesso. */
     const nascosti = grafico && elenco
       ? grafico.segnaposti.fasce.length - inColonna.filter((v) => v.fascia && !v.cancellata).length
       : 0;
-    $("colonna-altre").hidden = nascosti === 0;
-    $("colonna-altre").textContent = nascosti === 1
-      ? "Un altro segnaposto del tratto, fuori dal filtro, andrà comunque in export."
-      : `Altri ${nascosti} segnaposti del tratto, fuori dal filtro, andranno comunque in export.`;
-    $("colonna-conta").textContent = grafico && elenco ? `${inColonna.length} ${inColonna.length === 1 ? "voce" : "voci"}` : "";
+    menu.altre(nascosti, "Un altro segnaposto", "segnaposti", "Altri");
+    menu.conta(grafico && elenco ? inColonna.length : null);
     const vuota = !grafico || !elenco
       ? "In caricamento"
       : [inColonna.length ? "" : "Nessuna voce in questo tratto.", elenco.guasto ? "Le note non si possono leggere." : ""].join(" ").trim();
@@ -347,16 +349,6 @@
   }
 
   /* Il nome per esteso, anche al passaggio del mouse: un segno da solo non dice che cosa fa. */
-  function azione(testo, nome, etichetta, fai) {
-    const nodo = el("button", testo, "ap-btn voce-tasto");
-    nodo.type = "button";
-    nodo.dataset.azione = nome;
-    nodo.setAttribute("aria-label", etichetta);
-    nodo.title = etichetta;
-    nodo.addEventListener("click", fai);
-    return nodo;
-  }
-
   /* La voce che prende il posto di quella tolta: la successiva, se c'è. */
   const accanto = (v) => inColonna[inColonna.indexOf(v) + 1] ?? inColonna[inColonna.indexOf(v) - 1];
 
@@ -369,10 +361,6 @@
       $("colonna-titolo").focus();
     }
   }
-
-  const MATITA = "\u270E\uFE0E";
-  const CROCE = "\u2715\uFE0E";
-  const RECUPERA = "\u21BA";
 
   /* La nota si apre accanto al punto, fissato sulla voce. */
   function scriviNota(v, apri) {
@@ -392,15 +380,15 @@
         || segnaposto(comando, [v.fascia.da_ms, v.fascia.a_ms], "colonna-errore");
       if (v.cancellata) {
         if (!cancellabili) return [];
-        return [el("span", undefined, "voce-vuota"), azione(RECUPERA, "stato", `Recupera ${nome}`, cambia("ripristina"))];
+        return [window.avvenimenti.tasto("recupera", "stato", `Recupera ${nome}`, cambia("ripristina"))];
       }
-      return cancellabili ? [el("span", undefined, "voce-vuota"), azione(CROCE, "stato", `Elimina ${nome}`, cambia("cancella"))] : [];
+      return cancellabili ? [window.avvenimenti.tasto("elimina", "stato", `Elimina ${nome}`, cambia("cancella"))] : [];
     }
     if (v.tipo !== "nota" || v.voce.id === null || elenco.guasto) return [];
     const { n } = v.voce;
     return [
-      azione(MATITA, "modifica", `Modifica ${n}`, () => scriviNota(v, () => apriModulo(v.voce))),
-      azione(CROCE, "rimuovi", `Rimuovi ${n}`, (evento) => {
+      window.avvenimenti.tasto("modifica", "modifica", `Modifica ${n}`, () => scriviNota(v, () => apriModulo(v.voce))),
+      window.avvenimenti.tasto("elimina", "rimuovi", `Rimuovi ${n}`, (evento) => {
         /* Il secondo clic di un doppio clic non rimuove la voce che prende il posto. */
         if (evento.detail > 1) return;
         const vicina = accanto(v);
@@ -454,15 +442,6 @@
     scegliVoce(prossima);
     rigaDi(prossima.chiave).querySelector(".voce-riga").focus();
   });
-
-  for (const nodo of document.querySelectorAll("[data-colonna]")) {
-    nodo.addEventListener("click", () => {
-      tipoColonna = nodo.dataset.colonna;
-      /* Il filtro vale anche per la voce scelta: con il nuovo può non comparire. */
-      voceScelta = null;
-      colonna();
-    });
-  }
 
   for (const nodo of document.querySelectorAll("[data-filtro]")) {
     nodo.dataset.nome = nodo.textContent;
