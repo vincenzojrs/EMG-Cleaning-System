@@ -165,3 +165,25 @@ test("una risposta in ritardo non rimette in tabella la nota appena rimossa", as
   assert.deepEqual(p.dati.note.map((n) => n.id), [2]);
   assert.equal(inTabella(p, "modifica 1"), null);
 });
+
+// Allo scadere dei 5 secondi, con la schermata cambiata.
+async function scadeAltrove(cambia) {
+  const p = await conRimozione();
+  await cambia(p);
+  await p.tempo.avanti(5000);
+  return p;
+}
+
+test("rimozione fallita mentre si è nell'elenco: l'errore si vede in cima", async () => {
+  siLegge(await scadeAltrove((p) => p.premi("#cons-torna")));
+});
+
+test("rimozione fallita con il box degli avvenimenti chiuso: l'errore si vede in cima", async () => {
+  siLegge(await scadeAltrove((p) => { p.$("voci").open = false; }));
+});
+
+test("rimozione fallita con il box aperto: basta l'errore accanto alla tabella", async () => {
+  const p = await scadeAltrove((p) => { p.$("voci").open = true; });
+  assert.equal(p.$("voci-errore").visibile(), true);
+  assert.equal(p.$("errore").visibile(), false);
+});

@@ -181,6 +181,9 @@
     if (testo) $(dove).scrollIntoView({ block: "nearest" });
   }
 
+  /* Un box chiuso non si vede, anche dove il motore dà lo stesso un ingombro al contenuto. */
+  const siVede = (nodo) => nodo.getClientRects().length > 0 && nodo.closest("details")?.open !== false;
+
   /* `comando`: "cancella" o "ripristina". L'errore si vede in `dove`, accanto a dove si è premuto. */
   async function segnaposto(comando, tratto, dove) {
     if (occupato) return false;
@@ -589,6 +592,8 @@
       /* Testo comune con PolarPAP. */
       nonRimossa = `La nota non è stata eliminata: ${e.testo ?? e}`;
       if (mia === sessione) erroreSegnaposto(nonRimossa, dove);
+      /* Lasciata la schermata o chiuso il box, accanto non lo leggerebbe nessuno: va in cima. */
+      if (mia !== sessione || !siVede($(dove))) mostraErrore(nonRimossa);
     });
     poi();
   }
