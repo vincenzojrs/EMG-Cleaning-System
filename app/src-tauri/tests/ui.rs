@@ -583,7 +583,10 @@ fn the_chart_has_the_shared_layout() {
 fn annotate_is_the_first_and_biggest_navigator_button() {
     let css = read("navigatore.css");
     for part in ["font-size: 15px;", "min-width: 120px;", "min-height: 40px;"] {
-        let rule = css.split(".navigatore .navigatore-annota {").nth(1).unwrap();
+        let rule = css
+            .split(".navigatore .navigatore-annota {")
+            .nth(1)
+            .unwrap();
         assert!(rule.split('}').next().unwrap().contains(part), "{part}");
     }
 }
