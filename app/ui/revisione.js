@@ -545,7 +545,8 @@
       mostraVoci(letto);
       vistaGrafico.ricarica();
     }, (e) => {
-      if (mia === sessione) erroreSegnaposto(e.testo ?? String(e), dove);
+      nonRimossa = e.testo ?? String(e);
+      if (mia === sessione) erroreSegnaposto(nonRimossa, dove);
     });
   }
 

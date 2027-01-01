@@ -188,6 +188,16 @@ function mostraErrore(testo) {
   if (testo) $("errore").scrollIntoView({ block: "nearest" });
 }
 
+/* Perché l'ultima rimozione non è riuscita: lo scrive revisione.js. */
+let nonRimossa = null;
+
+/* Le rimozioni in attesa partono adesso. `null` se sono riuscite tutte, altrimenti il motivo:
+   chi le aspettava si ferma e lo dice dove si vede. */
+async function rimozioniInAttesa() {
+  nonRimossa = null;
+  return (await window.avvenimenti.attese.subito()) ? null : nonRimossa;
+}
+
 /* Un comando alla volta: finché non risponde i controlli restano fermi. Vero se è riuscito. */
 async function chiama(comando, argomenti) {
   if (occupato) return false;
@@ -201,16 +211,16 @@ async function chiama(comando, argomenti) {
   let fermo = false;
   try {
     /* Le rimozioni in attesa finiscono prima: dopo, la sessione aperta può essere un'altra.
-       Se una fallisce il comando non parte, e la riga torna con il suo errore. */
-    if (await window.avvenimenti.attese.subito()) {
+       Se una fallisce il comando non parte, la riga torna e l'errore si vede in cima. */
+    errore = await rimozioniInAttesa();
+    fermo = errore !== null;
+    if (!fermo) {
       stato = await invoke(comando, argomenti);
       errore = stato.errore;
       if (comando === "imposta_ora") {
         $("doppia").hidden = !stato.chiedi_quale;
         if (!errore) inModifica = null;
       }
-    } else {
-      fermo = true;
     }
   } catch (e) {
     errore = `Qualcosa non ha funzionato: ${e}`;
@@ -223,7 +233,8 @@ async function chiama(comando, argomenti) {
     if (fuoco) document.querySelector(`[data-fuoco="${CSS.escape(fuoco)}"]`)?.focus();
   }
   mostraErrore(errore);
-  document.dispatchEvent(new CustomEvent("comando", { detail: comando }));
+  /* Un comando fermato non è avvenuto: la schermata resta quella. */
+  document.dispatchEvent(new CustomEvent("comando", { detail: fermo ? null : comando }));
   return !errore && !fermo;
 }
 

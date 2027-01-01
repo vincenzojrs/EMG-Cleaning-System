@@ -111,7 +111,9 @@
 
   $("esporta-apri").addEventListener("click", async () => {
     /* Le rimozioni in attesa finiscono prima: riassunto ed export le devono già contare. */
-    if (!(await window.avvenimenti.attese.subito())) return;
+    const errore = await rimozioniInAttesa();
+    mostraErrore(errore);
+    if (errore) return;
     letto = null;
     comandi();
     /* La media si esporta con l'ampiezza che si vede sul grafico: spenta, non si può. */
