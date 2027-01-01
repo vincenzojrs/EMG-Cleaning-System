@@ -109,7 +109,9 @@
 
   const ferma = () => invoke("annulla_esportazione", { numero });
 
-  $("esporta-apri").addEventListener("click", () => {
+  $("esporta-apri").addEventListener("click", async () => {
+    /* Le rimozioni in attesa finiscono prima: riassunto ed export le devono già contare. */
+    if (!(await window.avvenimenti.attese.subito())) return;
     letto = null;
     comandi();
     /* La media si esporta con l'ampiezza che si vede sul grafico: spenta, non si può. */

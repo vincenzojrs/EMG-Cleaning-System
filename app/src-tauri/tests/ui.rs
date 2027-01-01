@@ -634,3 +634,30 @@ fn the_night_events_use_the_shared_component() {
     assert!(read("revisione.js").contains("tipoColonna === \"tutte\" || tipo === tipoColonna"));
     assert!(!charts.contains("tipoColonna"));
 }
+
+/// La rimozione di una nota non chiede conferma: aspetta 5 secondi, e chi cambia sessione o
+/// esporta la fa partire prima e la aspetta.
+#[test]
+fn removals_are_flushed_before_the_session_changes_or_is_exported() {
+    assert!(!read("index.html").contains("nota-conferma"));
+    let chiama = read("importazione.js");
+    let flush = chiama
+        .find("await window.avvenimenti.attese.subito()")
+        .unwrap();
+    assert!(
+        flush
+            < chiama
+                .find("stato = await invoke(comando, argomenti);")
+                .unwrap()
+    );
+    let export = read("esportazione.js");
+    let open = export.split("$(\"esporta-apri\")").nth(1).unwrap();
+    let flush = open
+        .find("await window.avvenimenti.attese.subito()")
+        .unwrap();
+    assert!(flush < open.find("leggi(\"finestra_esporta\")").unwrap());
+    let note = read("revisione.js");
+    assert_eq!(note.matches("invoke(\"rimuovi_nota\"").count(), 1);
+    assert!(note.contains("attese.avvia(chiaveDi(id)"));
+    assert!(note.contains("attese.ripristina(chiaveDi(inModifica))"));
+}

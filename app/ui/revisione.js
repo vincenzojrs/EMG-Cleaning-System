@@ -4,12 +4,10 @@
    Ore e tratti li controlla Rust. */
 
 (() => {
-  const conferma = $("nota-conferma");
+  const attese = window.avvenimenti.attese; /* le rimozioni nei loro 5 secondi */
   let elenco = null; /* le ultime voci lette */
   let filtro = "tutto";
   let inModifica = null; /* l'identificativo della nota nel modulo; `null` se è nuova */
-  let daRimuovere = null;
-  let dopoRimozione = null;
   let quale = {}; /* "prima" o "seconda", per `inizio` e `fine` */
   let chiesto = null; /* il campo di cui si chiede quale volta */
   let sessione = 0; /* le risposte per una sessione di prima si scartano */
@@ -142,6 +140,7 @@
   function apriModulo(nota, ms, scelti) {
     chiudiModulo();
     inModifica = nota?.id ?? null;
+    if (inModifica !== null) attese.ripristina(chiaveDi(inModifica));
     const disegnata = nota && vistaGrafico.disegnato()?.note.find((n) => n.n === nota.n);
     ancora = scelti
       ? { da: scelti.tratto[0], a: scelti.tratto[1] }
@@ -189,12 +188,19 @@
     const vai = pulsante(v.inizio, `vai ${v.n}`, () => vistaGrafico.vai(v.inizio_ms));
     vai.setAttribute("aria-label", `Vai alle ${v.inizio} nel grafico: ${v.n}`);
     const azioni = el("div", undefined, "ap-comandi");
-    if (v.id !== null && !elenco.guasto) {
+    if (inAttesa(v)) {
+      const nodo = ripristina(v, () => document.querySelector(`#tabella-voci [data-fuoco="rimuovi ${v.id}"]`)?.focus());
+      nodo.dataset.fuoco = `ripristina ${v.id}`;
+      azioni.append(nodo);
+    } else if (v.id !== null && !elenco.guasto) {
       const modifica = pulsante("Modifica", `modifica ${v.id}`, () => apriModulo(v));
       modifica.setAttribute("aria-label", `Modifica ${v.n}`);
-      const rimuovi = pulsante("Rimuovi", `rimuovi ${v.id}`, () => chiedi(v));
-      rimuovi.setAttribute("aria-label", `Rimuovi ${v.n}`);
-      azioni.append(modifica, rimuovi);
+      const via = pulsante("Rimuovi", `rimuovi ${v.id}`, () => {
+        rimuovi(v, "voci-errore");
+        document.querySelector(`#tabella-voci [data-fuoco="ripristina ${v.id}"]`)?.focus();
+      });
+      via.setAttribute("aria-label", `Rimuovi ${v.n}`);
+      azioni.append(modifica, via);
     }
     if (v.tratto && !elenco.attivita_guasto) {
       const [testo, comando] = v.stato === "Cancellato" ? ["Recupera", "ripristina"] : ["Elimina", "cancella"];
@@ -313,7 +319,7 @@
     const chiave = attivo?.closest("li").dataset.chiave;
     inColonna = grafico && elenco ? vociInColonna(grafico) : [];
     righe.replaceChildren(...inColonna.map((v) => window.avvenimenti.riga({
-      chiave: v.chiave, ora: v.ora, tipo: maiuscola(v.tipo), sbarrata: v.cancellata,
+      chiave: v.chiave, ora: v.ora, tipo: maiuscola(v.tipo), sbarrata: v.cancellata || Boolean(v.voce && inAttesa(v.voce)),
       comandi: tasti(v), scegli: () => scegliVoce(v),
     })));
     /* I segnaposti che il filtro nasconde vanno in export lo stesso. */
@@ -348,20 +354,6 @@
     }
   }
 
-  /* Il nome per esteso, anche al passaggio del mouse: un segno da solo non dice che cosa fa. */
-  /* La voce che prende il posto di quella tolta: la successiva, se c'è. */
-  const accanto = (v) => inColonna[inColonna.indexOf(v) + 1] ?? inColonna[inColonna.indexOf(v) - 1];
-
-  /* Il fuoco va alla voce vicina, senza muovere la vista. */
-  function passaA(vicina) {
-    if (vicina && rigaDi(vicina.chiave)) {
-      scegliVoce(vicina);
-      rigaDi(vicina.chiave).querySelector(".voce-riga").focus();
-    } else {
-      $("colonna-titolo").focus();
-    }
-  }
-
   /* La nota si apre accanto al punto, fissato sulla voce. */
   function scriviNota(v, apri) {
     if (finestra.isOpen()) return finestra.focus();
@@ -370,7 +362,7 @@
   }
 
   /* I rilevati hanno solo la croce, che li elimina: si recuperano dalla riga barrata. Le note
-     hanno la matita e la croce, con la conferma. I marcatori non hanno pulsanti. */
+     hanno la matita e la croce, che ha 5 secondi per ripensarci. I marcatori non hanno pulsanti. */
   function tasti(v) {
     if (v.fascia) {
       const { cancellabili } = vistaGrafico.disegnato().segnaposti;
@@ -386,13 +378,14 @@
     }
     if (v.tipo !== "nota" || v.voce.id === null || elenco.guasto) return [];
     const { n } = v.voce;
+    const riga = () => rigaDi(v.chiave);
+    if (inAttesa(v.voce)) return [ripristina(v.voce, () => riga()?.querySelector(".voce-riga").focus())];
     return [
       window.avvenimenti.tasto("modifica", "modifica", `Modifica ${n}`, () => scriviNota(v, () => apriModulo(v.voce))),
       window.avvenimenti.tasto("elimina", "rimuovi", `Rimuovi ${n}`, (evento) => {
-        /* Il secondo clic di un doppio clic non rimuove la voce che prende il posto. */
         if (evento.detail > 1) return;
-        const vicina = accanto(v);
-        chiedi(v.voce, () => passaA(vicina));
+        rimuovi(v.voce, "colonna-errore");
+        riga()?.querySelector('[data-azione="ripristina"]')?.focus();
       }),
     ];
   }
@@ -505,6 +498,8 @@
     if (chiesto && valori.volta) quale[chiesto] = valori.volta === 1 ? "prima" : "seconda";
     finestra.twice(false);
     finestra.lock(true);
+    /* Chi salva la nota la vuole: la sua rimozione in attesa si annulla. */
+    if (inModifica !== null) attese.ripristina(chiaveDi(inModifica));
     const letto = await scrivi("salva_nota", {
       id: inModifica,
       inizio: valori.inizio.trim(),
@@ -529,25 +524,37 @@
     $("cons-riquadro").focus();
   }
 
-  /* `poi`: dove va il fuoco dopo la rimozione. */
-  function chiedi(n, poi = () => $("titolo-voci").focus()) {
-    daRimuovere = n.id;
-    dopoRimozione = poi;
-    $("nota-domanda").textContent = `Rimuovere la nota ${n.n} delle ${n.inizio}?`;
-    /* Con Esc il valore resta quello di prima: si azzera. */
-    conferma.returnValue = "";
-    conferma.showModal();
+  const chiaveDi = (id) => `nota:${id}`;
+  const inAttesa = (v) => v.genere === "nota" && v.id !== null && attese.trascorso(chiaveDi(v.id)) !== null;
+  /* Ripensarci: il pulsante della riga in attesa, uguale in tabella e colonna. */
+  function ripristina(v, fuoco) {
+    return window.avvenimenti.ripristino(attese.trascorso(chiaveDi(v.id)), `Ripristina ${v.n}`, () => {
+      if (attese.ripristina(chiaveDi(v.id))) fuoco();
+    });
   }
 
-  conferma.addEventListener("close", async () => {
-    if (conferma.returnValue !== "rimuovi") return;
-    const id = daRimuovere;
-    const letto = await scrivi("rimuovi_nota", { id });
-    if (!letto) return;
+  /* Senza domande: la riga resta barrata 5 secondi, poi la nota va via. L'errore si vede in `dove`. */
+  function rimuovi(v, dove) {
+    const { id } = v;
+    const mia = sessione;
+    erroreSegnaposto(null, dove);
     if (inModifica === id) chiudiModulo();
-    mostraVoci(letto);
-    vistaGrafico.ricarica();
-    dopoRimozione();
+    attese.avvia(chiaveDi(id), async () => {
+      const letto = await invoke("rimuovi_nota", { id });
+      if (mia !== sessione) return;
+      mostraVoci(letto);
+      vistaGrafico.ricarica();
+    }, (e) => {
+      if (mia === sessione) erroreSegnaposto(e.testo ?? String(e), dove);
+    });
+  }
+
+  /* Le righe si rifanno quando un'attesa nasce o finisce; il fuoco non si perde. */
+  attese.ascolta(() => {
+    const fuoco = $("tabella-voci").contains(document.activeElement) ? document.activeElement.dataset.fuoco : null;
+    disegnata = {};
+    mostraVoci();
+    if (fuoco) (document.querySelector(`#tabella-voci [data-fuoco="${CSS.escape(fuoco)}"]`) ?? $("titolo-voci")).focus();
   });
 
   $("bozza-conferma").addEventListener("close", () => {
@@ -574,7 +581,6 @@
   });
   document.addEventListener("sessione", () => {
     sessione++;
-    if (conferma.open) conferma.close();
     if ($("bozza-conferma").open) $("bozza-conferma").close();
     filtro = "tutto";
     tipoColonna = "lunga";

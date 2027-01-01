@@ -198,12 +198,19 @@ async function chiama(comando, argomenti) {
   mostraErrore(null);
   $("attesa").hidden = comando === "stato";
   let errore = null;
+  let fermo = false;
   try {
-    stato = await invoke(comando, argomenti);
-    errore = stato.errore;
-    if (comando === "imposta_ora") {
-      $("doppia").hidden = !stato.chiedi_quale;
-      if (!errore) inModifica = null;
+    /* Le rimozioni in attesa finiscono prima: dopo, la sessione aperta può essere un'altra.
+       Se una fallisce il comando non parte, e la riga torna con il suo errore. */
+    if (await window.avvenimenti.attese.subito()) {
+      stato = await invoke(comando, argomenti);
+      errore = stato.errore;
+      if (comando === "imposta_ora") {
+        $("doppia").hidden = !stato.chiedi_quale;
+        if (!errore) inModifica = null;
+      }
+    } else {
+      fermo = true;
     }
   } catch (e) {
     errore = `Qualcosa non ha funzionato: ${e}`;
@@ -217,7 +224,7 @@ async function chiama(comando, argomenti) {
   }
   mostraErrore(errore);
   document.dispatchEvent(new CustomEvent("comando", { detail: comando }));
-  return !errore;
+  return !errore && !fermo;
 }
 
 function conferma(quale) {
