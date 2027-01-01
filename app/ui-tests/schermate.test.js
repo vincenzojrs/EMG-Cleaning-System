@@ -4,7 +4,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { apri } = require("./schermate.js");
 
-const GUASTO = "Non riesco a salvare le note: prova.";
+const GUASTO = "Non riesco a scrivere il file: prova.";
+const DETTO = `La nota non è stata eliminata: ${GUASTO}`;
 
 // Una rimozione in attesa, che fallirà quando parte.
 async function conRimozione() {
@@ -15,7 +16,7 @@ async function conRimozione() {
 }
 
 const siLegge = (p) => {
-  assert.equal(p.$("errore").textContent, GUASTO);
+  assert.equal(p.$("errore").textContent, DETTO);
   assert.equal(p.$("errore").visibile(), true);
 };
 
@@ -43,6 +44,16 @@ test("rimozione fallita premendo Esporta: l'errore si vede e la finestra non si 
   siLegge(p);
   assert.equal(p.$("esporta").open, false);
 });
+
+for (const [id, tasto] of [["voci-errore", '#tabella-voci [data-fuoco="rimuovi 1"]'], ["colonna-errore", '#colonna-righe [data-chiave="n1"] [data-azione="rimuovi"]']]) {
+  test(`rimozione fallita allo scadere dei 5 secondi: ${id} dice che la nota c'è ancora`, async () => {
+    const p = await apri();
+    p.guasti.rimuovi_nota = GUASTO;
+    await p.premi(tasto);
+    await p.tempo.avanti(5000);
+    assert.equal(p.$(id).textContent, DETTO);
+  });
+}
 
 async function conBozza() {
   const p = await apri();

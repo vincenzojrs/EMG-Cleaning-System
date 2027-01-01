@@ -586,7 +586,8 @@
       mostraVoci(letto);
       vistaGrafico.ricarica();
     }, (e) => {
-      nonRimossa = e.testo ?? String(e);
+      /* Testo comune con PolarPAP. */
+      nonRimossa = `La nota non è stata eliminata: ${e.testo ?? e}`;
       if (mia === sessione) erroreSegnaposto(nonRimossa, dove);
     });
     poi();
