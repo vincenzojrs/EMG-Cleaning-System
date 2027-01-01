@@ -70,6 +70,8 @@ fn no_hand_written_colours_and_no_network() {
         "annota.css",
         "etichette.js",
         "etichette.css",
+        "avvenimenti.js",
+        "avvenimenti.css",
     ] {
         // `color("--...")` è la sua funzione che legge un token, non il colore CSS `color()`.
         let text = without_comments(&read(name)).replace("color(\"--", "token(\"--");
@@ -89,6 +91,7 @@ fn no_html_built_from_text() {
         "navigatore.js",
         "annota.js",
         "etichette.js",
+        "avvenimenti.js",
     ] {
         let script = read(name);
         for part in [
