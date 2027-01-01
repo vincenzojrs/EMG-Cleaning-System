@@ -258,7 +258,10 @@ fn the_night_screen_has_the_family_layout() {
     }
     let column = part("class=\"ap-scheda colonna-voci\"", "</section>");
     // Il contenuto è il menu comune: l'app gli dà i filtri.
-    assert!(column.contains("aria-labelledby=\"colonna-titolo\""), "{column}");
+    assert!(
+        column.contains("aria-labelledby=\"colonna-titolo\""),
+        "{column}"
+    );
     let review = read("revisione.js");
     assert!(review.contains("window.avvenimenti.menu(document.querySelector(\".colonna-voci\")"));
     for filtro in ["\"Tutte\"", "\"Lunghe\"", "\"Brevi\"", "\"Punte\""] {
