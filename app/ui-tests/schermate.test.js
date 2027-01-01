@@ -232,3 +232,16 @@ test("allo scadere dei 5 secondi il fuoco si sposta senza far scorrere la pagina
   assert.equal(fuoco(p), "rimuovi 2");
   assert.equal(p.document.activeElement.senzaScorrere, true);
 });
+
+test("la risposta di una rimozione della sessione di prima si scarta", async () => {
+  const p = await apri();
+  p.fermi.rimuovi_nota = null;
+  await p.premi(inTabella(p, "rimuovi 1"));
+  await p.tempo.avanti(5000);
+  /* Dai comandi a video non ci si arriva, perché aspettano la rimozione: l'evento è quello
+     con cui consultazione.js dice che la sessione è cambiata. */
+  p.document.dispatchEvent({ type: "sessione" });
+  p.fermi.rimuovi_nota();
+  await p.calma();
+  assert.equal(inTabella(p, "modifica 2"), null);
+});
