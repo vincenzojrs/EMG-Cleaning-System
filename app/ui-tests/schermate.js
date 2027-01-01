@@ -257,7 +257,7 @@ function rust() {
       voci: [...dati.segnaposti.map(segnaposto("Automatico")), ...dati.cancellati.map(segnaposto("Cancellato")), ...note, ...(dati.difetti ?? [])],
       istanti: dati.segnaposti.map(([ms]) => [ms, "lunga"]), segnaposti: dati.totale ?? dati.segnaposti.length, cancellati: dati.cancellati.length,
       riepilogo: `${dati.segnaposti.length} (0 punte, 0 brevi, ${dati.segnaposti.length} lunghe)`,
-      guasto: null, attivita_guasto: null,
+      guasto: null, attivita_guasto: dati.eliminatiGuasti ? "Il file degli eliminati non si legge." : null,
     };
   };
   const stato = () => ({
@@ -276,7 +276,7 @@ function rust() {
       interruzioni: (dati.interruzioni ?? []).filter(([da, a]) => a > (finestra?.[0] ?? 0) && da < (finestra?.[1] ?? 60_000)),
       note: dati.note.map((n, i) => ({ n: `N${i + 1}`, famiglia: "tuoi", da_ms: n.s * 1000, a_ms: null }))
         .filter((n) => n.da_ms >= (finestra?.[0] ?? 0) && n.da_ms < (finestra?.[1] ?? 60_000)),
-      segnaposti: { fasce: dati.segnaposti.map(fascia), cancellate: dati.cancellati.map(fascia), cancellabili: true, soglia_mv: 5 },
+      segnaposti: { fasce: dati.segnaposti.map(fascia), cancellate: dati.cancellati.map(fascia), cancellabili: !dati.eliminatiGuasti, soglia_mv: 5 },
     }),
     voci,
     dati: () => ({ difetti: "0", non_usabile: "0 s", inizio: ore(0), origine: "a mano", fuso: "UTC", originali: [], cartella: "prova" }),
@@ -314,6 +314,12 @@ async function apri({ largo = true, prepara } = {}) {
       else ok(risposta);
     });
   };
+  const larghezza = { matches: largo, ascolta: [], addEventListener(_, fai) { this.ascolta.push(fai); } };
+  /* La finestra passa sopra o sotto i 1000 px. */
+  const allarga = (si) => {
+    larghezza.matches = si;
+    for (const fai of larghezza.ascolta) fai();
+  };
   const contesto = {
     document, setTimeout: tempo.setTimeout, clearTimeout: tempo.clearTimeout, structuredClone,
     __TAURI__: { core: { invoke, Channel: class {} } },
@@ -322,7 +328,7 @@ async function apri({ largo = true, prepara } = {}) {
     Option: class {},
     ResizeObserver: class { observe() {} },
     IntersectionObserver: class { observe() {} },
-    matchMedia: () => ({ matches: largo, addEventListener() {} }),
+    matchMedia: () => larghezza,
     /* Il colore è il nome del token: il disegno si legge senza foglio di stile. */
     getComputedStyle: () => ({ getPropertyValue: (nome) => nome }),
     addEventListener() {}, scrollTo() {}, innerHeight: 800, devicePixelRatio: 1,
@@ -345,7 +351,7 @@ async function apri({ largo = true, prepara } = {}) {
   };
   await calma();
   await premi('[data-fuoco="apri prova"]');
-  return { $, uno, premi, calma, document, tempo, dati, chiamati, guasti, fermi, finestra: contesto };
+  return { $, uno, premi, calma, allarga, document, tempo, dati, chiamati, guasti, fermi, finestra: contesto };
 }
 
 module.exports = { apri };

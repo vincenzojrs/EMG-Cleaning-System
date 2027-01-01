@@ -304,8 +304,9 @@ const vistaGrafico = {};
   };
 
   const durata = () => grafico.a_ms - grafico.da_ms;
-  const mezzo = () => grafico.da_ms + Math.floor((grafico.a_ms - grafico.da_ms) / 2);
-  const visibile = (ms) => ms !== null && ms >= grafico.da_ms && ms < grafico.a_ms;
+  /* Per i tasti vale la vista chiesta: il grafico a video può essere ancora quello di prima. */
+  const mezzo = () => finestra[0] + Math.floor((finestra[1] - finestra[0]) / 2);
+  const visibile = (ms) => ms !== null && ms >= finestra[0] && ms < finestra[1];
   /* Il punto fissato, se si vede; altrimenti il centro di ciò che si vede. */
   const punto = () => (visibile(scelto) ? scelto : mezzo());
 
@@ -667,7 +668,7 @@ const vistaGrafico = {};
   /* Il punto resta dentro la vista, così si vede. */
   function fissa(ms, ridisegna = true) {
     if (!grafico) return;
-    scelto = ridisegna ? Math.max(grafico.da_ms, Math.min(grafico.a_ms - 1, Math.round(ms))) : ms;
+    scelto = ridisegna ? Math.max(finestra[0], Math.min(finestra[1] - 1, Math.round(ms))) : ms;
     disegnaSopra();
   }
 
@@ -693,6 +694,12 @@ const vistaGrafico = {};
     disegnaSopra();
   }
 
+  /* gesti.js non dice se l'istante viene dal mouse o da Invio: lo dice l'ultimo evento. Vanno
+     ascoltati prima dei suoi. */
+  let dalMouse = false;
+  tela.addEventListener("pointerup", () => { dalMouse = true; });
+  document.addEventListener("keydown", () => { dalMouse = false; });
+
   /* Mouse e tastiera: le regole sono di gesti.js, uguali in tutte le app; qui le operazioni. */
   const gesti = window.gesti({
     grafici: [tela],
@@ -705,13 +712,14 @@ const vistaGrafico = {};
     /* Con la nota aperta il clic, Invio e il tratto sono suoi. */
     /* Il mouse non va oltre il grafico a video. Invio prende l'istante dalla vista chiesta, che
        può essere già più avanti: lì il limite è il suo. */
-    perLaNota: (da, a, disegnato) => Boolean(vistaGrafico.trascinato?.(da, a, da >= disegnato.a_ms ? finestra[1] : disegnato.a_ms)),
+    perLaNota: (da, a, disegnato) => Boolean(vistaGrafico.trascinato?.(da, a, dalMouse ? disegnato.a_ms : finestra[1])),
     /* Un clic accanto a una fascia sottile la prende: il punto va al suo istante più vicino. */
     clic: (ms, evento) => {
-      /* Invio prende l'istante dalla vista chiesta: non si taglia al grafico a video. */
-      if (!evento) return fissa(ms, false);
-      const f = evento ? segnetto(evento) : null;
-      fissa(f ? Math.max(f.da_ms, Math.min(f.a_ms - 1, ms)) : ms);
+      if (!evento) return fissa(ms);
+      /* Il clic resta dove si è visto cliccare, nel grafico a video. */
+      const f = segnetto(evento);
+      const qui = f ? Math.max(f.da_ms, Math.min(f.a_ms - 1, ms)) : ms;
+      fissa(Math.max(grafico.da_ms, Math.min(grafico.a_ms - 1, Math.round(qui))), false);
     },
     apriNota: (ms) => vistaGrafico.apriNota(ms),
     punto: () => scelto,

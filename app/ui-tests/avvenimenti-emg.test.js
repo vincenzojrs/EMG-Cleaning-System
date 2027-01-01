@@ -134,14 +134,14 @@ test("la riga scelta in tabella entra in colonna anche se il filtro per tipo la 
   assert.equal(rigaInColonna(p, "s30000").querySelector(".voce-riga").getAttribute("aria-current"), "true");
 });
 
-test("un tipo senza voci in tutta la notte lo dice, e dice che cosa fare", async () => {
+test("un tipo senza voci in elenco lo dice, e dice che cosa fare", async () => {
   const p = await apri();
   await p.premi('[data-filtro="rilevati"]');
   for (const [tipo, testo] of [["breve", "Nessuna breve"], ["punta", "Nessuna punta"]]) {
     p.$("voci-tipo").value = tipo;
     p.$("voci-tipo").emetti("change");
     await p.calma();
-    assert.equal(p.$("voci-nessuna").textContent, `${testo} in tutta la notte: scegli un altro tipo.`);
+    assert.equal(p.$("voci-nessuna").textContent, `${testo} in elenco: scegli un altro tipo.`);
   }
 });
 
@@ -166,14 +166,18 @@ test("nei 5 secondi la nota rimossa conta tra gli eliminati anche nel riassunto 
   assert.equal(p.$("voci-riassunto").textContent, "2 in elenco, 1 eliminato");
 });
 
-test("nei 5 secondi i numeri dei filtri concordano con il riassunto", async () => {
+test("nei 5 secondi ogni filtro ha sul pulsante il numero delle righe che mostra", async () => {
   const p = await apri();
-  const filtri = () => ["tutto", "tuoi", "eliminato"].map((f) => p.uno(`[data-filtro="${f}"]`).textContent.match(/\d+/)[0]);
-  assert.deepEqual(filtri(), ["3", "2", "0"]);
   await p.premi('#tabella-voci [data-chiave="n1"] [data-azione="rimuovi"]');
-  assert.deepEqual(filtri(), ["2", "1", "1"]);
-  await p.premi('#tabella-voci [data-chiave="n1"] [data-azione="ripristina"]');
-  assert.deepEqual(filtri(), ["3", "2", "0"]);
+  const visti = {};
+  for (const filtro of ["tutto", "rilevati", "tuoi", "sospetto", "assente", "eliminato"]) {
+    await p.premi(`[data-filtro="${filtro}"]`);
+    const numero = Number(p.uno(`[data-filtro="${filtro}"]`).textContent.match(/\d+/)[0]);
+    assert.equal(numero, tabella(p).length, filtro);
+    visti[filtro] = numero;
+  }
+  /* La nota in attesa resta in "Tutto" e "Tuoi", barrata: tra gli eliminati la conta il riassunto. */
+  assert.deepEqual(visti, { tutto: 3, rilevati: 1, tuoi: 2, sospetto: 0, assente: 0, eliminato: 0 });
 });
 
 test("Invio tenuto premuto su Elimina in tabella elimina una volta sola", async () => {
@@ -246,4 +250,47 @@ test("la soglia è una linea del colore del testo, con l'alone del colore del fo
 test("i dettagli della sessione sono aperti da 1000 px, chiusi sotto, anche dopo un'altra apertura", async () => {
   assert.equal((await apri()).$("dettagli").open, true);
   assert.equal((await apri({ largo: false })).$("dettagli").open, false);
+});
+
+test("eliminati tutti i rilevati, non c'è un altro tipo da scegliere", async () => {
+  const p = await apri();
+  await p.premi('#tabella-voci [data-chiave="s30000"] [data-azione="stato"]');
+  await p.premi('[data-filtro="rilevati"]');
+  assert.equal(p.$("voci-nessuna").textContent, "Non ci sono voci.");
+});
+
+test("i Dettagli seguono la larghezza quando cambia", async () => {
+  const p = await apri();
+  p.allarga(false);
+  assert.equal(p.$("dettagli").open, false);
+  p.allarga(true);
+  assert.equal(p.$("dettagli").open, true);
+});
+
+test("una seconda Elimina non parte mentre la prima è in corso", async () => {
+  const p = await apri({ prepara: (dati) => { dati.segnaposti = [[30_000, 31_000], [40_000, 41_000]]; } });
+  p.fermi.cancella = null;
+  await p.premi('#tabella-voci [data-chiave="s30000"] [data-azione="stato"]');
+  await p.premi('#tabella-voci [data-chiave="s40000"] [data-azione="stato"]');
+  /* Le richieste vanno in fila: la seconda, se ci fosse, partirebbe alla risposta della prima. */
+  p.fermi.cancella();
+  await p.calma();
+  assert.equal(p.chiamati.filter((c) => c === "cancella").length, 1);
+});
+
+test("con il file degli eliminati guasto non ci sono i tasti Elimina", async () => {
+  const p = await apri({ prepara: (dati) => { dati.eliminatiGuasti = true; } });
+  assert.equal(rigaInColonna(p, "s30000") !== undefined, true);
+  assert.equal(p.document.querySelectorAll('#tabella-voci [data-azione="stato"]').length, 0);
+  assert.equal(p.document.querySelectorAll('#colonna-righe [data-azione="stato"]').length, 0);
+});
+
+test("il punto fissato dal grafico porta a vista la sua riga in colonna", async () => {
+  const p = await apri({ prepara: affollata });
+  assert.equal(aVista(p, "s50000"), false);
+  for (const tipo of ["pointerdown", "pointerup"]) {
+    p.$("cons-grafico").emetti(tipo, { button: 0, pointerId: 1, clientX: 48 + (50.5 / 60) * 844, clientY: 150 });
+  }
+  await p.calma();
+  assert.equal(aVista(p, "s50000"), true);
 });

@@ -192,3 +192,51 @@ test("a nota chiusa Invio prima del grafico nuovo fissa il punto nella vista chi
   assert.deepEqual(p.vista(), [30, 60]);
   assert.equal(p.punto(), "00:00:45");
 });
+
+for (const [nome, prima, tasti, atteso] of [
+  ["destra, poi Fine", [0.25, 0.75], [["ArrowRight"], ["End"]], "00:00:59"],
+  ["destra, poi Maiusc e destra", [0.25, 0.75], [["ArrowRight"], ["ArrowRight", { shiftKey: true }]], "00:00:46"],
+  ["destra, Invio, Maiusc e destra", [0.25, 0.75], [["ArrowRight"], ["Enter"], ["ArrowRight", { shiftKey: true }]], "00:00:46"],
+  ["sinistra, poi Inizio", [0.5, 1], [["ArrowLeft"], ["Home"]], "00:00:06"],
+]) {
+  test(`${nome}, prima del grafico nuovo: il punto sta nella vista chiesta`, async () => {
+    const p = await notte();
+    await p.trascina(...prima);
+    p.fermi.grafico = null;
+    for (const [key, altro] of tasti) await p.tasto(key, altro);
+    p.fermi.grafico();
+    await p.calma();
+    assert.equal(p.punto(), atteso);
+  });
+}
+
+// La vista chiesta è [30, 60] e a video c'è ancora [15, 45].
+async function zoomInArrivo({ nota } = {}) {
+  const p = await notte();
+  await p.trascina(0.25, 0.75);
+  if (nota) await p.manda("dblclick", 0.5);
+  p.fermi.grafico = null;
+  await p.tasto("ArrowRight");
+  return p;
+}
+
+test("con la nota aperta il clic al margine destro, a zoom in arrivo, vale sul grafico a video", async () => {
+  const p = await zoomInArrivo({ nota: true });
+  await p.clic(1);
+  assert.equal(p.campo(0), "00:00:44");
+});
+
+for (const [quota, atteso] of [[0, "00:00:15"], [1, "00:00:44"]]) {
+  test(`a zoom in arrivo il clic a ${quota} del grafico fissa il punto dove si è cliccato`, async () => {
+    const p = await zoomInArrivo();
+    await p.clic(quota);
+    assert.equal(p.punto(), atteso);
+  });
+}
+
+test("un clic accanto a una fascia sottile la prende", async () => {
+  const p = await notte();
+  const clientY = p.finestra.etichette.BAR_TOP + 1;
+  for (const tipo of ["pointerdown", "pointerup"]) await p.manda(tipo, 0.5, { clientX: x(0.5) - 5, clientY });
+  assert.equal(p.punto(), "00:00:30");
+});
