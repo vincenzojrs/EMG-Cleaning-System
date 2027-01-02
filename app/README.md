@@ -243,7 +243,7 @@ Intestazione `start_unix_ns,type,end_unix_ns,value,quality,segment`; una nota de
 
 ## File comuni da Sleep Guardian
 
-`ui/tokens.css`, `ui/componenti.css`, `ui/fonts/`, `gesti.js`, `avvenimenti`, `navigatore`, `annota` ed `etichette` (in `ui/`), con i loro test in `ui-tests/`, sono copie identiche degli originali di [vincenzojrs/SleepGuardian](https://github.com/vincenzojrs/SleepGuardian), comuni a Sleep Guardian, PolarPAP ed EMGPAP. Il commit di origine e le impronte sono in `ui-tests/design.json` e `ui-tests/design.test.js` fallisce se una copia è stata modificata. Non si modificano qui: si cambiano là e si ricopiano con `node tools/design.js copia <cartella ui>` di quella repository. Il carattere ha la sua licenza in `ui/fonts/OFL.txt`. Il collegamento con l'app è in `ui/consultazione.js` e `ui/revisione.js`; gli aggiustamenti stanno solo in `ui/style.css`.
+`ui/tokens.css`, `ui/componenti.css`, `ui/fonts/`, `gesti.js`, `avvenimenti`, `navigatore`, `annota` ed `etichette` (in `ui/`), con i loro test in `ui-tests/`, e la skill `.agents/skills/modifica-interfaccia/SKILL.md` nella radice della repository, sono copie identiche degli originali di [vincenzojrs/SleepGuardian](https://github.com/vincenzojrs/SleepGuardian), comuni a Sleep Guardian, PolarPAP ed EMGPAP. Il commit di origine e le impronte sono in `ui-tests/design.json` e `ui-tests/design.test.js` fallisce se una copia è stata modificata. Non si modificano qui: si cambiano là e si ricopiano con `node tools/design.js copia <cartella ui>` di quella repository. Il carattere ha la sua licenza in `ui/fonts/OFL.txt`. Il collegamento con l'app è in `ui/consultazione.js` e `ui/revisione.js`; gli aggiustamenti stanno solo in `ui/style.css`.
 
 ## Codice adattato da PolarPAP
 
