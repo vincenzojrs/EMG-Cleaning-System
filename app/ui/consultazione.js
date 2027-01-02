@@ -97,7 +97,7 @@ const vistaGrafico = {};
       letto = await invoke("elenco");
     } catch (e) {
       /* L'elenco si mostra senza righe: "Importa" resta a portata. */
-      letto = { sessioni: [], errore: `Qualcosa non ha funzionato: ${e}` };
+      letto = { sessioni: [], errore: String(e) };
     }
     if (mia !== richiestaElenco) return;
     sessioni = letto;
@@ -672,7 +672,21 @@ const vistaGrafico = {};
     disegnaSopra();
   }
 
-  Object.assign(vistaGrafico, { disegnato: () => grafico, punto: () => scelto, fissa });
+  /* Una riga della colonna è una voce del grafico a video: il punto va lì anche se la vista
+     chiesta è già un'altra. Di una voce iniziata prima, al bordo di ciò che si vede. */
+  const suRiga = (ms) => fissa(Math.max(grafico.da_ms, Math.min(grafico.a_ms - 1, ms)), false);
+
+  /* La nota a metà, da dovunque si sia: la notte torna a video. */
+  function tornaAllaNota() {
+    if (inGrafico && !inImporta) return;
+    inImporta = false;
+    inGrafico = true;
+    mostra();
+    window.scrollTo(0, 0);
+    dipingi();
+  }
+
+  Object.assign(vistaGrafico, { disegnato: () => grafico, punto: () => scelto, fissa, suRiga, tornaAllaNota });
 
   function libera() {
     scelto = null;
@@ -694,12 +708,6 @@ const vistaGrafico = {};
     disegnaSopra();
   }
 
-  /* gesti.js non dice se l'istante viene dal mouse o da Invio: lo dice l'ultimo evento. Vanno
-     ascoltati prima dei suoi. */
-  let dalMouse = false;
-  tela.addEventListener("pointerup", () => { dalMouse = true; });
-  document.addEventListener("keydown", () => { dalMouse = false; });
-
   /* Mouse e tastiera: le regole sono di gesti.js, uguali in tutte le app; qui le operazioni. */
   const gesti = window.gesti({
     grafici: [tela],
@@ -711,8 +719,8 @@ const vistaGrafico = {};
     largo,
     /* Con la nota aperta il clic, Invio e il tratto sono suoi. */
     /* Il mouse non va oltre il grafico a video. Invio prende l'istante dalla vista chiesta, che
-       può essere già più avanti: lì il limite è il suo. */
-    perLaNota: (da, a, disegnato) => Boolean(vistaGrafico.trascinato?.(da, a, dalMouse ? disegnato.a_ms : finestra[1])),
+       può essere già più avanti: lì il limite è il suo. Solo il mouse porta `evento`. */
+    perLaNota: (da, a, disegnato, _, evento) => Boolean(vistaGrafico.trascinato?.(da, a, evento ? disegnato.a_ms : finestra[1])),
     /* Un clic accanto a una fascia sottile la prende: il punto va al suo istante più vicino. */
     clic: (ms, evento) => {
       if (!evento) return fissa(ms);

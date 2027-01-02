@@ -277,7 +277,7 @@ pub type Scarto = Result<i64, &'static str>;
 
 const SCARTO: &str = "scarto_pap_ns";
 pub const SCARTO_MASSIMO_S: i64 = 86_400;
-const SCARTO_ILLEGGIBILE: &str = "Il campo scarto_pap_ns di sessione.json non si legge: non lo sovrascrivo e non posso esportare.";
+const SCARTO_ILLEGGIBILE: &str = "Lo Shift temporale salvato in sessione.json non si legge: non lo sovrascrivo e non posso esportare.";
 const SCARTO_NON_SCRITTO: &str =
     "Non riesco a scrivere sessione.json: controlla spazio e permessi, poi riprova.";
 
@@ -300,7 +300,7 @@ pub type SensoreLetto = Result<String, &'static str>;
 const SENSORE: &str = "sensore";
 const SENSORE_MASSIMO: usize = 60;
 const SENSORE_ILLEGGIBILE: &str =
-    "Il campo sensore di sessione.json non si legge: non lo sovrascrivo e non posso esportare.";
+    "Il nome del sensore salvato in sessione.json non si legge: non lo sovrascrivo e non posso esportare.";
 
 /// Una riga sola, al massimo 60 caratteri, senza spazi ai bordi.
 fn nome_sensore(nome: &str) -> Option<String> {
@@ -357,7 +357,7 @@ pub type AttivitaLetta = Result<Vec<(i64, i64)>, &'static str>;
 const REGOLA: u64 = 1;
 const ATTIVITA: &str = "attivita";
 const ATTIVITA_ILLEGGIBILE: &str =
-    "Il campo attivita di sessione.json non si legge: non lo sovrascrivo.";
+    "L'elenco degli avvenimenti eliminati salvato in sessione.json non si legge: non lo sovrascrivo.";
 const ATTIVITA_NON_SCRITTA: &str =
     "Non riesco a scrivere sessione.json: controlla spazio e permessi, poi riprova.";
 

@@ -196,6 +196,7 @@ function pagina() {
       const nodo = new Nodo(tag);
       for (const [, nome, v] of resto.matchAll(/([\w-]+)(?:="([^"]*)")?/g)) nodo.setAttribute(nome, v ?? "");
       if (nodo.attr.has("disabled")) nodo.disabled = true;
+      if (nodo.attr.has("checked")) nodo.checked = true;
       nodo.value = nodo.getAttribute("value") ?? "";
       pila.at(-1).append(nodo);
       if (!VUOTI.has(tag) && !resto.endsWith("/")) pila.push(nodo);
@@ -254,10 +255,9 @@ function rust() {
       inizio: ore(t[0] / 1000), inizio_ms: t[0], fine: ore(t[1] / 1000), stato, tratto: t, tipo: "lunga",
     });
     return {
-      voci: [...dati.segnaposti.map(segnaposto("Automatico")), ...dati.cancellati.map(segnaposto("Cancellato")), ...note, ...(dati.difetti ?? [])],
+      voci: [...dati.segnaposti.map(segnaposto("Automatico")), ...dati.cancellati.map(segnaposto("Eliminato")), ...note, ...(dati.difetti ?? [])],
       istanti: dati.segnaposti.map(([ms]) => [ms, "lunga"]), segnaposti: dati.totale ?? dati.segnaposti.length, cancellati: dati.cancellati.length,
-      riepilogo: `${dati.segnaposti.length} (0 punte, 0 brevi, ${dati.segnaposti.length} lunghe)`,
-      guasto: null, attivita_guasto: dati.eliminatiGuasti ? "Il file degli eliminati non si legge." : null,
+      guasto: dati.guasto ?? null, attivita_guasto: dati.eliminatiGuasti ? "Il file degli eliminati non si legge." : null,
     };
   };
   const stato = () => ({
@@ -269,6 +269,7 @@ function rust() {
     stato,
     apri: stato,
     chiudi_sessione: () => ({ ...stato(), aperta: null }),
+    scegli: () => ({ ...stato(), fase: "proposta", riassunto: "", conclusione: "", blocco: null, ore_perse: null }),
     elenco: () => ({ errore: null, sessioni: ["prova", "altra"].map((nome) => ({ nome, titolo: `Sessione ${nome}`, inizio: ore(0), durata: "1 min", aperta: nome === "prova", motivo: null })) }),
     grafico: ({ finestra }) => ({
       da_ms: finestra?.[0] ?? 0, a_ms: finestra?.[1] ?? 60_000, fuso: "UTC", vedi: "", buchi: null, senza_riposo: null, riposo: dati.riposo ?? [], tratti: [], scala: [0, 100], tacche: [],
@@ -281,7 +282,11 @@ function rust() {
     voci,
     dati: () => ({ difetti: "0", non_usabile: "0 s", inizio: ore(0), origine: "a mano", fuso: "UTC", originali: [], cartella: "prova" }),
     valore: () => ({ mv: 1, sopra: 0 }),
-    shift: () => null,
+    finestra_esporta: () => ({ voci: "2 note, 1 rilevato.", scarto: dati.shift?.testo ?? "Nessuno", nome: "prova.zip", cartella: dati.cartella ?? "Documenti/SleepGuardian", fuso: null, blocco: null, senza_eventi: dati.senzaEventi ?? null }),
+    scegli_cartella_esportazione: () => { dati.cartella = "/esempio/altra"; return comandi.finestra_esporta(); },
+    esporta: () => (dati.annullata ? null : "prova.zip"),
+    shift: () => dati.shift ?? null,
+    salva_scarto: () => null,
     sensore: () => null,
     rimuovi_nota: ({ id }) => { dati.note = dati.note.filter((n) => n.id !== id); return voci(); },
     cancella: ({ tratto }) => {
@@ -294,22 +299,25 @@ function rust() {
 }
 
 // La pagina con la notte di prova aperta e a video. `largo`: la finestra è da 1000 px in su.
-// `prepara(dati)` cambia la notte finta prima che la si apra.
-async function apri({ largo = true, prepara } = {}) {
+// `prepara(dati)` cambia la notte finta prima che la si apra; `sistema` è il browser.
+async function apri({ largo = true, prepara, sistema = "Macintosh" } = {}) {
   const document = pagina();
   const tempo = orologio();
   const { dati, comandi } = rust();
   prepara?.(dati);
   const chiamati = [];
+  /* Gli argomenti di ogni chiamata, per comando. */
+  const argomenti = {};
   /* `guasti[comando]`: il motivo con cui fallisce. `fermi[comando]`: risponde quando lo si chiama. */
   const guasti = {};
   const fermi = {};
-  const invoke = (comando, argomenti) => {
+  const invoke = (comando, dato) => {
     chiamati.push(comando);
+    (argomenti[comando] ??= []).push(dato);
     return new Promise((ok, no) => {
       if (guasti[comando]) return no(guasti[comando]);
       /* La risposta è lo stato di quando il comando è eseguito, anche se arriva dopo. */
-      const risposta = structuredClone(comandi[comando]?.(argomenti) ?? null);
+      const risposta = structuredClone(comandi[comando]?.(dato) ?? null);
       if (comando in fermi) fermi[comando] = () => ok(risposta);
       else ok(risposta);
     });
@@ -321,7 +329,7 @@ async function apri({ largo = true, prepara } = {}) {
     for (const fai of larghezza.ascolta) fai();
   };
   const contesto = {
-    document, setTimeout: tempo.setTimeout, clearTimeout: tempo.clearTimeout, structuredClone,
+    document, navigator: { userAgent: sistema }, setTimeout: tempo.setTimeout, clearTimeout: tempo.clearTimeout, structuredClone,
     __TAURI__: { core: { invoke, Channel: class {} } },
     CSS: { escape: (s) => s },
     CustomEvent: class { constructor(type, opzioni) { this.type = type; this.detail = opzioni?.detail; } },
@@ -351,7 +359,7 @@ async function apri({ largo = true, prepara } = {}) {
   };
   await calma();
   await premi('[data-fuoco="apri prova"]');
-  return { $, uno, premi, calma, allarga, document, tempo, dati, chiamati, guasti, fermi, finestra: contesto };
+  return { $, uno, premi, calma, allarga, document, tempo, dati, chiamati, argomenti, guasti, fermi, finestra: contesto };
 }
 
 module.exports = { apri };

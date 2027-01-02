@@ -142,7 +142,7 @@ fn charts_do_not_shadow_the_import_screen() {
 fn the_typed_activity_markers_are_on_screen_and_the_pad_is_gone() {
     let page = read("index.html");
     for part in [
-        "<dt>Segnaposti</dt>",
+        "<dt>Avvenimenti</dt>",
         ">Avvenimenti della notte<",
         "data-filtro=\"tutto\"",
         "data-filtro=\"rilevati\"",
@@ -159,7 +159,7 @@ fn the_typed_activity_markers_are_on_screen_and_the_pad_is_gone() {
     assert_eq!(page.matches("type=\"range\"").count(), 1);
     let pad = format!("{}/../ui/pad.js", env!("CARGO_MANIFEST_DIR"));
     assert!(!std::path::Path::new(&pad).exists());
-    assert!(read("revisione.js").contains("elenco?.riepilogo"));
+    assert!(read("revisione.js").contains("elenco.segnaposti"));
     for name in [
         "index.html",
         "style.css",
@@ -186,10 +186,9 @@ fn export_and_shift_are_on_screen() {
     let page = read("index.html");
     for part in [
         "id=\"esporta-apri\"",
-        "<dialog class=\"ap-conferma\" id=\"esporta\"",
+        "<dialog class=\"ap-finestra\" id=\"esporta\"",
         ">Segnale originale<",
-        ">Attività, marcatori, note e difetti<",
-        ">Annulla esportazione<",
+        ">Note e avvenimenti<",
         ">Mostra nella cartella<",
         ">Cambia...<",
         "id=\"shift\"",
@@ -200,6 +199,7 @@ fn export_and_shift_are_on_screen() {
     let at = |name| page.find(name).unwrap_or_else(|| panic!("{name}"));
     assert!(at("consultazione.js") < at("esportazione.js"));
     assert!(at("esportazione.js") < at("revisione.js"));
+    assert!(read("esportazione.js").contains("\"Annulla esportazione\""));
 }
 
 /// `chiama()` riabilita ogni pulsante, scelta e campo: solo un `fieldset disabled` tiene
@@ -285,7 +285,7 @@ fn the_column_replaces_the_extra_buttons_and_a_click_does_not_zoom() {
         "tasto(\"elimina\", \"stato\", `Elimina ${nome}`",
         "tasto(\"recupera\", \"stato\", `Recupera ${nome}`",
         "tasto(\"modifica\", \"modifica\", `Modifica ${n}`",
-        "tasto(\"elimina\", \"rimuovi\", `Rimuovi ${n}`",
+        "tasto(\"elimina\", \"rimuovi\", `Elimina ${n}`",
     ] {
         assert!(review.contains(part), "{part}");
     }
@@ -361,7 +361,7 @@ fn summary_texts_and_the_shift_box_are_like_polarpap() {
         "class=\"ap-freccia\"",
         "<fieldset class=\"ap-shift\"",
         ">Originale</th>",
-        ">Con lo scarto</th>",
+        ">Con lo shift</th>",
         "id=\"shift-inizio-originale\"",
         "id=\"shift-fine-originale\"",
     ] {
@@ -522,7 +522,7 @@ fn notes_are_written_in_the_window_next_to_the_cursor() {
     let review = read("revisione.js");
     for part in [
         "window.annota($(\"finestrella\")",
-        "[\"Artefatto\", \"Picco\", \"Nota\", \"Sveglia\"]",
+        "[\"Artefatto\", \"Picco\", \"Nota\", \"Risveglio\"]",
         "testo.maxLength = 200;",
         "finestra.twice(",
         "finestra.dirty()",

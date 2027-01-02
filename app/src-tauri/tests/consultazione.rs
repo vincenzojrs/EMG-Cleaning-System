@@ -627,9 +627,10 @@ fn un_file_cambiato_da_fuori_o_non_scrivibile_resta_com_e() {
     let provvisorio = dir.join(".annotations.csv.tmp");
     fs::create_dir(&provvisorio).unwrap();
     let errore = c.rimuovi_nota(id).unwrap_err();
-    assert!(
-        errore.starts_with("Non riesco a scrivere annotations.csv"),
-        "{errore}"
+    // La pagina mette davanti "La nota non è stata eliminata:": qui non si ripete.
+    assert_eq!(
+        errore,
+        "Non riesco a scrivere annotations.csv. Controlla spazio e permessi, poi riprova."
     );
     assert_eq!(annotazioni(&dir), contenuto);
     assert_eq!(c.note().unwrap().note.len(), 1);
@@ -1499,7 +1500,6 @@ fn i_segnaposti_stanno_in_tabella_e_sul_grafico() {
         ]
     );
     let voci = c.voci().unwrap();
-    assert_eq!(voci.riepilogo, "4 (0 punte, 2 brevi, 2 lunghe)");
     assert_eq!(voci.tipi, [0, 2, 2]);
     // La voce dice il tipo, l'intervallo ha inizio e fine.
     let prima = &voci.voci[0];
@@ -1671,13 +1671,13 @@ fn si_cancella_e_si_ripristina() {
     assert_eq!((voci.segnaposti, voci.cancellati), (3, 1));
     let voci = c.cancella(terza).unwrap();
     assert_eq!((voci.segnaposti, voci.cancellati), (2, 2));
-    assert_eq!(voci.riepilogo, "2 (0 punte, 2 brevi, 0 lunghe)");
+    assert_eq!(voci.tipi, [0, 2, 0]);
     assert_eq!(
         tre_righe(&c),
         righe_attese([
-            ("18:59:49", "Cancellato"),
+            ("18:59:49", "Eliminato"),
             ("19:00:20", "Automatico"),
-            ("19:00:38", "Cancellato"),
+            ("19:00:38", "Eliminato"),
             ("19:00:50", "Automatico")
         ])
     );
@@ -1702,7 +1702,7 @@ fn si_cancella_e_si_ripristina() {
         righe_attese([
             ("18:59:49", "Automatico"),
             ("19:00:20", "Automatico"),
-            ("19:00:38", "Cancellato"),
+            ("19:00:38", "Eliminato"),
             ("19:00:50", "Automatico")
         ])
     );
@@ -1792,7 +1792,7 @@ fn un_campo_attivita_illeggibile_si_avvisa_e_non_si_sovrascrive() {
         .unwrap()
         .attivita_guasto
         .unwrap()
-        .contains("attivita"));
+        .contains("avvenimenti eliminati"));
     // Sul grafico non si offre di cancellare.
     assert!(!c.grafico(None, 100).unwrap().segnaposti.cancellabili);
     // Si guarda lo stesso, ma non si cancella.
@@ -1825,7 +1825,8 @@ fn oltre_le_500_righe_ogni_tipo_ha_le_sue() {
     }));
     let c = aperta("att_tipi_tanti", &[un_file("EMG000.CSV", testo, INIZIO)]);
     let voci = c.voci().unwrap();
-    assert_eq!(voci.riepilogo, "521 (1 punta, 520 brevi, 0 lunghe)");
+    assert_eq!(voci.tipi, [1, 520, 0]);
+    assert_eq!(voci.segnaposti, 521);
     assert_eq!(voci.voci.len(), 501);
     assert_eq!(voci.voci[500].n, "S521");
     assert_eq!(voci.voci[500].tipo, Some("punta"));

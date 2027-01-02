@@ -35,7 +35,7 @@
       </div>
     </section>
     <div class="ap-piede">
-      <p class="ap-nota">La versione per Windows viene solo compilata: non è stata provata.</p>
+      <p class="ap-nota" id="windows" hidden>Su Windows non ancora provata</p>
       <p class="ap-nota">Non è per diagnosi.</p>
     </div>
   </aside>
@@ -153,7 +153,7 @@
         <p class="ap-avviso" id="attivita-guasto" role="status" hidden></p>
         <dl class="ap-sintesi">
           <div><dt>Durata</dt><dd id="notte-durata"></dd></div>
-          <div><dt>Segnaposti</dt><dd><span id="notte-segnaposti"></span> <small id="notte-tipi"></small></dd></div>
+          <div><dt>Avvenimenti</dt><dd><span id="notte-avvenimenti"></span> <small id="notte-rilevati"></small></dd></div>
           <div><dt>Segnale non usabile</dt><dd><span id="notte-non-usabile"></span> <small id="notte-senza"></small></dd></div>
         </dl>
 
@@ -174,17 +174,17 @@
             <div class="ap-errore" id="shift-errore" role="alert" hidden></div>
             <p class="ap-nota">+ : l'orologio del PAP è avanti, gli orari esportati si spostano in avanti</p>
             <table class="ap-tabella ap-shift-orari" aria-labelledby="shift-titolo">
-              <thead><tr><td></td><th scope="col">Originale</th><th scope="col">Con lo scarto</th></tr></thead>
+              <thead><tr><td></td><th scope="col">Originale</th><th scope="col">Con lo shift</th></tr></thead>
               <tbody>
                 <tr><th scope="row">Inizio</th><td id="shift-inizio-originale"></td><td id="shift-inizio"></td></tr>
                 <tr><th scope="row">Fine</th><td id="shift-fine-originale"></td><td id="shift-fine"></td></tr>
               </tbody>
             </table>
-            <p class="ap-nota">Lo scarto si applica a tutto ciò che esporti e resta ricordato per questa sessione. Al massimo 24 ore. Gli originali non cambiano.</p>
+            <p class="ap-nota">Lo shift si applica a tutto ciò che esporti e resta ricordato per questa sessione. Gli originali non cambiano.</p>
           </div>
         </details>
 
-        <p class="ap-errore" id="cons-errore-zoom" role="alert" hidden></p>
+        <div class="ap-errore" id="cons-errore-zoom" role="alert" hidden></div>
         <p class="solo-lettori" id="cons-punto" role="status"></p>
 
         <div id="avv-legenda-riga" class="avv-legenda--riga"></div>
@@ -256,7 +256,7 @@
                 <tbody id="tabella-voci"></tbody>
               </table>
             </div>
-            <p class="ap-nota" id="voci-nessuna" hidden>Non ci sono voci.</p>
+            <p class="ap-nota" id="voci-nessuna" hidden>Non ci sono avvenimenti.</p>
             <p class="ap-nota" id="voci-altre" hidden></p>
             <p class="ap-nota">Un clic su una riga fissa lì il punto, senza cambiare la durata. Non è una diagnosi.</p>
             <details class="avv-come">
@@ -282,80 +282,51 @@
   </main>
 </div>
 
-  <dialog class="ap-conferma" id="esporta" aria-labelledby="esporta-titolo">
-    <h2 class="ap-sezione" id="esporta-titolo" tabindex="-1">Esporta per Sleep Guardian</h2>
-
-    <div class="esporta-parte" id="esporta-scelta">
-      <p>Sleep Guardian riceve un solo file con tutti i dati. Scegli che cosa aggiungere al segnale originale; la sessione resta invariata.</p>
-      <p class="ap-avviso" id="esporta-fuso" hidden></p>
-      <p class="ap-errore" id="esporta-blocco" role="alert" hidden></p>
-      <div class="scelte-esporta">
-        <!-- Il fieldset resta spento anche quando `chiama()` riabilita le caselle. -->
-        <fieldset disabled>
-          <div class="scelta-esporta">
-            <input type="checkbox" checked aria-labelledby="esporta-originale">
-            <span><strong id="esporta-originale">Segnale originale</strong><span class="ap-nota">Sempre incluso: EMG in mV a 100 Hz, compresi i tratti difettosi.</span></span>
-          </div>
-        </fieldset>
-        <label class="scelta-esporta">
-          <input type="checkbox" id="esporta-eventi" checked>
-          <span><strong>Attività, marcatori, note e difetti</strong><span class="ap-nota" id="esporta-voci"></span></span>
+  <dialog class="ap-finestra" id="esporta" aria-labelledby="esporta-titolo">
+    <h2 id="esporta-titolo" tabindex="-1">Esporta per Sleep Guardian</h2>
+    <p id="esporta-testo" role="status"></p>
+    <p class="ap-avviso" id="esporta-fuso" hidden></p>
+    <div class="ap-errore" id="esporta-errore" role="alert" hidden></div>
+    <div id="esporta-scelte">
+      <!-- Il fieldset resta spento anche quando `chiama()` riabilita le caselle. -->
+      <fieldset disabled>
+        <label class="ap-scelta">
+          <input type="checkbox" checked aria-labelledby="esporta-originale">
+          <span><strong id="esporta-originale">Segnale originale</strong><span class="ap-nota" id="esporta-originale-testo"></span></span>
         </label>
-        <label class="scelta-esporta">
-          <input type="checkbox" id="esporta-media">
-          <span><strong>Medie mobili</strong><span class="ap-nota" id="esporta-media-testo"></span></span>
-        </label>
-      </div>
-      <p class="ap-errore" id="esporta-senza-eventi" role="alert" hidden></p>
-      <dl class="esporta-dati">
-        <dt>Orari</dt><dd id="esporta-orari"></dd>
-        <dt>Pacchetto</dt><dd id="esporta-nome"></dd>
+      </fieldset>
+      <label class="ap-scelta">
+        <input type="checkbox" id="esporta-eventi" checked>
+        <span><strong>Note e avvenimenti</strong><span class="ap-nota" id="esporta-voci"></span></span>
+      </label>
+      <label class="ap-scelta">
+        <input type="checkbox" id="esporta-media">
+        <span><strong>Medie mobili</strong><span class="ap-nota" id="esporta-media-testo"></span></span>
+      </label>
+    </div>
+    <div class="ap-avanzamento" id="esporta-avanzamento" hidden>
+      <div class="ap-barra" id="esporta-barra" role="progressbar" aria-label="Avanzamento dell'esportazione" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+      <output id="esporta-percento"></output>
+    </div>
+    <div class="ap-destinazione" id="esporta-destinazione">
+      <dl>
+        <div id="esporta-riga-orari"><dt>Orari</dt><dd id="esporta-orari"></dd></div>
+        <div><dt id="esporta-nome-titolo">Pacchetto</dt><dd id="esporta-nome"></dd></div>
+        <div id="esporta-riga-cartella"><dt>Salva in</dt><dd id="esporta-cartella"></dd></div>
+        <div id="esporta-riga-contenuto"><dt>Contenuto</dt><dd><ul id="esporta-contenuto"></ul></dd></div>
       </dl>
-      <div class="destinazione">
-        <dl class="esporta-dati"><dt>Salva in</dt><dd id="esporta-cartella"></dd></dl>
-        <button type="button" class="ap-btn" id="esporta-cambia">Cambia...</button>
-      </div>
-      <div class="ap-comandi">
-        <button type="button" class="ap-btn" data-chiudi-esporta>Annulla</button>
-        <button type="button" class="ap-btn ap-btn--principale" id="esporta-avvia">Esporta</button>
-      </div>
+      <button type="button" class="ap-btn" id="esporta-cambia">Cambia...</button>
     </div>
-
-    <div class="esporta-parte" id="esporta-corso" hidden>
-      <p>Preparo il pacchetto. La sessione di partenza resta invariata.</p>
-      <div class="avanzamento">
-        <progress max="100" value="0" id="esporta-barra" aria-label="Avanzamento dell'esportazione"></progress>
-        <output id="esporta-percento"></output>
-      </div>
-      <div class="ap-comandi"><button type="button" class="ap-btn" id="esporta-ferma">Annulla esportazione</button></div>
-    </div>
-
-    <div class="esporta-parte" id="esporta-fatta" hidden>
-      <p>Importa questo file in Sleep Guardian. Se esporti e importi di nuovo, la registrazione si aggiorna senza doppioni.</p>
-      <dl class="esporta-dati">
-        <dt>Pacchetto</dt><dd id="esporta-fatto-nome"></dd>
-        <dt>Contenuto</dt><dd><ul id="esporta-contenuto"></ul></dd>
-      </dl>
-      <div class="ap-errore" id="esporta-mostra-errore" role="alert" hidden></div>
-      <div class="ap-comandi">
-        <button type="button" class="ap-btn" data-chiudi-esporta>Chiudi</button>
-        <button type="button" class="ap-btn ap-btn--principale" id="esporta-mostra">Mostra nella cartella</button>
-      </div>
-    </div>
-
-    <div class="esporta-parte" id="esporta-fallita" hidden>
-      <p class="ap-errore" id="esporta-errore" role="alert"></p>
-      <p>La sessione è invariata e non è rimasto nessun file incompleto. Le tue scelte sono ancora qui.</p>
-      <div class="ap-comandi">
-        <button type="button" class="ap-btn" data-chiudi-esporta>Chiudi</button>
-        <button type="button" class="ap-btn ap-btn--principale" id="esporta-riprova">Riprova</button>
-      </div>
+    <div class="ap-comandi ap-finestra-azioni">
+      <button type="button" class="ap-btn" id="esporta-annulla">Annulla</button>
+      <button type="button" class="ap-btn ap-btn--principale" id="esporta-avvia">Esporta</button>
     </div>
   </dialog>
 
-  <dialog class="ap-conferma" id="bozza-conferma" aria-labelledby="bozza-domanda">
-    <p id="bozza-domanda">Nota non salvata: ciò che hai scritto andrà perso.</p>
-    <form method="dialog" class="ap-comandi">
+  <dialog class="ap-finestra" id="bozza-conferma" aria-labelledby="bozza-domanda">
+    <h2 id="bozza-domanda">Nota non salvata</h2>
+    <p>Ciò che hai scritto andrà perso.</p>
+    <form method="dialog" class="ap-comandi ap-finestra-azioni">
       <button class="ap-btn" autofocus>Continua a scrivere</button>
       <button class="ap-btn" value="scarta">Scarta il testo</button>
     </form>

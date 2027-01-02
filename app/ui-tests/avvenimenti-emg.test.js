@@ -256,7 +256,7 @@ test("eliminati tutti i rilevati, non c'è un altro tipo da scegliere", async ()
   const p = await apri();
   await p.premi('#tabella-voci [data-chiave="s30000"] [data-azione="stato"]');
   await p.premi('[data-filtro="rilevati"]');
-  assert.equal(p.$("voci-nessuna").textContent, "Non ci sono voci.");
+  assert.equal(p.$("voci-nessuna").textContent, "Non ci sono avvenimenti.");
 });
 
 test("i Dettagli seguono la larghezza quando cambia", async () => {

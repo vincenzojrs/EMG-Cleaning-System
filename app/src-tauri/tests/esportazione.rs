@@ -454,7 +454,7 @@ fn il_carattere_di_sostituzione_diventa_un_punto_di_domanda() {
 fn note_o_attivita_illeggibili_bloccano_solo_gli_eventi() {
     for (file, parola) in [
         ("annotations.csv", "annotations.csv"),
-        ("sessione.json", "attivita"),
+        ("sessione.json", "avvenimenti eliminati"),
     ] {
         let (mut c, dir) = aperta(
             &format!("esp_guasto_{file}"),
@@ -590,7 +590,10 @@ fn uno_scarto_illeggibile_non_si_sovrascrive_e_blocca_l_esportazione() {
         fs::write(dir.join("sessione.json"), &rotto).unwrap();
         riapri(&mut c, &dir);
         let guasto = c.scarto().unwrap().guasto.unwrap();
-        assert!(guasto.contains("scarto_pap_ns"), "{guasto}");
+        assert_eq!(
+            guasto,
+            "Lo Shift temporale salvato in sessione.json non si legge: non lo sovrascrivo e non posso esportare."
+        );
         assert_eq!(c.salva_scarto(60).unwrap_err(), guasto);
         assert_eq!(c.pacchetto(SOLO).unwrap_err(), guasto);
         assert_eq!(
@@ -623,10 +626,7 @@ fn la_finestra_ha_conteggi_nome_e_avvisi() {
     let dove = dir.parent().unwrap().parent().unwrap().join("pacchetti");
     c.salva_scarto(150).unwrap();
     let f = c.finestra_esporta(&dove).unwrap();
-    assert_eq!(
-        f.voci,
-        "1 segnaposto di attività, 1 difetto, 1 marcatore, 2 note."
-    );
+    assert_eq!(f.voci, "2 note, 1 rilevato, 1 marcatore, 1 difetto.");
     assert_eq!(f.scarto, "+2 min 30 s");
     assert_eq!(f.nome, "2026-01-15_190200_EMG_export.zip");
     assert_eq!((f.fuso, f.senza_eventi, f.blocco), (None, None, None));
@@ -640,7 +640,7 @@ fn la_finestra_ha_conteggi_nome_e_avvisi() {
     rovina(&dir, "sessione.json");
     riapri(&mut c, &dir);
     let f = c.finestra_esporta(&dove).unwrap();
-    assert!(f.senza_eventi.unwrap().contains("attivita"));
+    assert!(f.senza_eventi.unwrap().contains("avvenimenti eliminati"));
 }
 
 #[test]
@@ -649,10 +649,7 @@ fn con_un_fuso_sconosciuto_vale_quello_del_computer_e_si_dice() {
     let (_, zip) = esporta(&c, &dir, SOLO);
     assert_eq!(manifest(&zip)["time_zone"], "Europe/Rome");
     let f = c.finestra_esporta(&dir).unwrap();
-    assert_eq!(
-        f.voci,
-        "0 segnaposti di attività, 0 difetti, 0 marcatori, 0 note."
-    );
+    assert_eq!(f.voci, "0 note, 0 rilevati, 0 marcatori, 0 difetti.");
     assert_eq!(
         f.fuso.as_deref(),
         Some("Il fuso orario della sessione non è riconosciuto: esporto con quello del computer, Europe/Rome.")
@@ -872,4 +869,53 @@ fn due_sensori_con_lo_stesso_orario_danno_due_sessioni() {
         dir.file_name().unwrap().to_owned()
     };
     assert_ne!(cartella("esp_destro", 1380), cartella("esp_sinistro", 1381));
+}
+
+/// A parità di scelte il pacchetto è quello di prima di EP-24: le impronte sono state prese
+/// allora. La versione dell'app, che cambia a ogni rilascio, non conta.
+#[test]
+fn a_parita_di_scelte_il_pacchetto_non_cambia() {
+    let (mut c, dir) = con_eventi("esp_identico");
+    c.salva_scarto(150).unwrap();
+    let tutto = Scelte {
+        eventi: true,
+        media: Some(10),
+    };
+    let zip = esporta(&c, &dir, tutto).1;
+    let versione = format!("\"version\": \"{}\"", env!("CARGO_PKG_VERSION"));
+    let impronte: Vec<(&str, String)> = zip
+        .iter()
+        .map(|(nome, byte)| {
+            let byte = match nome.as_str() {
+                "manifest.json" => String::from_utf8_lossy(byte)
+                    .replace(&versione, "\"version\": \"\"")
+                    .into_bytes(),
+                _ => byte.clone(),
+            };
+            (nome.as_str(), impronta(&byte))
+        })
+        .collect();
+    let attese = [
+        (
+            "events.csv",
+            "2dc67cd64c8b9c785337bfd83cc4d4a201e09560366a74ec721bc64b4c06aa4c",
+        ),
+        (
+            "manifest.json",
+            "4d7a643175ea98f49dcf2c868c4ebb0643a401b2177e673d97717e1d90df386b",
+        ),
+        (
+            "media_001.bin",
+            "b26f953300b8c36bfe453105e23413f6a7afd036a45677026d84e2698f3b347b",
+        ),
+        (
+            "media_002.bin",
+            "0ddb285efbc71133d5c0e833e8ab1529bb57f46a7362862592f2609eea85cf7c",
+        ),
+        (
+            "originale_001.bin",
+            "684b38d97a38ef9999c5fed3962d6a4743009af810d81c4c41792a4bd5ab2281",
+        ),
+    ];
+    assert_eq!(impronte, attese.map(|(nome, i)| (nome, i.to_string())));
 }
